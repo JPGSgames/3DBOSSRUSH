@@ -24,7 +24,7 @@ public class SteppedRotationVisual : MonoBehaviour
 
     void Start()
     {
-        // 자식(방향 표시, 마법봉, 나중에 넣을 모델)을 보이는 전용 부모 아래로 옮김
+        // 자식(방향 표시, 나중에 넣을 모델과 총)을 보이는 전용 부모 아래로 옮김
         _visual = new GameObject("Visual").transform;
         _visual.SetParent(transform, false);
         for (int i = transform.childCount - 1; i >= 0; i--)

@@ -22,7 +22,6 @@ public class SimplePlayerMover : MonoBehaviour
     void Awake()
     {
         _cc = GetComponent<CharacterController>();
-        if (!TryGetComponent(out PlayerWandAttack _)) gameObject.AddComponent<PlayerWandAttack>();
         if (!TryGetComponent(out SteppedRotationVisual _)) gameObject.AddComponent<SteppedRotationVisual>();
         if (!TryGetComponent(out ToonLook _)) gameObject.AddComponent<ToonLook>();
     }

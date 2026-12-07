@@ -42,7 +42,6 @@ public class GameMenu : MonoBehaviour
         { "W / A / S / D", "이동" },
         { "마우스 이동", "시점 회전" },
         { "마우스 휠", "줌 (락온 중: 대상 전환)" },
-        { "마우스 좌클릭", "마법 공격" },
         { "Q", "락온 / 해제" },
         { "ESC", "메뉴 열기 / 닫기" },
     };
@@ -159,9 +158,6 @@ public class GameMenu : MonoBehaviour
 
     void Restore(SaveData data)
     {
-        foreach (var p in FindObjectsByType<MagicProjectile>(FindObjectsSortMode.None))
-            Destroy(p.gameObject);
-
         // CharacterController가 켜져 있으면 위치 이동이 무시될 수 있음
         var cc = _player.GetComponent<CharacterController>();
         cc.enabled = false;
