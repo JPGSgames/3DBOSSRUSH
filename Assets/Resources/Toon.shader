@@ -1,0 +1,128 @@
+// 간단한 카툰 셰이더 (URP): 2단 명암 + 외곽선
+Shader "Test/Toon"
+{
+    Properties
+    {
+        [MainTexture] _BaseMap ("Texture", 2D) = "white" {}
+        [MainColor] _BaseColor ("Color", Color) = (1, 1, 1, 1)
+        _ShadeColor ("Shade Color", Color) = (0.55, 0.52, 0.68, 1)
+        _ShadeThreshold ("Shade Threshold", Range(0, 1)) = 0.68
+        _ShadeSoftness ("Shade Softness", Range(0.001, 0.3)) = 0.02
+        _OutlineColor ("Outline Color", Color) = (0.08, 0.06, 0.1, 1)
+        _OutlineWidth ("Outline Width (m)", Range(0, 0.1)) = 0.02
+    }
+
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "Queue" = "Geometry" "RenderPipeline" = "UniversalPipeline" }
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        TEXTURE2D(_BaseMap);
+        SAMPLER(sampler_BaseMap);
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
+            half4 _BaseColor;
+            half4 _ShadeColor;
+            half4 _OutlineColor;
+            float _ShadeThreshold;
+            float _ShadeSoftness;
+            float _OutlineWidth;
+        CBUFFER_END
+        ENDHLSL
+
+        Pass
+        {
+            Name "ToonForward"
+            Tags { "LightMode" = "UniversalForward" }
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                float2 uv : TEXCOORD2;
+            };
+
+            Varyings vert(Attributes input)
+            {
+                Varyings o;
+                o.positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
+                o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                o.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                return o;
+            }
+
+            half4 frag(Varyings input) : SV_Target
+            {
+                half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
+
+                Light light = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
+                float ndl = dot(normalize(input.normalWS), light.direction) * 0.5 + 0.5;
+                // 받는 그림자도 같은 2단 명암으로 표현
+                float lit = smoothstep(_ShadeThreshold - _ShadeSoftness, _ShadeThreshold + _ShadeSoftness,
+                    ndl * light.shadowAttenuation);
+
+                half3 tone = lerp(_ShadeColor.rgb, half3(1, 1, 1), lit);
+                // 조명이 너무 밝아 색이 날아가지 않도록 상한을 둠
+                half3 lightColor = min(light.color, half3(1.1, 1.1, 1.1));
+                return half4(albedo.rgb * tone * lightColor, 1);
+            }
+            ENDHLSL
+        }
+
+        // 뒤집힌 껍데기 방식의 외곽선: 법선 방향으로 부풀린 뒷면만 그림
+        Pass
+        {
+            Name "Outline"
+            Tags { "LightMode" = "SRPDefaultUnlit" }
+            Cull Front
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+            };
+
+            float4 vert(Attributes input) : SV_POSITION
+            {
+                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                positionWS += TransformObjectToWorldNormal(input.normalOS) * _OutlineWidth;
+                return TransformWorldToHClip(positionWS);
+            }
+
+            half4 frag() : SV_Target
+            {
+                return _OutlineColor;
+            }
+            ENDHLSL
+        }
+
+        // 그림자와 깊이는 URP Lit의 것을 사용
+        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        UsePass "Universal Render Pipeline/Lit/DepthOnly"
+        UsePass "Universal Render Pipeline/Lit/DepthNormals"
+    }
+}
