@@ -42,7 +42,7 @@ main      ← 기본 상태. 언제나 실행되는 안정 버전
 
 | 종류 | 언제 | 예 |
 |---|---|---|
-| `feature/` | 새 기능 | `feature/roulette`, `feature/wand-attack` |
+| `feature/` | 새 기능 | `feature/roulette`, `feature/gun-attack` |
 | `fix/` | 버그 수정 | `fix/camera-jitter` |
 | `art/` | 모델, 애니메이션, UI 이미지 등 에셋 | `art/boss1-model` |
 | `docs/` | 문서만 바꿀 때 | `docs/game-update` |
