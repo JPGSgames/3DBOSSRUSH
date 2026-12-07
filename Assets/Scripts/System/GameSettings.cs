@@ -1,0 +1,48 @@
+using UnityEngine;
+
+/// <summary>설정값. PlayerPrefs에 저장되어 게임을 다시 켜도 유지됩니다.</summary>
+public static class GameSettings
+{
+    public static float MasterVolume = 0.8f;
+    public static float MouseSensitivity = 0.15f;
+    public static bool InvertY = false;
+    public static bool Fullscreen = false;
+    public static bool VSync = true;
+    public static bool AutoSave = true;
+    public static float AutoSaveInterval = 60f;
+
+    public static void Load()
+    {
+        MasterVolume = PlayerPrefs.GetFloat("volume", 0.8f);
+        MouseSensitivity = PlayerPrefs.GetFloat("sensitivity", 0.15f);
+        InvertY = PlayerPrefs.GetInt("invertY", 0) == 1;
+        Fullscreen = PlayerPrefs.GetInt("fullscreen", Screen.fullScreen ? 1 : 0) == 1;
+        VSync = PlayerPrefs.GetInt("vsync", 1) == 1;
+        AutoSave = PlayerPrefs.GetInt("autoSave", 1) == 1;
+        AutoSaveInterval = PlayerPrefs.GetFloat("autoSaveInterval", 60f);
+    }
+
+    public static void Save()
+    {
+        PlayerPrefs.SetFloat("volume", MasterVolume);
+        PlayerPrefs.SetFloat("sensitivity", MouseSensitivity);
+        PlayerPrefs.SetInt("invertY", InvertY ? 1 : 0);
+        PlayerPrefs.SetInt("fullscreen", Fullscreen ? 1 : 0);
+        PlayerPrefs.SetInt("vsync", VSync ? 1 : 0);
+        PlayerPrefs.SetInt("autoSave", AutoSave ? 1 : 0);
+        PlayerPrefs.SetFloat("autoSaveInterval", AutoSaveInterval);
+        PlayerPrefs.Save();
+    }
+
+    public static void Apply(PlayerOrbitCamera cam)
+    {
+        AudioListener.volume = MasterVolume;
+        QualitySettings.vSyncCount = VSync ? 1 : 0;
+        if (Screen.fullScreen != Fullscreen) Screen.fullScreen = Fullscreen;
+        if (cam)
+        {
+            cam.rotateSpeed = MouseSensitivity;
+            cam.invertY = InvertY;
+        }
+    }
+}
