@@ -46,8 +46,11 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 
 `SampleScene`의 `Player > C_Visual > C`에 모델이 있습니다.
 
-- `C.controller`: `Idle`과 `Run`(`GunRun`) 두 상태. `Run`의 재생 속도는 `RunSpeed` 파라미터.
-- `Assets/Scripts/Player/CCharacterAnim.cs`: `CharacterController`의 지면 속도를 읽어 두 상태를 바꾸고, `RunSpeed`를 `속도 / 5.9`로 맞춥니다. 이동 코드는 고치지 않았습니다.
+- `C.controller`: `Idle`, `Run`(`GunRun`, 재생 속도는 `RunSpeed`), `RunStart`(`StartTime`), `RunStop0`..`RunStop7`(`StopTime`), `StopSettle`.
+- `Assets/Scripts/Player/CCharacterAnim.cs`: 이동 코드의 입력과 속도를 읽어 동작을 고릅니다. 출발은 이동한 거리로, 정지는 지금 속도로 재생 위치를 정합니다(원본의 `PlayerAnimBridge`에서 해당 부분을 옮김).
+- `SimplePlayerMover`: 출발 가속과 정지 감속이 있습니다. 최고 속도(`moveSpeed`)는 5 m/s 그대로입니다.
+  - 가속: 7 m/s까지 1초에 오르는 곡선을 타다가 5 m/s에서 멈춤(약 0.47초). `Accel Curve Speed`, `Accel Time`.
+  - 감속: 14 m/s²(5 m/s에서 약 0.36초, 0.9 m). `Stop Decel`. **이 값을 바꾸면 정지 동작에서 발이 미끄러집니다.**
 - `C_Visual`은 `1.8 / 1.22`배, 높이 -1.08(발이 바닥에 닿는 위치)이고, 모델은 180도 돌려 두었습니다(FBX가 -Z를 봅니다).
 - 게임을 실행하면 `ToonLook`이 위의 C 셰이더 대신 프로젝트의 카툰 셰이더(`Test/Toon`)를 씌웁니다.
-- 아직 연결하지 않은 것: 출발, 정지, 점프, 급반전 클립. 락온 중 옆걸음에서도 앞으로 달리는 클립이 나옵니다.
+- 아직 연결하지 않은 것: 점프, 급반전 클립. 락온 중 옆걸음 · 뒷걸음에서는 출발 · 정지 동작 없이 앞으로 달리는 클립이 나옵니다.
