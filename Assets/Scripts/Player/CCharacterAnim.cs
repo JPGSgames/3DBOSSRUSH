@@ -33,8 +33,22 @@ public class CCharacterAnim : MonoBehaviour
 
     // 짧게 톡 누른 것은 작은 걸음. 이 시간보다 오래 눌러야 출발 동작을 시작
     const float TapHold = 0.2f;                  // 초
+    // 걸음에서 이어 달릴 때: 걸음이 앞에 디딘 발과 같은 발이 막 닿는 출발 클립의 시각으로 합류하고,
+    // 그 발은 땅에 붙여 둠. 앞부분부터 이으면 두 발이 바닥에서 자리를 맞바꾸느라 휙 끌림
+    const float JoinLeftAt = 0.55f, JoinRightAt = 0.76f;      // RunStart 안의 시각 (초)
+    const float PinFor = 0.55f, PinRelease = 0.4f;            // 합류한 뒤 이만큼 갈 때까지 고정, 이만큼 더 가며 놓음 (m)
     // 걸음 클립이 만들어진 값: 두 클립은 이 길이만큼 눌렀을 때의 이동 거리에 발을 맞춤
     const float StepShortHeld = 0.1f, StepLongHeld = 0.2f, StepLength = 27f / 60f;
+    // 달리기 쪽으로 넘어갈 때: 다리는 빨리 섞어 제대로 딛게 하고(길면 발이 떠서 주춤거림),
+    // 골반 · 상체 · 팔은 천천히 따라가게 해서 몸이 확 숙여지지 않게 함
+    const float ToRunFade = 0.16f;                       // 다리 (초)
+    const float EaseSlow = 4f, EaseFast = 14f;           // 몸이 따라가는 빠르기: 처음 → 나중
+    const float EaseRise = 0.55f, EaseEnd = 0.75f;       // 초
+    static readonly string[] EaseBones =
+    {
+        "hips", "spine.001", "spine", "neck", "head",
+        "shoulder.L", "upper_arm.L", "fore_arm.L", "shoulder.R", "upper_arm.R", "fore_arm.R"
+    };
     // 옆 · 뒤로 톡 누를 때(락온)는 걸음 클립이 없어, 대기 자세로 가는 쪽으로 살짝 기우뚱함
     const float HopLeanPerSpeed = 3f, HopLeanMax = 5f;   // 속도 1 m/s당 기울기, 최대 (도)
     const float HopSpring = 190f, HopDamping = 15f;      // 기울기가 따라가는 용수철: 살짝 넘어갔다 돌아옴
@@ -120,6 +134,20 @@ public class CCharacterAnim : MonoBehaviour
     Transform[][] _legs;
     float[][] _soles;
     float _footHold;
+    // 합류할 때 땅에 붙여 두는 발: 어느 다리 (-1이면 없음), 자리와 각도, 합류한 지점
+    int _pin = -1;
+    Vector3 _pinAt;
+    Quaternion _pinTurn;
+    float _pinFrom;
+    // 지난 프레임에 화면에 보인 발의 자리와 각도 (이번 프레임의 몸 이동이 섞이기 전)
+    readonly Vector3[] _footAt = new Vector3[2];
+    readonly Quaternion[] _footTurn = new Quaternion[2];
+
+    // 몸을 천천히 따라가게 하기: 뼈, 지금까지 따라간 각도와 골반 위치, 시작한 뒤의 시간 (끝나면 -1)
+    Transform[] _easeBones;
+    Quaternion[] _eased;
+    Vector3 _easedHips;
+    float _easeAge = -1f;
 
     /// <summary>지금 보여주는 동작 이름</summary>
     public string Shown => _shown;
@@ -130,6 +158,7 @@ public class CCharacterAnim : MonoBehaviour
     void Start()
     {
         _animator = GetComponent<Animator>();
+        if (!TryGetComponent(out CCostumeSprings _)) gameObject.AddComponent<CCostumeSprings>(); // 모자 · 망토 · 치마 · 머리카락
         _body = GetComponentInParent<CharacterController>();
         _mover = GetComponentInParent<SimplePlayerMover>();
         _visual = transform.parent;
@@ -147,6 +176,11 @@ public class CCharacterAnim : MonoBehaviour
                 break;
             }
             _legs[i] = new[] { thigh, shin, foot, toe };
+        }
+        if (_legs != null && System.Array.TrueForAll(EaseBones, bones.ContainsKey))
+        {
+            _easeBones = System.Array.ConvertAll(EaseBones, n => bones[n]);
+            _eased = new Quaternion[_easeBones.Length];
         }
     }
 
@@ -185,7 +219,65 @@ public class CCharacterAnim : MonoBehaviour
         _hop += _hopVelocity * step;
 
         _visual.localRotation = Quaternion.Euler(_hop.x, _yawOffset, _lean + _hop.y) * _visualRest;
+        EaseBody(dt);
         KeepFeetUp(dt);
+        HoldPinned();
+        if (_legs != null)
+            for (int i = 0; i < 2; i++)
+            {
+                _footAt[i] = _legs[i][2].position;
+                _footTurn[i] = _legs[i][2].rotation;
+            }
+    }
+
+    // 걸음이 디딘 발을 그 자리에 두고, 출발 클립이 그 발을 드는 즈음부터 놓아 줌
+    void HoldPinned()
+    {
+        if (_pin < 0) return;
+        float gone = _startDist - _pinFrom;
+        if (_shown != "RunStart" || _mover.Airborne || gone >= PinFor + PinRelease)
+        {
+            _pin = -1;
+            return;
+        }
+        float hold = 1f - Mathf.SmoothStep(0f, 1f, (gone - PinFor) / PinRelease);
+        var leg = _legs[_pin];
+        Reach(leg[0], leg[1], leg[2], Vector3.Lerp(leg[2].position, _pinAt, hold),
+              Quaternion.Slerp(leg[2].rotation, _pinTurn, hold));
+    }
+
+    // 지금 보이는 자세에서 시작해, 몸은 새 동작을 천천히 따라감
+    void StartEase()
+    {
+        if (_easeBones == null) return;
+        for (int i = 0; i < _easeBones.Length; i++) _eased[i] = _easeBones[i].localRotation;
+        _easedHips = _easeBones[0].localPosition; // 첫 뼈가 골반
+        _easeAge = 0f;
+    }
+
+    // 골반과 상체를 늦추고, 발은 동작이 둔 자리에 그대로 둠 (무릎이 맞춰 감)
+    void EaseBody(float dt)
+    {
+        if (_easeAge < 0f) return;
+        _easeAge += dt;
+        if (_easeAge >= EaseEnd || _mover.Airborne || _mover.Sliding)
+        {
+            _easeAge = -1f;
+            return;
+        }
+        Transform footL = _legs[0][2], footR = _legs[1][2];
+        Vector3 atL = footL.position, atR = footR.position;
+        Quaternion turnL = footL.rotation, turnR = footR.rotation;
+        float follow = 1f - Mathf.Exp(-Mathf.Lerp(EaseSlow, EaseFast, _easeAge / EaseRise) * dt);
+        _easedHips = Vector3.Lerp(_easedHips, _easeBones[0].localPosition, follow);
+        _easeBones[0].localPosition = _easedHips;
+        for (int i = 0; i < _easeBones.Length; i++)
+        {
+            _eased[i] = Quaternion.Slerp(_eased[i], _easeBones[i].localRotation, follow);
+            _easeBones[i].localRotation = _eased[i];
+        }
+        Reach(_legs[0][0], _legs[0][1], footL, atL, turnL);
+        Reach(_legs[1][0], _legs[1][1], footR, atR, turnR);
     }
 
     // 짧게 누른 동작은 걸음 자세와 받치는 자세를 섞는 동안 발이 바닥 아래로 지나감:
@@ -212,11 +304,13 @@ public class CCharacterAnim : MonoBehaviour
         }
     }
 
-    // 발목을 height만큼 올리도록 무릎과 허벅지를 돌림. 발의 각도는 그대로
-    void Lift(Transform thigh, Transform shin, Transform foot, float height)
+    // 발목을 height만큼 올림. 발의 각도는 그대로
+    void Lift(Transform thigh, Transform shin, Transform foot, float height) =>
+        Reach(thigh, shin, foot, foot.position + Vector3.up * height, foot.rotation);
+
+    // 발목이 target에 가도록 무릎과 허벅지를 돌리고, 발은 turn 각도로 둠
+    void Reach(Transform thigh, Transform shin, Transform foot, Vector3 target, Quaternion turn)
     {
-        Quaternion footWas = foot.rotation;
-        Vector3 target = foot.position + Vector3.up * height;
         float a = Vector3.Distance(thigh.position, shin.position), b = Vector3.Distance(shin.position, foot.position);
         float d = Mathf.Clamp(Vector3.Distance(thigh.position, target), Mathf.Abs(a - b) + 0.001f, a + b - 0.001f);
         Vector3 up = thigh.position - shin.position, down = foot.position - shin.position;
@@ -225,7 +319,7 @@ public class CCharacterAnim : MonoBehaviour
         float knee = Mathf.Acos(Mathf.Clamp((a * a + b * b - d * d) / (2f * a * b), -1f, 1f)) * Mathf.Rad2Deg;
         shin.rotation = Quaternion.AngleAxis(knee - Vector3.Angle(up, down), axis) * shin.rotation;
         thigh.rotation = Quaternion.FromToRotation(foot.position - thigh.position, target - thigh.position) * thigh.rotation;
-        foot.rotation = footWas;
+        foot.rotation = turn;
     }
 
     void Update()
@@ -280,7 +374,7 @@ public class CCharacterAnim : MonoBehaviour
         }
         else if (!tap) // Idle. 톡 누르는 동안은 자세를 그대로 둠
         {
-            if (join) Push(speed, dt, 0.12f);
+            if (join) Push(speed, dt, ToRunFade);
             else if (speed > RunAbove && (pushing || speed >= StopAbove)) Cross("Run", 0.17f);
         }
     }
@@ -323,6 +417,19 @@ public class CCharacterAnim : MonoBehaviour
         _startDist = StartDist(s * ClipAccelTime) + 0.5f * speed * dt;
         _animator.SetFloat(StartTimeId, Mathf.Clamp01(StartTime(_startDist) / StartLength));
         Cross("RunStart", fade);
+    }
+
+    // 앞에 있는 발을 골라, 그 발이 닿는 지점부터 출발 클립을 이어 가고 발을 붙여 둠
+    void Pin()
+    {
+        if (_legs == null) return;
+        if (_soles == null) return;
+        _pin = Vector3.Dot(_footAt[0] - _footAt[1], _mover.transform.forward) >= 0f ? 0 : 1;
+        _pinAt = _footAt[_pin];
+        _pinAt.y = _visual.position.y + _soles[_pin][0]; // 덜 내려온 발은 바닥에 붙임
+        _pinTurn = _footTurn[_pin];
+        _startDist = _pinFrom = StartDist(_pin == 0 ? JoinLeftAt : JoinRightAt);
+        _animator.SetFloat(StartTimeId, StartTime(_startDist) / StartLength);
     }
 
     void Starting(float speed, bool pushing, bool forward, bool blocked, float dt)
@@ -372,11 +479,13 @@ public class CCharacterAnim : MonoBehaviour
     {
         if (pushing && !tap) // 다 멈추기 전에 다시 누름
         {
+            _footHold = 2f; // 받치던 자세에서 섞는 동안 발 바닥 보정
+            StartEase();
             if (forward && speed < StartBelow && _mover.Speed < StartBelow) Push(speed, dt, 0.18f);
             else
             {
                 float phase = _stopPhase + Braked(_stopTime) / RunCycle;
-                Cross("Run", 0.12f, Mathf.Repeat(phase, 1f) * RunLength);
+                Cross("Run", ToRunFade, Mathf.Repeat(phase, 1f) * RunLength);
             }
             return;
         }
@@ -426,7 +535,9 @@ public class CCharacterAnim : MonoBehaviour
     {
         if (join) // 계속 누름: 출발 동작으로. 섞는 동안에도 발 바닥 보정 (1이 넘는 만큼 더 오래)
         {
-            Push(speed, dt, 0.14f);
+            StartEase();
+            Push(speed, dt, ToRunFade);
+            Pin();
             _footHold = 2f;
             return;
         }
