@@ -90,7 +90,7 @@ ModelImporter:
       takeName: Idle
       internalID: -3100369314251171874
       firstFrame: 0
-      lastFrame: 144
+      lastFrame: 216
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -409,7 +409,7 @@ ModelImporter:
       takeName: JumpAir
       internalID: -241419335246309312
       firstFrame: 0
-      lastFrame: 36
+      lastFrame: 72
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -438,7 +438,7 @@ ModelImporter:
       takeName: JumpAirL
       internalID: -7041523755066272666
       firstFrame: 0
-      lastFrame: 36
+      lastFrame: 72
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -467,7 +467,7 @@ ModelImporter:
       takeName: JumpAirR
       internalID: -5457748069853847543
       firstFrame: 0
-      lastFrame: 36
+      lastFrame: 72
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
