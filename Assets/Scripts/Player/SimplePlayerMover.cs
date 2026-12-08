@@ -4,15 +4,38 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// 카메라 프리뷰 테스트용 간단한 플레이어 이동 (WASD, 카메라 기준 방향).
 /// 락온 중에는 보스를 바라본 채로 이동합니다.
-/// 출발할 때 가속하고 키를 떼면 감속합니다. 방향 전환은 바로 됩니다.
+/// 출발할 때 가속하고 키를 떼면 감속합니다.
+/// 방향을 틀면 몸이 빠르게 따라 돌고, 달리다 반대쪽으로 꺾으면 급반전합니다:
+/// 가던 쪽으로 미끄러져 선 뒤, 새 방향으로 돌아 박차고 나갑니다.
+/// Space로 점프합니다. 길게 누르면 높이 뛰고, 발판을 벗어난 직후와 착지 직전의 입력도 받아 줍니다.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class SimplePlayerMover : MonoBehaviour
 {
     public PlayerOrbitCamera orbitCamera;
     public float moveSpeed = 5f;
+    [Tooltip("몸이 도는 최대 속도 (도/초)")]
     public float turnSpeed = 720f;
-    public float gravity = -20f;
+    [Tooltip("돌기 시작하고 끝낼 때의 부드러움 (초). 클수록 느긋하게 돎")]
+    public float turnSmoothTime = 0.05f;
+
+    // 점프 (모두 임시 값). 점프 클립은 이동 코드의 수직 속도를 읽어 재생하므로 값을 바꿔도 따라옵니다.
+    [Header("점프")]
+    [Tooltip("길게 눌렀을 때 높이 (m)")]
+    public float jumpHeight = 1.5f;
+    [Tooltip("꼭대기까지 걸리는 시간 (초)")]
+    public float jumpApexTime = 0.35f;
+    [Tooltip("올라가는 중에 Space를 떼면 남는 위쪽 속도의 비율")]
+    public float jumpCut = 0.5f;
+    [Tooltip("내려올 때의 중력 배수")]
+    public float fallGravityScale = 1.6f;
+    public float maxFallSpeed = 30f;
+    [Tooltip("공중에서 방향을 바꾸는 가속 (m/s²)")]
+    public float airAccel = 10f;
+    [Tooltip("발판을 벗어난 뒤에도 점프를 받아 주는 시간 (초)")]
+    public float coyoteTime = 0.12f;
+    [Tooltip("착지 전에 누른 점프를 기억하는 시간 (초)")]
+    public float jumpBuffer = 0.15f;
 
     // 캐릭터 C의 출발 · 정지 클립이 아래 세 값에 맞춰 만들어져 있습니다. (docs/CHARACTER_C.md)
     [Tooltip("출발 가속 곡선: 처음엔 세게, 점점 약하게 올라가 accelTime초에 이 속도에 닿는 곡선. moveSpeed에서 멈춤")]
@@ -21,17 +44,48 @@ public class SimplePlayerMover : MonoBehaviour
     [Tooltip("이동 키를 뗐을 때 감속 (m/s²)")]
     public float stopDecel = 14f;
 
+    // 급반전. 급반전 클립이 아래 감속 · 가속 값에 맞춰 만들어져 있습니다.
+    [Header("급반전")]
+    [Tooltip("가던 방향에서 이 각도보다 크게 꺾으면 급반전")]
+    public float reverseAngle = 130f;
+    [Tooltip("급반전 최소 속도 (m/s). 이보다 느리게 달리고 있었으면 급반전 없이 그냥 돎")]
+    public float reverseMinSpeed = 3.5f;
+    [Tooltip("급반전 때 미끄러지며 서는 감속 (m/s²)")]
+    public float reverseDecel = 21f;
+    [Tooltip("돌아선 뒤 박차고 나가는 가속 (m/s²)")]
+    public float launchAccel = 15f;
+
     /// <summary>이동 키를 누르고 있는지</summary>
     public bool Pushing { get; private set; }
     /// <summary>내려는 속도 (m/s). 벽에 막혀 실제로 못 움직여도 값이 있음</summary>
     public float Speed => _speed;
     /// <summary>이동 방향이 아니라 다른 곳(락온 대상, 조준 방향)을 바라보는지</summary>
     public bool Strafing { get; private set; }
+    /// <summary>급반전으로 미끄러지는 중. 몸은 아직 가던 방향을 봄</summary>
+    public bool Sliding { get; private set; }
+    /// <summary>급반전 후 나갈 방향</summary>
+    public Vector3 ReverseTo { get; private set; }
+    /// <summary>이번 프레임에 미끄러짐이 끝나 몸을 새 방향으로 돌렸는지</summary>
+    public bool JustTurned { get; private set; }
+    /// <summary>점프했거나 발판에서 벗어나 공중에 있는지</summary>
+    public bool Airborne { get; private set; }
+    /// <summary>이번 프레임에 점프했는지</summary>
+    public bool JustJumped { get; private set; }
+    public float VerticalSpeed => _verticalVelocity;
+    public float RiseGravity => 2f * jumpHeight / (jumpApexTime * jumpApexTime);
+    public float FallGravity => RiseGravity * fallGravityScale;
+    public float JumpVelocity => 2f * jumpHeight / jumpApexTime;
 
     CharacterController _cc;
     float _verticalVelocity;
     float _speed;
     Vector3 _moveDir;
+    float _turnVelocity; // 몸이 지금 도는 속도 (도/초)
+    bool _launching;     // 급반전 후 박차고 나가는 중
+    float _pushedSpeed, _pushedAt = -1f;   // 마지막으로 이동 키를 누르고 달릴 때의 속도와 시각
+    bool _jumping, _jumpCutDone;
+    float _groundedAt, _jumpPressedAt = -1f;
+    float _airEntrySpeed;
 
     Vector3 _attackDir;
     float _attackFaceUntil;
@@ -52,9 +106,14 @@ public class SimplePlayerMover : MonoBehaviour
 
     void Update()
     {
+        JustTurned = false;
+        JustJumped = false;
         if (GameMenu.IsOpen)
         {
+            _jumpPressedAt = -1f; // 메뉴에서 누른 Space로 뛰지 않게
             _speed = 0f; // 메뉴를 닫거나 저장을 불러온 뒤 미끄러지지 않게
+            _turnVelocity = 0f;
+            Sliding = _launching = false;
             Pushing = false;
             return;
         }
@@ -75,33 +134,165 @@ public class SimplePlayerMover : MonoBehaviour
         Vector3 wanted = fwd * input.y + right * input.x;
 
         Pushing = wanted.sqrMagnitude > 0.001f;
+        Strafing = (orbitCamera && orbitCamera.LockTarget != null) || Time.time < _attackFaceUntil;
+
+        bool grounded = _cc.isGrounded && _verticalVelocity <= 0f;
+        if (grounded) _groundedAt = Time.time;
+        if (kb != null && kb.spaceKey.wasPressedThisFrame) _jumpPressedAt = Time.time;
+        if (_jumpPressedAt >= 0f && Time.time - _jumpPressedAt <= jumpBuffer && !_jumping
+            && Time.time - _groundedAt <= coyoteTime) Jump();
+        // 작은 턱에서 한두 프레임 뜨는 것은 공중으로 치지 않음
+        Airborne = _jumping || Time.time - _groundedAt > 0.1f;
+        if (Airborne && !JustJumped && _airEntrySpeed < 0f) _airEntrySpeed = _speed;
+
+        if (Airborne) Fly(wanted);
+        else if (Strafing) Strafe(wanted);
+        else
+        {
+            // 달리다 반대쪽으로 꺾음. 키를 바꾸는 짧은 틈에는 속도가 줄어드니, 직전에 달리던 속도로 판단
+            float ran = Time.time - _pushedAt < 0.2f ? Mathf.Max(_pushedSpeed, _speed) : _speed;
+            if (!Sliding && Pushing && ran >= reverseMinSpeed && _speed > 1f
+                && Vector3.Angle(transform.forward, wanted) > reverseAngle)
+            {
+                Sliding = true;
+                _launching = false;
+                _turnVelocity = 0f;
+                _moveDir = transform.forward;
+                ReverseTo = wanted.normalized;
+            }
+            if (Sliding) Slide(wanted);
+            else Run(wanted);
+        }
+
+        if (Pushing && !Sliding) { _pushedSpeed = _speed; _pushedAt = Time.time; }
+
+        Vector3 move = _moveDir * _speed;
+        if (grounded && !_jumping)
+        {
+            _verticalVelocity = -1f;
+            move.y = _verticalVelocity;
+        }
+        else
+        {
+            if (_jumping && !_jumpCutDone && _verticalVelocity > 0f && (kb == null || !kb.spaceKey.isPressed))
+            {
+                _verticalVelocity *= jumpCut;
+                _jumpCutDone = true;
+            }
+            float g = _verticalVelocity > 0f ? RiseGravity : FallGravity;
+            float next = Mathf.Max(_verticalVelocity - g * Time.deltaTime, -maxFallSpeed);
+            move.y = 0.5f * (_verticalVelocity + next); // 프레임률이 달라도 높이가 같게
+            _verticalVelocity = next;
+        }
+        _cc.Move(move * Time.deltaTime);
+
+        // 착지는 같은 프레임에 알림
+        if (Airborne && _verticalVelocity <= 0f && _cc.isGrounded)
+        {
+            Airborne = _jumping = false;
+            _airEntrySpeed = -1f;
+            _groundedAt = Time.time;
+            _verticalVelocity = -1f;
+        }
+    }
+
+    void Jump()
+    {
+        _jumping = true;
+        _jumpCutDone = false;
+        JustJumped = true;
+        Sliding = _launching = false;
+        _verticalVelocity = JumpVelocity;
+        _airEntrySpeed = _speed;
+        _jumpPressedAt = -1f;
+        _groundedAt = -10f; // 공중에서 한 번 더 뛰지 못하게
+    }
+
+    /// <summary>공중: 속도를 지닌 채 누른 쪽으로 조금씩 틂</summary>
+    void Fly(Vector3 wanted)
+    {
+        Sliding = _launching = false;
+        _turnVelocity = 0f;
+        Vector3 flat = _moveDir * _speed;
         if (Pushing)
         {
-            _moveDir = wanted.normalized;
-            float target = moveSpeed * Mathf.Min(1f, wanted.magnitude);
-            _speed = _speed < target ? Mathf.Min(target, SpeedUp(_speed, Time.deltaTime)) : target;
+            float limit = Mathf.Max(_airEntrySpeed, moveSpeed, flat.magnitude);
+            flat = Vector3.ClampMagnitude(flat + wanted * (airAccel * Time.deltaTime), limit);
         }
-        else _speed = Mathf.MoveTowards(_speed, 0f, stopDecel * Time.deltaTime);
-        Vector3 move = _moveDir * _speed;
+        _speed = flat.magnitude;
+        if (_speed > 0.01f) _moveDir = flat / _speed;
 
-        // 락온 중에는 항상 보스를 바라봄 (스트레이프 이동), 아니면 이동 방향을 바라봄
-        Vector3 faceDir = move;
-        Strafing = (orbitCamera && orbitCamera.LockTarget != null) || Time.time < _attackFaceUntil;
-        if (orbitCamera && orbitCamera.LockTarget != null)
+        if (Strafing) FaceTarget();
+        else if (_speed > 0.5f) Turn(_moveDir);
+    }
+
+    /// <summary>락온 · 조준 중: 누른 방향으로 바로 움직이고, 몸은 대상을 바라봄</summary>
+    void Strafe(Vector3 wanted)
+    {
+        Sliding = _launching = false;
+        _turnVelocity = 0f;
+        if (Pushing) _moveDir = wanted.normalized;
+        FaceTarget();
+        ChangeSpeed(Pushing ? moveSpeed * Mathf.Min(1f, wanted.magnitude) : 0f);
+    }
+
+    void FaceTarget()
+    {
+        Vector3 faceDir = _attackDir;
+        if (Time.time >= _attackFaceUntil)
         {
             faceDir = orbitCamera.LockTarget.transform.position - transform.position;
             faceDir.y = 0f;
         }
-        if (Time.time < _attackFaceUntil) faceDir = _attackDir;
-        if (faceDir.sqrMagnitude > 0.001f)
-        {
-            Quaternion look = Quaternion.LookRotation(faceDir.normalized, Vector3.up);
-            transform.rotation = Quaternion.RotateTowards(transform.rotation, look, turnSpeed * Time.deltaTime);
-        }
+        if (faceDir.sqrMagnitude > 0.001f) Turn(faceDir.normalized);
+    }
 
-        _verticalVelocity = _cc.isGrounded ? -1f : _verticalVelocity + gravity * Time.deltaTime;
-        move.y = _verticalVelocity;
-        _cc.Move(move * Time.deltaTime);
+    void Turn(Vector3 direction)
+    {
+        Quaternion look = Quaternion.LookRotation(direction, Vector3.up);
+        transform.rotation = Quaternion.RotateTowards(transform.rotation, look, turnSpeed * Time.deltaTime);
+    }
+
+    /// <summary>평소: 몸을 누른 방향으로 빠르게 돌리고, 몸이 향한 쪽으로 움직임</summary>
+    void Run(Vector3 wanted)
+    {
+        if (Pushing && Time.deltaTime > 0f)
+        {
+            float wantedYaw = Mathf.Atan2(wanted.x, wanted.z) * Mathf.Rad2Deg;
+            float yaw = Mathf.SmoothDampAngle(transform.eulerAngles.y, wantedYaw, ref _turnVelocity,
+                turnSmoothTime, turnSpeed);
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            _moveDir = transform.forward;
+        }
+        else
+        {
+            _turnVelocity = 0f;
+            _launching = false;
+        }
+        ChangeSpeed(Pushing ? moveSpeed * Mathf.Min(1f, wanted.magnitude) : 0f);
+    }
+
+    /// <summary>급반전의 앞부분: 가던 쪽으로 미끄러져 서고, 서는 순간 새 방향으로 돌아섬</summary>
+    void Slide(Vector3 wanted)
+    {
+        // 키를 떼도 급반전은 끝까지 함. 미끄러지는 동안 뒤쪽의 다른 방향을 누르면 그쪽으로 나감
+        if (Pushing && Vector3.Angle(_moveDir, wanted) > 90f) ReverseTo = wanted.normalized;
+        _speed = Mathf.MoveTowards(_speed, 0f, reverseDecel * Time.deltaTime);
+        if (_speed > 0f) return;
+
+        Sliding = false;
+        JustTurned = true;
+        transform.rotation = Quaternion.LookRotation(ReverseTo, Vector3.up);
+        _moveDir = ReverseTo;
+        _launching = Pushing && Vector3.Angle(ReverseTo, wanted) < 90f;
+    }
+
+    void ChangeSpeed(float target)
+    {
+        if (Pushing && _speed < target)
+            _speed = Mathf.Min(target, _launching ? _speed + launchAccel * Time.deltaTime : SpeedUp(_speed, Time.deltaTime));
+        else _speed = Mathf.MoveTowards(_speed, target, stopDecel * Time.deltaTime);
+        if (_speed >= target) _launching = false;
     }
 
     /// <summary>가속 곡선 위에서 지금 속도로부터 dt초 뒤의 속도</summary>
