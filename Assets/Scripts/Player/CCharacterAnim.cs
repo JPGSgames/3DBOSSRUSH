@@ -47,7 +47,7 @@ public class CCharacterAnim : MonoBehaviour
     static readonly string[] EaseBones =
     {
         "hips", "spine.001", "spine", "neck", "head",
-        "shoulder.L", "uper_arm.L", "fore_arm.L", "shoulder.R", "uper_arm.R", "fore_arm.R"
+        "shoulder.L", "upper_arm.L", "fore_arm.L", "shoulder.R", "upper_arm.R", "fore_arm.R"
     };
     // 옆 · 뒤로 톡 누를 때(락온)는 걸음 클립이 없어, 대기 자세로 가는 쪽으로 살짝 기우뚱함
     const float HopLeanPerSpeed = 3f, HopLeanMax = 5f;   // 속도 1 m/s당 기울기, 최대 (도)
@@ -158,6 +158,7 @@ public class CCharacterAnim : MonoBehaviour
     void Start()
     {
         _animator = GetComponent<Animator>();
+        if (!TryGetComponent(out CCostumeSprings _)) gameObject.AddComponent<CCostumeSprings>(); // 모자 · 망토 · 치마 · 머리카락
         _body = GetComponentInParent<CharacterController>();
         _mover = GetComponentInParent<SimplePlayerMover>();
         _visual = transform.parent;
