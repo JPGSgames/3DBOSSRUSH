@@ -6,6 +6,8 @@ using UnityEngine.InputSystem;
 /// - 마우스 이동: 회전
 /// - 마우스 휠: 줌 (락온 중에는 대상 전환: 위 = 오른쪽, 아래 = 왼쪽)
 /// - Q: 화면 중앙에서 가장 가까운 보스에 락온 / 해제
+/// 락온 중에는 플레이어를 화면 아래쪽에, 보스를 전신이 보이게 두고, 보스 크기와 거리에 따라
+/// 카메라 거리 · 높이를 스스로 맞춥니다. (구도 계산: LockOnFraming)
 /// [ExecuteAlways] 덕분에 플레이하지 않아도 에디터에서 시점이 미리 보입니다.
 /// </summary>
 [ExecuteAlways]
@@ -37,20 +39,40 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     [Header("Lock-On")]
     public float maxLockDistance = 40f;
-    [Tooltip("락온 시 카메라가 플레이어 위로 올라가는 각도 (클수록 높은 곳에서 내려다봄)")]
+    [Tooltip("락온을 풀었을 때 이어지는 자유시점의 상하 각도")]
     public float lockOrbitPitch = 20f;
-    [Tooltip("락온 시 피벗을 추가로 올리는 높이 (m)")]
-    public float lockPivotLift = 0.8f;
-    [Tooltip("락온 시 바라보는 지점을 보스 기준으로 내리는 양. 값이 클수록 보스가 화면 위쪽에 보임")]
-    public float lockAimDrop = 0.5f;
-    [Tooltip("락온 시 카메라와 플레이어 사이 거리")]
-    public float lockDistance = 6.5f;
-    public float lockLookSmoothTime = 0.12f;
     [Tooltip("휠 전환 최소 간격(초) - 한 번 굴릴 때 여러 칸 넘어가는 것 방지")]
     public float switchCooldown = 0.15f;
     [Tooltip("그 방향에 더 이상 보스가 없을 때 반대쪽 끝 보스로 넘어갈지")]
     public bool wrapAround = false;
     public Color reticleColor = new Color(1f, 0.25f, 0.2f, 1f);
+
+    // 아래 값은 모두 임시 값
+    [Header("Lock-On 구도 (임시 값)")]
+    [Tooltip("카메라가 플레이어 뒤로 물러나는 기본 거리 (m)")]
+    public float lockBackDistance = 4.8f;
+    [Tooltip("보스 키 1 m마다 더 물러나는 거리 (m)")]
+    public float lockBackPerBossHeight = 0.45f;
+    [Tooltip("보스가 화면에 안 들어와 물러날 때의 최대 거리 (m)")]
+    public float lockMaxBackDistance = 11f;
+    [Tooltip("바닥에서 카메라까지의 기본 높이 (m)")]
+    public float lockHeight = 2.9f;
+    [Tooltip("보스 키 1 m마다 더 올라가는 높이 (m)")]
+    public float lockHeightPerBossHeight = 0.1f;
+    [Tooltip("플레이어 발이 놓이는 화면 높이 (0 = 아래 끝, 1 = 위 끝)")]
+    [Range(0f, 0.4f)] public float lockPlayerFeetLine = 0.12f;
+    [Tooltip("보스 머리 위(체력바)가 넘지 않는 화면 높이")]
+    [Range(0.6f, 1f)] public float lockBossTopLine = 0.92f;
+    [Tooltip("벽에 밀려 물러날 수 없을 때 넓히는 시야각의 최대치 (도)")]
+    public float lockMaxExtraFov = 15f;
+    [Tooltip("보스를 따라 카메라가 도는 부드러움 (초). 클수록 느긋함")]
+    public float lockTurnSmoothTime = 0.25f;
+    [Tooltip("보스 옆을 돌 때 카메라가 도는 최대 속도 (도/초)")]
+    public float lockMaxTurnSpeed = 120f;
+    [Tooltip("락온을 걸거나 대상을 바꿀 때의 최대 회전 속도 (도/초)")]
+    public float lockSwitchTurnSpeed = 540f;
+    [Tooltip("점프할 때 카메라가 높이를 따라가는 부드러움 (초)")]
+    public float lockJumpSmoothTime = 0.3f;
 
     [Header("Attack Camera")]
     [Tooltip("명중 시 카메라 연출의 세기. 0이면 끔")]
@@ -75,9 +97,24 @@ public class PlayerOrbitCamera : MonoBehaviour
     bool _initialized;
     Camera _cam;
     float _lockBlend;      // 0 = 일반 오빗, 1 = 락온 시점
-    float _currentLift;    // 락온 시 피벗을 올리는 양 (부드럽게 변화)
-    Vector3 _lookPoint;    // 락온 시 바라보는 지점 (대상 전환 시 부드럽게 이동)
-    Vector3 _lookVelocity;
+
+    // 락온 시점의 상태. 락온을 풀면 마지막 값에서 자유시점으로 섞여 돌아감
+    BossTarget _framed;    // 지금 구도를 맞추고 있는 대상
+    bool _catchingUp;      // 락온을 걸었거나 대상을 바꿔 빠르게 돌아가는 중
+    float _lockYaw, _lockYawVelocity;
+    float _lockPitch, _lockPitchVelocity;
+    float _lockFov, _lockFovVelocity;
+    float _back, _backVelocity;
+    float _eyeHeight, _eyeHeightVelocity;
+    float _groundY, _groundTargetY, _groundVelocity;
+    float _wall = 1f, _wallVelocity; // 벽에 막혀 줄어든 거리의 비율
+    Vector3 _bossFeet, _bossFeetVelocity;
+    float _bossHeight, _bossRadius;
+    Vector3 _lockOffset;   // 플레이어(바닥)에서 본 카메라 위치
+    float _lockAimYaw;
+    CharacterController _body;
+    readonly RaycastHit[] _hits = new RaycastHit[16];
+    readonly System.Collections.Generic.List<Renderer> _hidden = new System.Collections.Generic.List<Renderer>();
 
     void OnEnable()
     {
@@ -95,6 +132,7 @@ public class PlayerOrbitCamera : MonoBehaviour
     void OnDisable()
     {
         if (!Application.isPlaying) return;
+        ShowHidden();
         SetCursorLocked(false);
         _cam.fieldOfView = _baseFov;
     }
@@ -113,8 +151,11 @@ public class PlayerOrbitCamera : MonoBehaviour
         _currentPitch = pitch;
         _currentDistance = distance;
         _initialized = true;
-        _pivotVelocity = _lookVelocity = Vector3.zero;
-        _currentLift = _lockBlend = 0f;
+        _pivotVelocity = Vector3.zero;
+        _lockBlend = 0f;
+        _framed = null;
+        _body = target.GetComponent<CharacterController>();
+        ShowHidden();
         _fovKick = _shake = 0f;
         if (Application.isPlaying && _cam) _cam.fieldOfView = _baseFov;
         ApplyTransform(_currentDistance);
@@ -137,9 +178,6 @@ public class PlayerOrbitCamera : MonoBehaviour
         bool locked = LockTarget != null;
         Vector3 basePivot = target.position + targetOffset;
 
-        if (locked)
-            AimAtLockTarget(basePivot);
-
         pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
         distance = Mathf.Clamp(distance, minDistance, maxDistance);
 
@@ -147,23 +185,20 @@ public class PlayerOrbitCamera : MonoBehaviour
         {
             float speed = locked ? lockRotationLerp : rotationLerp;
             float t = 1f - Mathf.Exp(-speed * Time.deltaTime);
-            float targetDist = locked ? lockDistance : distance;
 
-            _currentLift = Mathf.Lerp(_currentLift, locked ? lockPivotLift : 0f, t);
-            _lockBlend = Mathf.Lerp(_lockBlend, locked ? 1f : 0f, t);
-            _pivot = Vector3.SmoothDamp(_pivot, basePivot + Vector3.up * _currentLift,
-                ref _pivotVelocity, followSmoothTime);
+            // 걸 때와 풀 때 같은 속도로 섞음 (풀 때 화면이 홱 넘어가지 않게)
+            _lockBlend = Mathf.Lerp(_lockBlend, locked ? 1f : 0f, 1f - Mathf.Exp(-lockRotationLerp * Time.deltaTime));
+            _pivot = Vector3.SmoothDamp(_pivot, basePivot, ref _pivotVelocity, followSmoothTime);
+            if (locked) UpdateLockView();
+            else
+            {
+                _framed = null;
+                // 카메라가 보스 자리를 빠져나온 뒤에 다시 그림
+                if (_lockBlend < 0.15f) ShowHidden();
+            }
             _currentYaw = Mathf.LerpAngle(_currentYaw, yaw, t);
             _currentPitch = Mathf.Lerp(_currentPitch, pitch, t);
-            _currentDistance = Mathf.Lerp(_currentDistance, targetDist, t);
-
-            if (locked)
-            {
-                Vector3 aim = LockTarget.LockPoint + Vector3.down * lockAimDrop;
-                _lookPoint = _lockBlend < 0.01f
-                    ? aim
-                    : Vector3.SmoothDamp(_lookPoint, aim, ref _lookVelocity, lockLookSmoothTime);
-            }
+            _currentDistance = Mathf.Lerp(_currentDistance, distance, t);
         }
         else
         {
@@ -172,7 +207,6 @@ public class PlayerOrbitCamera : MonoBehaviour
             _currentYaw = yaw;
             _currentPitch = pitch;
             _currentDistance = distance;
-            _currentLift = 0f;
             _lockBlend = 0f;
         }
 
@@ -200,7 +234,7 @@ public class PlayerOrbitCamera : MonoBehaviour
 
         Vector2 jitter = Random.insideUnitCircle * _shake;
         transform.position += transform.rotation * new Vector3(jitter.x, jitter.y, 0f);
-        _cam.fieldOfView = _baseFov + _fovKick;
+        _cam.fieldOfView = Mathf.Lerp(_baseFov, _lockFov, _lockBlend) + _fovKick;
     }
 
     // ───────────────────────── Input ─────────────────────────
@@ -324,15 +358,154 @@ public class PlayerOrbitCamera : MonoBehaviour
         // 그 방향에 보스가 없으면 현재 대상 유지
     }
 
+    // ───────────────────────── Lock-On view ─────────────────────────
+
+    float FeetY => _body
+        ? target.position.y + _body.center.y - 0.5f * _body.height - _body.skinWidth
+        : target.position.y - 1f;
+
     /// <summary>
-    /// 락온 시: 카메라를 플레이어 뒤쪽 위로 올리고(오빗 yaw/pitch),
-    /// 실제 시선은 LateUpdate에서 보스를 향하게 함 → 보스가 플레이어 머리 위로 보임.
+    /// 락온 중 카메라 자리: 보스 반대편으로 플레이어 뒤에 서서, 플레이어 발을 화면 아래쪽에 두고
+    /// 보스 전신이 들어오는 거리 · 각도를 고름. 보스 옆을 빠르게 지나도 천천히 따라 돎
     /// </summary>
-    void AimAtLockTarget(Vector3 pivot)
+    void UpdateLockView()
     {
-        Vector3 flat = Flat(LockTarget.LockPoint - pivot);
-        yaw = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
+        float dt = Time.deltaTime;
+        bool starting = _framed == null;
+        if (starting)
+        {
+            _lockYaw = _currentYaw;
+            _lockPitch = Mathf.DeltaAngle(0f, -transform.eulerAngles.x);
+            _lockFov = _baseFov;
+            _groundY = _groundTargetY = FeetY;
+            _bossFeet = LockTarget.Feet;
+            _bossHeight = LockTarget.Height;
+            _bossRadius = LockTarget.Radius;
+            _lockYawVelocity = _lockPitchVelocity = _lockFovVelocity = 0f;
+            _backVelocity = _eyeHeightVelocity = _groundVelocity = _wallVelocity = 0f;
+            _bossFeetVelocity = Vector3.zero;
+        }
+        if (_framed != LockTarget) _catchingUp = true;
+        _framed = LockTarget;
+
+        // 점프로는 카메라가 따라 올라가지 않음. 바닥에 서면 그 높이를 따라감
+        if (_body == null || _body.isGrounded) _groundTargetY = FeetY;
+        else _groundTargetY = Mathf.Min(_groundTargetY, FeetY);
+        _groundY = Mathf.SmoothDamp(_groundY, _groundTargetY, ref _groundVelocity, lockJumpSmoothTime);
+
+        _bossFeet = Vector3.SmoothDamp(_bossFeet, LockTarget.Feet, ref _bossFeetVelocity, 0.12f);
+        float k = 1f - Mathf.Exp(-lockRotationLerp * dt);
+        _bossHeight = Mathf.Lerp(_bossHeight, LockTarget.Height, k);
+        _bossRadius = Mathf.Lerp(_bossRadius, LockTarget.Radius, k);
+
+        Vector3 player = new Vector3(_pivot.x, _groundY, _pivot.z);
+
+        Vector3 toBoss = Flat(LockTarget.Feet - target.position);
+        float wantedYaw = Mathf.Atan2(toBoss.x, toBoss.z) * Mathf.Rad2Deg;
+        _lockYaw = Mathf.SmoothDampAngle(_lockYaw, wantedYaw, ref _lockYawVelocity,
+            _catchingUp ? 0.12f : lockTurnSmoothTime, _catchingUp ? lockSwitchTurnSpeed : lockMaxTurnSpeed);
+        if (Mathf.Abs(Mathf.DeltaAngle(_lockYaw, wantedYaw)) < 3f) _catchingUp = false;
+        Vector3 forward = Quaternion.Euler(0f, _lockYaw, 0f) * Vector3.forward;
+
+        // 보스가 클수록 뒤 · 위로. 그래도 머리가 넘치면 더 물러남
+        float wantedHeight = lockHeight + lockHeightPerBossHeight * _bossHeight;
+        float wantedBack = Mathf.Min(lockBackDistance + lockBackPerBossHeight * _bossHeight, lockMaxBackDistance);
+        while (wantedBack < lockMaxBackDistance)
+        {
+            Vector3 candidate = player - forward * wantedBack + Vector3.up * wantedHeight;
+            Measure(candidate, player, out float lo, out float hi, out _);
+            if (LockOnFraming.Fits(lo, hi, _baseFov, lockPlayerFeetLine, lockBossTopLine)) break;
+            wantedBack = Mathf.Min(wantedBack + 0.25f, lockMaxBackDistance);
+        }
+        if (starting) { _back = wantedBack; _eyeHeight = wantedHeight; }
+        _back = Mathf.SmoothDamp(_back, wantedBack, ref _backVelocity, 0.25f);
+        _eyeHeight = Mathf.SmoothDamp(_eyeHeight, wantedHeight, ref _eyeHeightVelocity, 0.25f);
+
+        // 벽: 빠르게 당기고 천천히 돌아감
+        Vector3 anchor = player + Vector3.up * 2f;
+        Vector3 arm = player - forward * _back + Vector3.up * _eyeHeight - anchor;
+        float free = ClearFraction(anchor, arm);
+        if (starting) _wall = free;
+        _wall = Mathf.SmoothDamp(_wall, free, ref _wallVelocity, free < _wall ? 0.1f : 0.35f);
+        Vector3 eye = anchor + arm * _wall;
+
+        Measure(eye, player, out float low, out float high, out float aimYaw);
+        float wantedPitch = LockOnFraming.Aim(low, high, _baseFov, lockMaxExtraFov,
+            lockPlayerFeetLine, lockBossTopLine, out float wantedFov);
+        _lockPitch = Mathf.SmoothDamp(_lockPitch, wantedPitch, ref _lockPitchVelocity, 0.12f);
+        _lockFov = Mathf.SmoothDamp(_lockFov, wantedFov, ref _lockFovVelocity, 0.2f);
+        // 벽에 급히 밀려도 플레이어 발은 화면에 남김
+        _lockPitch = LockOnFraming.KeepAbove(_lockPitch, low, _lockFov, 0.4f * lockPlayerFeetLine);
+        _lockAimYaw = aimYaw;
+        _lockOffset = eye - player;
+
+        HideBlockingBosses(eye, player + Vector3.up * 1.2f);
+
+        // 락온을 풀면 지금 방향의 자유시점으로 이어짐
+        yaw = Mathf.DeltaAngle(0f, _lockYaw);
         pitch = lockOrbitPitch;
+    }
+
+    /// <summary>eye에서 볼 때의 가장 낮은 각도와 높은 각도, 그리고 좌우 방향</summary>
+    void Measure(Vector3 eye, Vector3 player, out float low, out float high, out float aimYaw)
+    {
+        // 좌우는 보스를 향하되, 카메라가 선 방향에서 30°를 넘지 않음 (플레이어가 화면에 남게)
+        Vector3 to = Flat(_bossFeet - eye);
+        aimYaw = _lockYaw + Mathf.Clamp(
+            Mathf.DeltaAngle(_lockYaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg), -30f, 30f);
+        Vector3 aim = Quaternion.Euler(0f, aimYaw, 0f) * Vector3.forward;
+
+        low = Mathf.Min(LockOnFraming.Elevation(eye, aim, player),
+            LockOnFraming.Elevation(eye, aim, _bossFeet - aim * _bossRadius));
+        // 머리 위 체력바 자리까지
+        Vector3 top = _bossFeet + Vector3.up * (_bossHeight + 0.5f) - aim * (0.5f * _bossRadius);
+        high = LockOnFraming.Elevation(eye, aim, top);
+    }
+
+    /// <summary>from에서 arm만큼 갈 때 벽에 막히지 않는 비율. 플레이어와 보스는 벽으로 치지 않음</summary>
+    float ClearFraction(Vector3 from, Vector3 arm)
+    {
+        float length = arm.magnitude;
+        if (!avoidObstacles || length < 0.01f) return 1f;
+        int count = Physics.SphereCastNonAlloc(from, collisionRadius, arm / length, _hits, length,
+            obstacleMask, QueryTriggerInteraction.Ignore);
+        float nearest = length;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = _hits[i];
+            if (hit.distance <= 0f || hit.transform.IsChildOf(target)
+                || hit.collider.GetComponentInParent<BossTarget>()) continue;
+            nearest = Mathf.Min(nearest, hit.distance);
+        }
+        return nearest / length;
+    }
+
+    /// <summary>카메라가 파고들었거나 플레이어를 가리는 다른 보스는 그동안 그리지 않음</summary>
+    void HideBlockingBosses(Vector3 eye, Vector3 chest)
+    {
+        ShowHidden();
+        Vector3 sight = chest - eye;
+        float length = sight.magnitude;
+        foreach (var b in BossTarget.All)
+        {
+            if (b == LockTarget || !b.TryGetComponent(out Collider body) || !body.enabled) continue;
+            bool blocks = body.bounds.SqrDistance(eye) < 0.8f * 0.8f
+                || body.Raycast(new Ray(eye, sight / length), out _, length);
+            if (!blocks) continue;
+            foreach (var r in b.GetComponentsInChildren<Renderer>())
+            {
+                if (r.forceRenderingOff) continue;
+                r.forceRenderingOff = true;
+                _hidden.Add(r);
+            }
+        }
+    }
+
+    void ShowHidden()
+    {
+        foreach (var r in _hidden)
+            if (r) r.forceRenderingOff = false;
+        _hidden.Clear();
     }
 
     static Vector3 Flat(Vector3 v) { v.y = 0f; return v.sqrMagnitude > 0.0001f ? v.normalized : Vector3.forward; }
@@ -360,20 +533,23 @@ public class PlayerOrbitCamera : MonoBehaviour
         Vector3 pos = _pivot + orbitRot * new Vector3(0f, 0f, -dist);
         Quaternion rot = orbitRot;
 
-        // 락온 중: 높아진 카메라 위치에서 보스를 직접 바라봄
-        // (카메라가 플레이어 머리보다 높으므로 시선이 머리 위를 지나 보스에 닿음)
+        // 락온 시점과 섞음
         if (_lockBlend > 0.001f)
         {
-            Vector3 look = _lookPoint - pos;
-            if (look.sqrMagnitude > 0.0001f)
-                rot = Quaternion.Slerp(orbitRot, Quaternion.LookRotation(look, Vector3.up), _lockBlend);
+            pos = Vector3.Lerp(pos, new Vector3(_pivot.x, _groundY, _pivot.z) + _lockOffset, _lockBlend);
+            rot = Quaternion.Slerp(orbitRot, Quaternion.Euler(-_lockPitch, _lockAimYaw, 0f), _lockBlend);
         }
         transform.SetPositionAndRotation(pos, rot);
     }
 
-    /// <summary>카메라가 바라보는 수평 방향 (플레이어 이동 기준용)</summary>
-    public Vector3 PlanarForward => Quaternion.Euler(0f, _currentYaw, 0f) * Vector3.forward;
-    public Vector3 PlanarRight => Quaternion.Euler(0f, _currentYaw, 0f) * Vector3.right;
+    /// <summary>
+    /// 플레이어 이동 기준이 되는 수평 방향. 평소에는 카메라 방향,
+    /// 락온 중에는 대상 방향 (카메라가 늦게 따라 돌아도 옆걸음이 대상 둘레를 돎)
+    /// </summary>
+    public Vector3 PlanarForward => LockTarget != null && target != null
+        ? Flat(LockTarget.Feet - target.position)
+        : Quaternion.Euler(0f, _currentYaw, 0f) * Vector3.forward;
+    public Vector3 PlanarRight => Vector3.Cross(Vector3.up, PlanarForward);
 
     // ───────────────────────── Debug / UI ─────────────────────────
 

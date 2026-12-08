@@ -24,6 +24,10 @@ public class BossTarget : MonoBehaviour
     public float tiltTime = 0.35f;
 
     public Vector3 LockPoint => transform.position + lockOffset;
+    // 카메라가 락온 구도를 잡을 때 쓰는 크기. 맞아서 젖혀져도 흔들리지 않게 원래 자세 기준
+    public Vector3 Feet => (_posed ? _basePosition : transform.position) + Vector3.down * _feetOffset;
+    public float Height => _headHeight + _feetOffset;
+    public float Radius => _radius;
     public int DamageTaken { get; private set; }
     public int Health => Mathf.Max(0, maxHealth - DamageTaken);
     public bool IsDead => DamageTaken >= maxHealth;
@@ -57,7 +61,7 @@ public class BossTarget : MonoBehaviour
             Bounds b = _collider.bounds;
             _headHeight = b.max.y - transform.position.y;
             _feetOffset = transform.position.y - b.min.y;
-            _radius = b.extents.x;
+            _radius = Mathf.Max(b.extents.x, b.extents.z);
         }
         _shownHealth = maxHealth;
     }
