@@ -68,7 +68,11 @@ public class CCostumeSprings : MonoBehaviour
     [Tooltip("C의 외곽선 두께 (m). ToonLook 기본값(2 cm)이면 눈 · 장갑이 까맣게 뭉치고 얇은 천을 뚫고 나옵니다")]
     public float outlineWidth = 0.006f;
     public bool simulate = true;
+    /// <summary>슬라이딩 중: 의상이 발 높이의 바닥 아래로 내려가지 않고, 앞에서 보이는 속옷은 치마와 같은 어두운 색</summary>
+    [NonSerialized] public bool sliding;
+    static readonly Color Covered = new(0.2f, 0.17f, 0.17f);
 
+    const float SoleDepth = 0.019f;   // 부츠 바닥이 모델 원점보다 아래인 만큼 (모델 단위)
     const float SubStep = 1f / 90f;
     const float CalmTime = 0.25f;     // s: 상체 방향을 이만큼 늦게 따라가 걸음의 비틀림을 거름
     const float MaxAccel = 45f;       // m/s²: 착지처럼 한 프레임에 멈출 때의 관성 상한
@@ -117,6 +121,9 @@ public class CCostumeSprings : MonoBehaviour
     Vector3 _lastPosition, _velocity, _accel;
     float _yaw, _clock;
     float _calm, _untwist;   // 걸음의 비틀림을 뺀 상체 방향 (도)
+    float _floor;            // 바닥 높이 (월드). 바닥 충돌이 꺼져 있으면 -무한대
+    Material _inner;         // 속옷 (실행 중의 복사본)과 원래 색
+    Color _innerColor;
     bool _ready, _outlined;
 
     // 바인드 자세 (모델 루트 기준)
@@ -366,12 +373,18 @@ public class CCostumeSprings : MonoBehaviour
             float width = r.name is "eye" or "eyeline" or "teeth" or "diamond" ? 0f : outlineWidth;
             foreach (var m in r.materials)
                 if (m.HasProperty("_OutlineWidth")) m.SetFloat("_OutlineWidth", width);
+            if (r.name == "underwear" && r.material.HasProperty("_BaseColor"))
+            {
+                _inner = r.material;
+                _innerColor = _inner.GetColor("_BaseColor");
+            }
         }
     }
 
     void LateUpdate()
     {
         if (!_outlined) Outline(); // ToonLook이 Start에서 셰이더를 씌운 뒤
+        if (_inner) _inner.SetColor("_BaseColor", sliding ? Covered : _innerColor);
         if (!simulate)
         {
             foreach (var group in _groups)
@@ -419,6 +432,7 @@ public class CCostumeSprings : MonoBehaviour
         _calm = chestYaw + _untwist;
 
         float scale = _root.lossyScale.y;
+        _floor = sliding ? origin.y - SoleDepth * scale : float.NegativeInfinity;
         foreach (var c in _capsules)
         {
             c.a = c.boneA == c.boneB ? c.boneA.TransformPoint(c.localA) : c.boneA.position;
@@ -572,6 +586,7 @@ public class CCostumeSprings : MonoBehaviour
             {
                 if (level >= chain.Count) continue;
                 var j = chain[level];
+                if (j.tail.y < _floor + s.thickness * scale) KeepUp(j, _floor + s.thickness * scale, rear);
                 Vector3 v = (j.tail - j.from) / h;
                 if (j.hit) v *= 0.55f;                   // 부딪친 뒤 튀지 않게
                 j.vel = toLocal * v;
@@ -579,6 +594,16 @@ public class CCostumeSprings : MonoBehaviour
                 j.bone.rotation = Quaternion.FromToRotation(j.rest * j.axis, j.tail - j.pivot) * j.rest;
             }
         }
+    }
+
+    // 마디의 길이는 지키면서 끝점을 height 높이까지 올림 (바닥에 닿은 천은 바닥을 따라 누움)
+    static void KeepUp(Joint j, float height, Vector3 rear)
+    {
+        float up = Mathf.Clamp(height - j.pivot.y, -j.length, j.length);
+        Vector3 flat = new Vector3(j.tail.x - j.pivot.x, 0f, j.tail.z - j.pivot.z);
+        flat = flat.sqrMagnitude > 1e-8f ? flat.normalized : rear;
+        j.tail = j.pivot + flat * Mathf.Sqrt(j.length * j.length - up * up) + Vector3.up * up;
+        j.hit = true;
     }
 
     // 만든 방향에서 maxAngle 안으로

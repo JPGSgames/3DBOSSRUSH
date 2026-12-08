@@ -7,7 +7,7 @@
 
 | 파일 | 내용 |
 |---|---|
-| `C.fbx` | C 모델(마녀 의상: 모자 · 망토 · 원피스 · 장갑 · 부츠)과 클립 29개 (60 fps). Generic 리그, 루트 모션 없음(제자리 클립) |
+| `C.fbx` | C 모델(마녀 의상: 모자 · 망토 · 원피스 · 장갑 · 부츠)과 클립 33개 (60 fps). Generic 리그, 루트 모션 없음(제자리 클립) |
 | `Materials/C_*.mat` | 머리, 몸, 머리카락, 이, 속옷, 옷(`C_Clothes`) 머티리얼. FBX 가져오기 설정에서 연결됨 |
 | `Textures/C-*.png` | 칠해진 텍스처 |
 | `Shaders/CTextureColor.shader` | URP용. 텍스처 색을 그대로 살리고 한 단계 그림자만 넣는 셰이더 |
@@ -38,6 +38,8 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 | `LandRunL`, `LandRunR` (+`Deep`) | 18 | 아니오 | 달리며 착지해 한 걸음 디디고 `GunRun`으로. 이동 거리로 시각을 정함 |
 | `RunReverse0`..`RunReverse3` | 20 (0.33초) | 아니오 | 급반전 미끄러짐. k는 달리기 주기의 k/4 지점. 감속 중 속도로 시각을 정함. 항상 오른쪽으로 180도 돎 |
 | `RunReverseGo` | 28 | 아니오 | 급반전 후 반대 방향으로 박차고 나가기. 이동 거리로 시각을 정함. 끝은 `GunRun`으로 이어짐 |
+| `SlideStart`, `SlideHold` | 17, 19 (합쳐 0.6초) | 아니오 | 회피 슬라이딩: 눕기, 이어서 미끄러지기. 슬라이딩 진행 비율로 시각을 정함 |
+| `SlideEnd`, `SlideEndRun` | 24 (0.4초), 21 (0.35초) | 아니오 | 일어서기. 끝 프레임이 각각 `Idle` 첫 프레임, `GunRun`의 오른발 착지(위상 0.5). 일어서기 진행 비율로 시각을 정함 |
 
 - 원본에서 클립을 만들 때 쓴 이동 수치(1.8 m 기준): 최고 속도 7 m/s, 가속 시간 1.0초, 정지 감속 14 m/s², 급반전 감속 21 m/s², 박차기 가속 15 m/s².
   이동 수치가 이와 많이 다르면 출발·정지·급반전 클립에서 발이 미끄러질 수 있습니다.
@@ -55,6 +57,7 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 | 치마 (여덟 줄) | `skirt-root` → `skirt…`, `skirt.L…`, `skirt.R…` |
 | 머리카락 | `hair` → `hair-front…`, `hair-side…`, `hair-back…` (바보털은 모자 안이라 고정) |
 
+- 슬라이딩 중에는 의상이 바닥 아래로 내려가지 않게 하고, 앞에서 보이는 속옷은 치마와 같은 어두운 색으로 바꿉니다(`sliding`).
 - 몸 모양의 충돌체(머리, 몸통, 골반, 허벅지, 정강이, 팔)로 밀어냅니다. 자리와 크기는 이 모델에서 잰 값이라 모델의 체형이 바뀌면 다시 맞춰야 합니다.
 - 부분마다 Inspector의 값(`spring`, `damping`, `wind` …)으로 뻣뻣함과 날리는 정도를 바꿉니다. 출렁임은 주로 `follow`(몸에 그대로 실려 가는 비율, 클수록 잠잠함)와 `maxSpeed`(몸 위에서 움직이는 속도의 상한)로 줄입니다. 모두 눈으로 맞춘 임시 값입니다. `simulate`를 끄면 만들어 둔 모양으로 고정됩니다.
 - 메시와 뼈의 이름이 같은 것(`cloak`, `hat`, `skirt`, `hair`, `diamond`)이 있으니, 이름으로 뼈를 찾을 때는 렌더러가 있는 오브젝트를 건너뜁니다.
@@ -65,7 +68,7 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 
 `SampleScene`의 `Player > C_Visual > C`에 모델이 있습니다.
 
-- `C.controller`: `Idle`, `Run`(`GunRun`, 재생 속도는 `RunSpeed`), `Step0`·`Step1`(`StepShort`와 `StepLong`을 `StepSize0/1`로 섞음, `StepTime0/1`), `RunStart`(`StartTime`), `RunStop0`..`RunStop7`(`StopTime`), `StopSettle`, `TapStop0`..`TapStop7`·`TapSettle`(`Idle`과 정지 동작을 `TapWeight`로 섞음, `StopTime`·`TapTime`), `RunReverse0`..`RunReverse3`(`ReverseTime`), `RunReverseGo`(`GoTime`), `AirL0`·`AirR0`·`AirL1`·`AirR1`(`JumpAir`와 `JumpAirL/R`을 `AirBlend`로 섞음, `AirTime0/1`), `Land`(`Land`·`LandMid`·`LandDeep`을 `LandDepth`로 섞음, `LandTime`), `LandRunL`·`LandRunR`(`LandDepth`, `LandTime`).
+- `C.controller`: `Idle`, `Run`(`GunRun`, 재생 속도는 `RunSpeed`), `Step0`·`Step1`(`StepShort`와 `StepLong`을 `StepSize0/1`로 섞음, `StepTime0/1`), `RunStart`(`StartTime`), `RunStop0`..`RunStop7`(`StopTime`), `StopSettle`, `TapStop0`..`TapStop7`·`TapSettle`(`Idle`과 정지 동작을 `TapWeight`로 섞음, `StopTime`·`TapTime`), `RunReverse0`..`RunReverse3`(`ReverseTime`), `RunReverseGo`(`GoTime`), `AirL0`·`AirR0`·`AirL1`·`AirR1`(`JumpAir`와 `JumpAirL/R`을 `AirBlend`로 섞음, `AirTime0/1`), `Land`(`Land`·`LandMid`·`LandDeep`을 `LandDepth`로 섞음, `LandTime`), `LandRunL`·`LandRunR`(`LandDepth`, `LandTime`), `SlideStart`·`SlideHold`·`SlideEnd`·`SlideEndRun`(`SlideTime`).
 - `Assets/Scripts/Player/CCharacterAnim.cs`: 이동 코드의 입력과 속도를 읽어 동작을 고릅니다. 출발은 이동한 거리로, 정지는 지금 속도로, 점프의 공중 동작은 수직 속도로 재생 위치를 정합니다(원본의 `PlayerAnimBridge`에서 해당 부분을 옮김).
 - 이동 키를 누른 길이에 따라 다릅니다(모두 임시 값).
   - 0.2초 이하(톡): 누르는 순간 작은 걸음을 딛습니다. 누른 길이만큼 보폭이 커집니다(`TapHold`, `Step...`).
@@ -79,6 +82,7 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
   - 방향 전환: 몸이 최대 초당 720°로 빠르게 돌고 향한 쪽으로 움직임(`Turn Speed`, `Turn Smooth Time`). 도는 동안 모델을 안쪽으로 최대 14° 기울임.
   - 급반전: 3.5 m/s 이상으로 달리다가 130°보다 크게 꺾으면 21 m/s²로 미끄러져 선 뒤 돌아서서 15 m/s²로 박차고 나감. 키를 바꿔 누르는 사이(0.2초 안)에 줄어든 속도는 치지 않습니다. 3.5 m/s보다 느리면 그냥 돕니다(`Reverse Min Speed`, `Reverse Angle`). **감속·가속 값을 바꾸면 급반전 동작에서 발이 미끄러집니다.** 각도와 속도 기준은 임시 값입니다.
   - 점프: Space. 길게 누르면 1.5 m, 짧게 누르면 약 0.7 m. 꼭대기까지 0.35초, 내려올 때 중력 1.6배. 발판을 벗어난 뒤 0.12초와 착지 전 0.15초의 입력도 받습니다. Inspector의 "점프" 항목에서 바꾸며 모두 임시 값입니다. 착지는 떨어진 속도와 이동 키에 따라 제자리 착지, 달리며 착지, 정지 동작 중 하나가 나옵니다.
+  - 슬라이딩: C. 누른 방향(안 누르면 보는 쪽)으로 최대 초당 1800°로 돌아, 가던 속도에서 0.1초 만에 9 m/s까지 붙은 뒤 4.4 m/s로 줄며, 모두 0.6초 동안 미끄러집니다(약 4 m). 이동 키를 누르고 있으면 0.35초에 일어서며 달려 나가고, 아니면 0.4초 동안 약 0.9 m 더 가며 일어서 섭니다. 충돌 높이는 2 m → 1 m. 머리 위가 막혀 있으면 빠져나올 때까지 낮은 채로 갑니다. 점프로 끊으면 속도는 5 m/s까지만 가져갑니다. 다 일어선 뒤 0.3초 후에 다시 쓸 수 있습니다. Inspector의 "슬라이딩" 항목에서 바꾸며 모두 임시 값입니다. 코드의 `Sliding`은 급반전의 미끄러짐이고, 회피 슬라이딩은 `Dodging` · `Rising`입니다.
 - `C_Visual`은 `1.8 / 1.22`배, 높이 -1.051(부츠 바닥이 땅에 닿는 위치. 부츠 바닥이 모델 원점보다 1.9 cm 아래)이고, 모델은 180도 돌려 두었습니다(FBX가 -Z를 봅니다).
 - 게임을 실행하면 `ToonLook`이 위의 C 셰이더 대신 프로젝트의 카툰 셰이더(`Test/Toon`)를 씌웁니다. C만 외곽선을 6 mm로 줄이고 눈 · 이 · 다이아 장식은 없앱니다(`CCostumeSprings`의 `outlineWidth`). 기본값 2 cm에서는 눈과 장갑이 까맣게 뭉치고 얇은 천을 뚫고 나옵니다.
 - 아직 없는 것: 락온 중 옆걸음 · 뒷걸음 클립. 그때는 출발 · 정지 동작 없이 앞으로 달리는 클립이 나옵니다.
