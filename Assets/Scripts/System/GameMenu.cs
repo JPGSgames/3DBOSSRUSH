@@ -40,6 +40,7 @@ public class GameMenu : MonoBehaviour
     static readonly string[,] KeyList =
     {
         { "W / A / S / D", "이동" },
+        { "Space", "점프 (길게 누르면 높이)" },
         { "마우스 이동", "시점 회전" },
         { "마우스 휠", "줌 (락온 중: 대상 전환)" },
         { "Q", "락온 / 해제" },

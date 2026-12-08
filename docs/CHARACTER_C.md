@@ -7,7 +7,7 @@
 
 | 파일 | 내용 |
 |---|---|
-| `C.fbx` | C 모델과 클립 27개 (60 fps). Generic 리그, 루트 모션 없음(제자리 클립) |
+| `C.fbx` | C 모델과 클립 29개 (60 fps). Generic 리그, 루트 모션 없음(제자리 클립) |
 | `Materials/C_*.mat` | 머리, 몸, 머리카락, 이, 속옷 머티리얼. FBX 가져오기 설정에서 연결됨 |
 | `Textures/C-*.png` | 칠해진 텍스처 |
 | `Shaders/CTextureColor.shader` | URP용. 텍스처 색을 그대로 살리고 한 단계 그림자만 넣는 셰이더 |
@@ -29,6 +29,7 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 | `Idle` | 216 (3.6초) | 예 | 시계대로. 전투 대기 자세 |
 | `GunRun` | 36 (0.6초, 두 걸음) | 예 | 달리기. 원본 속도 5.9 m/s(1.8 m 기준)에 맞춰 만듦. 재생 속도 = 실제 속도 / 5.9 |
 | `RunStart` | 60 (1.0초) | 아니오 | 대기 → 달리기 출발. 출발 후 이동한 거리로 시각을 정함. 끝 프레임이 `GunRun`의 왼발 착지(위상 0)와 이어짐 |
+| `StepShort`, `StepLong` | 27 (0.45초) | 아니오 | 짧게 톡 눌렀을 때의 작은 걸음(앞발 딛고 뒷발이 따라붙음). 0.1초·0.2초 누름의 이동 거리(약 13 cm·49 cm)에 발을 맞춤. 시작과 끝이 `Idle` 첫 프레임 |
 | `RunStop0`..`RunStop7` | 40 (0.67초) | 아니오 | 달리다 멈추기. 숫자 k는 달리기 주기의 k/8 지점에서 시작. 멈출 때 지금 달리기 위상에 가장 가까운 것을 고름. 감속 중 속도로 시각을 정함 |
 | `StopSettle` | 20 (0.33초) | 아니오 | `RunStop*` 마지막 자세에서 이어 대기로. 시계대로. 끝 프레임이 `Idle` 첫 프레임 |
 | `JumpAir` | 72 (1.2초) | 아니오 | 제자리 점프의 공중 동작. 수직 속도로 시각을 정함(올라가는 중 → 꼭대기 → 내려오는 중). 0.6초 뒤는 긴 낙하에서 이어지는 흔들림 |
@@ -46,11 +47,21 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 
 `SampleScene`의 `Player > C_Visual > C`에 모델이 있습니다.
 
-- `C.controller`: `Idle`, `Run`(`GunRun`, 재생 속도는 `RunSpeed`), `RunStart`(`StartTime`), `RunStop0`..`RunStop7`(`StopTime`), `StopSettle`.
-- `Assets/Scripts/Player/CCharacterAnim.cs`: 이동 코드의 입력과 속도를 읽어 동작을 고릅니다. 출발은 이동한 거리로, 정지는 지금 속도로 재생 위치를 정합니다(원본의 `PlayerAnimBridge`에서 해당 부분을 옮김).
+- `C.controller`: `Idle`, `Run`(`GunRun`, 재생 속도는 `RunSpeed`), `Step0`·`Step1`(`StepShort`와 `StepLong`을 `StepSize0/1`로 섞음, `StepTime0/1`), `RunStart`(`StartTime`), `RunStop0`..`RunStop7`(`StopTime`), `StopSettle`, `TapStop0`..`TapStop7`·`TapSettle`(`Idle`과 정지 동작을 `TapWeight`로 섞음, `StopTime`·`TapTime`), `RunReverse0`..`RunReverse3`(`ReverseTime`), `RunReverseGo`(`GoTime`), `AirL0`·`AirR0`·`AirL1`·`AirR1`(`JumpAir`와 `JumpAirL/R`을 `AirBlend`로 섞음, `AirTime0/1`), `Land`(`Land`·`LandMid`·`LandDeep`을 `LandDepth`로 섞음, `LandTime`), `LandRunL`·`LandRunR`(`LandDepth`, `LandTime`).
+- `Assets/Scripts/Player/CCharacterAnim.cs`: 이동 코드의 입력과 속도를 읽어 동작을 고릅니다. 출발은 이동한 거리로, 정지는 지금 속도로, 점프의 공중 동작은 수직 속도로 재생 위치를 정합니다(원본의 `PlayerAnimBridge`에서 해당 부분을 옮김).
+- 이동 키를 누른 길이에 따라 다릅니다(모두 임시 값).
+  - 0.2초 이하(톡): 누르는 순간 작은 걸음을 딛습니다. 누른 길이만큼 보폭이 커집니다(`TapHold`, `Step...`).
+  - 0.2~0.3초: 출발하다가 정지 동작을 속도만큼만(35~70%) 섞어 한 발 받치고 일어섭니다(`Tap...`).
+  - 그보다 길면 출발 → 정지입니다. 계속 누를 때는 걸음에서 0.2초 뒤에 출발 동작으로 이어집니다.
+  - 락온 중 옆·뒤로 톡 누르면 걸음 클립이 없어 대기 자세로 살짝 기우뚱합니다(`HopLean...`).
+- 동작을 섞는 동안 발이 바닥 아래로 가지 않게 그 구간에서만 무릎을 접어 보정합니다(`CCharacterAnim.KeepFeetUp`, 뼈 이름 `tight`·`leg`·`foot`·`toe`).
 - `SimplePlayerMover`: 출발 가속과 정지 감속이 있습니다. 최고 속도(`moveSpeed`)는 5 m/s 그대로입니다.
   - 가속: 7 m/s까지 1초에 오르는 곡선을 타다가 5 m/s에서 멈춤(약 0.47초). `Accel Curve Speed`, `Accel Time`.
   - 감속: 14 m/s²(5 m/s에서 약 0.36초, 0.9 m). `Stop Decel`. **이 값을 바꾸면 정지 동작에서 발이 미끄러집니다.**
+  - 방향 전환: 몸이 최대 초당 720°로 빠르게 돌고 향한 쪽으로 움직임(`Turn Speed`, `Turn Smooth Time`). 도는 동안 모델을 안쪽으로 최대 14° 기울임.
+  - 급반전: 3.5 m/s 이상으로 달리다가 130°보다 크게 꺾으면 21 m/s²로 미끄러져 선 뒤 돌아서서 15 m/s²로 박차고 나감. 키를 바꿔 누르는 사이(0.2초 안)에 줄어든 속도는 치지 않습니다. 3.5 m/s보다 느리면 그냥 돕니다(`Reverse Min Speed`, `Reverse Angle`). **감속·가속 값을 바꾸면 급반전 동작에서 발이 미끄러집니다.** 각도와 속도 기준은 임시 값입니다.
+  - 점프: Space. 길게 누르면 1.5 m, 짧게 누르면 약 0.7 m. 꼭대기까지 0.35초, 내려올 때 중력 1.6배. 발판을 벗어난 뒤 0.12초와 착지 전 0.15초의 입력도 받습니다. Inspector의 "점프" 항목에서 바꾸며 모두 임시 값입니다. 착지는 떨어진 속도와 이동 키에 따라 제자리 착지, 달리며 착지, 정지 동작 중 하나가 나옵니다.
 - `C_Visual`은 `1.8 / 1.22`배, 높이 -1.08(발이 바닥에 닿는 위치)이고, 모델은 180도 돌려 두었습니다(FBX가 -Z를 봅니다).
 - 게임을 실행하면 `ToonLook`이 위의 C 셰이더 대신 프로젝트의 카툰 셰이더(`Test/Toon`)를 씌웁니다.
-- 아직 연결하지 않은 것: 점프, 급반전 클립. 락온 중 옆걸음 · 뒷걸음에서는 출발 · 정지 동작 없이 앞으로 달리는 클립이 나옵니다.
+- 아직 없는 것: 락온 중 옆걸음 · 뒷걸음 클립. 그때는 출발 · 정지 동작 없이 앞으로 달리는 클립이 나옵니다.
+- 알려진 한계: 약 11.5 m보다 높이서 떨어지면 최대 낙하 속도(30 m/s)에 닿아 공중 자세가 멈춰 보일 수 있습니다(계산값, 지금 맵에서는 확인하지 않음).

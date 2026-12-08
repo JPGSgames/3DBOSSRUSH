@@ -3,12 +3,21 @@ using UnityEngine;
 /// <summary>
 /// 캐릭터 C의 애니메이션. 이동 코드(SimplePlayerMover)가 움직이고, 여기서는 그에 맞는 동작을 고릅니다.
 /// - Idle: 대기
+/// - Step0/1 (StepShort~StepLong): 짧게 톡 누름(0.2초 이하). 앞발을 내딛고 뒷발이 따라붙는 작은 걸음.
+///   누른 길이만큼 두 클립을 섞어 보폭을 이동 거리에 맞춤. 계속 누르면 출발 동작으로 이어짐
 /// - Run (GunRun): 달리기. 실제 속도에 맞춰 재생
 /// - RunStart: 제자리에서 출발. 시계가 아니라 출발 후 이동한 거리로 재생 위치를 정해 디딘 발이 미끄러지지 않음
 /// - RunStop0..7: 달리다 멈추기. 달리기 주기의 어느 지점에서 뗐는지에 맞는 것을 골라, 지금 속도로 재생 위치를 정함
 /// - StopSettle: 멈춘 뒤 대기 자세로 돌아오기. 시계대로
-/// 락온 중 옆걸음 · 뒷걸음에는 출발 · 정지 클립을 쓰지 않습니다. 점프 · 급반전 클립은 연결하지 않았습니다.
-/// 출발 · 정지의 계산은 원본 프로젝트(c-unity)의 PlayerAnimBridge에서 가져왔습니다. (docs/CHARACTER_C.md)
+/// - TapStop0..7, TapSettle: 짧게 눌렀다 뗌. 정지 · 마무리 동작을 속도만큼만 대기 자세에 섞어 한 발 받치고 느긋하게 일어섬
+/// - RunReverse0..3: 급반전의 미끄러짐. 달리기 주기의 지점에 맞는 것을 골라, 지금 속도로 재생 위치를 정함
+/// - RunReverseGo: 돌아선 뒤 박차고 나가기. 이동한 거리로 재생 위치를 정함
+/// - AirL0/R0/L1/R1: 점프의 공중 동작(JumpAir와 JumpAirL/R을 속도로 섞음). 수직 속도로 재생 위치를 정함
+/// - Land: 제자리 착지. 떨어진 속도로 깊이를 섞고 시계대로. 이동 키를 누르면 바로 끝남
+/// - LandRunL/R: 달리며 착지해 한 걸음 디디고 달리기로. 이동한 거리로 재생 위치를 정함
+/// 방향을 틀 때는 모델을 도는 안쪽으로 살짝 기울입니다.
+/// 락온 중 옆걸음 · 뒷걸음에는 출발 · 정지 클립을 쓰지 않습니다.
+/// 계산은 원본 프로젝트(c-unity)의 PlayerAnimBridge에서 가져왔습니다. (docs/CHARACTER_C.md)
 /// </summary>
 [RequireComponent(typeof(Animator))]
 [DefaultExecutionOrder(50)] // 이동 코드가 움직인 뒤, Animator가 계산하기 전
@@ -17,10 +26,45 @@ public class CCharacterAnim : MonoBehaviour
     [Tooltip("GunRun 클립이 만들어진 속도 (m/s, 키 1.8 m 기준)")]
     public float runClipSpeed = 5.9f;
 
+    [Header("방향을 틀 때 기울이기")]
+    [Tooltip("옆 방향 가속 1 m/s²당 기울기 (도)")]
+    public float leanPerAccel = 0.4f;
+    public float maxLean = 14f;
+
+    // 짧게 톡 누른 것은 작은 걸음. 이 시간보다 오래 눌러야 출발 동작을 시작
+    const float TapHold = 0.2f;                  // 초
+    // 걸음 클립이 만들어진 값: 두 클립은 이 길이만큼 눌렀을 때의 이동 거리에 발을 맞춤
+    const float StepShortHeld = 0.1f, StepLongHeld = 0.2f, StepLength = 27f / 60f;
+    // 옆 · 뒤로 톡 누를 때(락온)는 걸음 클립이 없어, 대기 자세로 가는 쪽으로 살짝 기우뚱함
+    const float HopLeanPerSpeed = 3f, HopLeanMax = 5f;   // 속도 1 m/s당 기울기, 최대 (도)
+    const float HopSpring = 190f, HopDamping = 15f;      // 기울기가 따라가는 용수철: 살짝 넘어갔다 돌아옴
+
+    // 급반전 클립이 만들어진 값과 길이
+    const float ClipReverseDecel = 21f, ClipLaunchAccel = 15f;
+    const float ReverseLength = 20f / 60f, GoLength = 28f / 60f;
+    const int Reverses = 4;
+    const float ReverseEndPhase = 0.12f; // 박차기가 끝날 때의 달리기 주기 위치
+
+    // 점프 · 착지 클립의 길이와 고르는 기준
+    const float AirLength = 72f / 60f, LandRunLength = 18f / 60f;
+    const float AirFallFrom = 0.44f;     // 발판에서 걸어 떨어지면 공중 클립의 이 시각(내려오는 중)부터
+    const float AirCatchUp = 3f;         // 짧게 뛴 점프는 클립을 이 배속까지 당겨 따라감
+    const float AirReady = 0.5f;         // 이 시각부터는 착지 자세와 거의 같음
+    const float AirStandBelow = 1.5f, AirRunAbove = 5f;  // m/s: 아래면 제자리 점프, 위면 달리는 점프
+    const float LandMin = 3f;            // m/s: 이보다 살살 닿으면 착지 동작 없음
+    const float LandLight = 6f, LandHard = 12f;          // m/s: 가장 얕은 ~ 가장 깊은 착지
+    const float LandShort = 0.28f, LandLong = 0.38f;     // 제자리 착지에서 일어서는 시간 (초)
+    const float LandRunAbove = 3f;       // m/s: 이보다 빠르게 이동 키를 누른 채 닿으면 달려 나감
+
     // 출발 · 정지 클립이 만들어진 값. 클립을 다시 만들지 않으면 바꾸지 않습니다.
     const float ClipTopSpeed = 7f, ClipAccelTime = 1f, ClipStopDecel = 14f;
     const float RunLength = 36f / 60f, StartLength = 60f / 60f, StopLength = 40f / 60f, SettleLength = 20f / 60f;
     const int Stops = 8;
+
+    // 짧게 눌렀다 뗐을 때: 정지 동작을 속도만큼만 옅게 섞어, 한 번 딛고 느긋하게 일어섬
+    const float TapFrom = 0.48f;          // 정지 클립의 이 시각부터 (거의 다 선 지점: 받친 자세가 오래 멈춰 있지 않게)
+    const float TapLight = 0.35f, TapDeep = 0.7f;  // 섞는 비율: 살짝 눌렀을 때 ~ 달리기에 가까울 때
+    const float TapSettlePace = 0.65f;    // 일어서는 동작의 빠르기. 1보다 작으면 느긋하게
 
     // (RunStart 안의 시각, 그때의 달리기 주기 위치). 마지막 지점에서 Run으로 이어짐
     static readonly Vector2[] StartKeys =
@@ -36,6 +80,17 @@ public class CCharacterAnim : MonoBehaviour
     static readonly int StopTimeId = Animator.StringToHash("StopTime");
     static readonly string[] StopStates =
         { "RunStop0", "RunStop1", "RunStop2", "RunStop3", "RunStop4", "RunStop5", "RunStop6", "RunStop7" };
+    static readonly int TapWeightId = Animator.StringToHash("TapWeight");
+    static readonly int TapTimeId = Animator.StringToHash("TapTime");
+    static readonly int ReverseTimeId = Animator.StringToHash("ReverseTime");
+    static readonly int GoTimeId = Animator.StringToHash("GoTime");
+    static readonly string[] ReverseStates = { "RunReverse0", "RunReverse1", "RunReverse2", "RunReverse3" };
+    static readonly int AirBlendId = Animator.StringToHash("AirBlend");
+    static readonly int[] AirTimeIds = { Animator.StringToHash("AirTime0"), Animator.StringToHash("AirTime1") };
+    static readonly int[] StepSizeIds = { Animator.StringToHash("StepSize0"), Animator.StringToHash("StepSize1") };
+    static readonly int[] StepTimeIds = { Animator.StringToHash("StepTime0"), Animator.StringToHash("StepTime1") };
+    static readonly int LandDepthId = Animator.StringToHash("LandDepth");
+    static readonly int LandTimeId = Animator.StringToHash("LandTime");
 
     Animator _animator;
     CharacterController _body;
@@ -43,8 +98,28 @@ public class CCharacterAnim : MonoBehaviour
 
     string _shown = "Idle";
     float _startDist;             // 출발 후 이동한 거리 (m)
+    float _stepTime, _stepSize;   // 작은 걸음: 클립 안의 시각, 보폭 (0 짧게 ~ 1 길게)
+    int _stepSlot;                // 걸음 중에 또 톡 누르면 섞을 수 있게 상태를 두 벌 번갈아 씀
     float _stopTime, _stopPhase;  // 정지 클립 안의 시각, 그 클립이 갈라져 나온 달리기 주기 위치
     float _settleTime;
+    float _tapTime;
+    float _reverseTime, _goDist;  // 급반전: 미끄러짐 클립 안의 시각, 돌아선 뒤 이동한 거리
+    string _airSide = "R", _landSide = "L";  // 뛰어오른 발, 착지하는 발
+    int _airSlot;                 // 공중에서 다시 뛸 때 섞을 수 있게 상태를 두 벌 번갈아 씀
+    float _airTime, _fallSpeed;
+    float _landTime, _landDist, _landDepth;
+
+    Transform _visual;            // 모델의 부모. 기울기와 급반전의 남는 각도를 여기에 줌
+    Quaternion _visualRest;
+    Vector3 _lastVelocity;
+    float _lean, _yawOffset;
+    Vector2 _hop, _hopVelocity;   // 톡 누름의 기우뚱
+    float _held;                  // 이동 키를 계속 누른 시간 (초)
+
+    // 발 바닥 보정: 허벅지, 정강이, 발, 발가락 (왼 · 오른), 대기 자세에서 바닥으로부터의 높이
+    Transform[][] _legs;
+    float[][] _soles;
+    float _footHold;
 
     /// <summary>지금 보여주는 동작 이름</summary>
     public string Shown => _shown;
@@ -57,6 +132,100 @@ public class CCharacterAnim : MonoBehaviour
         _animator = GetComponent<Animator>();
         _body = GetComponentInParent<CharacterController>();
         _mover = GetComponentInParent<SimplePlayerMover>();
+        _visual = transform.parent;
+        if (_visual) _visualRest = _visual.localRotation;
+        var bones = new System.Collections.Generic.Dictionary<string, Transform>();
+        foreach (var t in GetComponentsInChildren<Transform>()) bones[t.name] = t;
+        string[] sides = { ".L", ".R" };
+        _legs = new Transform[2][];
+        for (int i = 0; i < 2; i++)
+        {
+            if (!bones.TryGetValue("tight" + sides[i], out var thigh) || !bones.TryGetValue("leg" + sides[i], out var shin)
+                || !bones.TryGetValue("foot" + sides[i], out var foot) || !bones.TryGetValue("toe" + sides[i], out var toe))
+            {
+                _legs = null;
+                break;
+            }
+            _legs[i] = new[] { thigh, shin, foot, toe };
+        }
+    }
+
+    // 모델의 기울기와 방향
+    void LateUpdate()
+    {
+        float dt = Time.deltaTime;
+        if (_mover == null || _visual == null || dt <= 0f) return;
+
+        Vector3 velocity = _body.velocity;
+        velocity.y = 0f;
+        float side = Vector3.Dot((velocity - _lastVelocity) / dt, _mover.transform.right);
+        _lastVelocity = velocity;
+        float target = _mover.Strafing || _mover.Airborne ? 0f : Mathf.Clamp(-side * leanPerAccel, -maxLean, maxLean);
+        _lean = Mathf.Lerp(_lean, target, 1f - Mathf.Exp(-10f * dt));
+
+        // 급반전 클립은 180도를 돕니다. 나갈 방향이 180도가 아니면, 모자라는 각도를 미끄러지는 동안 마저 돌립니다
+        if (_mover.Sliding)
+        {
+            float to = Mathf.Atan2(_mover.ReverseTo.x, _mover.ReverseTo.z) * Mathf.Rad2Deg;
+            float rest = Mathf.DeltaAngle(_mover.transform.eulerAngles.y + 180f, to);
+            _yawOffset = rest * Mathf.SmoothStep(0f, 1f, _reverseTime / (ReverseLength - 2f / 60f));
+        }
+        else if (_mover.JustTurned) _yawOffset = 0f; // 몸이 새 방향으로 돌아섬
+        else _yawOffset = Mathf.Lerp(_yawOffset, 0f, 1f - Mathf.Exp(-12f * dt));
+
+        // 대기 자세로 옮겨 가는 동안(톡 누름)의 기우뚱
+        Vector2 want = Vector2.zero; // x: 앞으로, y: 옆으로
+        if (_shown == "Idle" && !_mover.Airborne)
+        {
+            Vector3 local = _mover.transform.InverseTransformDirection(velocity);
+            want = Vector2.ClampMagnitude(new Vector2(local.z, -local.x) * HopLeanPerSpeed, HopLeanMax);
+        }
+        float step = Mathf.Min(dt, 1f / 30f);
+        _hopVelocity += ((want - _hop) * HopSpring - _hopVelocity * HopDamping) * step;
+        _hop += _hopVelocity * step;
+
+        _visual.localRotation = Quaternion.Euler(_hop.x, _yawOffset, _lean + _hop.y) * _visualRest;
+        KeepFeetUp(dt);
+    }
+
+    // 짧게 누른 동작은 걸음 자세와 받치는 자세를 섞는 동안 발이 바닥 아래로 지나감:
+    // 그 구간에서만, 대기 자세의 발 높이보다 내려간 발은 무릎을 접어 바닥 위에 둠
+    void KeepFeetUp(float dt)
+    {
+        if (_legs == null) return;
+        float floor = _visual.position.y;
+        if (_soles == null) // 첫 프레임은 대기 자세
+        {
+            _soles = new float[2][];
+            for (int i = 0; i < 2; i++)
+                _soles[i] = new[] { _legs[i][2].position.y - floor, _legs[i][3].position.y - floor };
+            return;
+        }
+        bool tapping = (_shown.StartsWith("Tap") || _shown == "Step0" || _shown == "Step1") && !_mover.Airborne;
+        _footHold = tapping ? 1f : Mathf.MoveTowards(_footHold, 0f, dt / 0.2f);
+        if (_footHold <= 0f || _mover.Airborne) return;
+        for (int i = 0; i < 2; i++)
+        {
+            var leg = _legs[i];
+            float need = Mathf.Max(_soles[i][0] - (leg[2].position.y - floor), _soles[i][1] - (leg[3].position.y - floor));
+            if (need > 0.005f) Lift(leg[0], leg[1], leg[2], need * Mathf.Min(_footHold, 1f));
+        }
+    }
+
+    // 발목을 height만큼 올리도록 무릎과 허벅지를 돌림. 발의 각도는 그대로
+    void Lift(Transform thigh, Transform shin, Transform foot, float height)
+    {
+        Quaternion footWas = foot.rotation;
+        Vector3 target = foot.position + Vector3.up * height;
+        float a = Vector3.Distance(thigh.position, shin.position), b = Vector3.Distance(shin.position, foot.position);
+        float d = Mathf.Clamp(Vector3.Distance(thigh.position, target), Mathf.Abs(a - b) + 0.001f, a + b - 0.001f);
+        Vector3 up = thigh.position - shin.position, down = foot.position - shin.position;
+        Vector3 axis = Vector3.Cross(up, down);
+        if (axis.sqrMagnitude < 1e-8f) axis = _mover.transform.right;
+        float knee = Mathf.Acos(Mathf.Clamp((a * a + b * b - d * d) / (2f * a * b), -1f, 1f)) * Mathf.Rad2Deg;
+        shin.rotation = Quaternion.AngleAxis(knee - Vector3.Angle(up, down), axis) * shin.rotation;
+        thigh.rotation = Quaternion.FromToRotation(foot.position - thigh.position, target - thigh.position) * thigh.rotation;
+        foot.rotation = footWas;
     }
 
     void Update()
@@ -71,14 +240,35 @@ public class CCharacterAnim : MonoBehaviour
         _animator.SetFloat(RunSpeedId, Mathf.Clamp(speed / runClipSpeed, 0.5f, 2f));
 
         bool pushing = _mover.Pushing;
+        _held = pushing ? _held + dt : 0f;
         // 앞으로 가는 중인지. 방향 전환 중에는 몸이 아직 돌고 있으므로, 옆걸음일 때만 따짐
         bool forward = !_mover.Strafing || Vector3.Dot(velocity, _mover.transform.forward) > 0.7f * speed;
         bool blocked = pushing && speed < IdleBelow && _mover.Speed >= StartBelow; // 벽에 막혀 제자리
         bool fromStand = pushing && forward && speed > 0.01f && _mover.Speed < StartBelow;
+        // 서 있거나 서는 중에 새로 누름: TapHold만큼 누른 뒤에 출발 동작에 중간부터 합류
+        bool tap = pushing && _held <= TapHold + 0.001f && _mover.Speed < StopAbove;
+        bool join = pushing && !tap && forward && speed > 0.01f && _mover.Speed < StopAbove;
 
-        if (_shown == "RunStart") Starting(speed, pushing, forward, blocked, dt);
-        else if (_shown.StartsWith("RunStop")) Stopping(speed, pushing, forward, dt);
-        else if (_shown == "StopSettle") Settling(speed, pushing, fromStand, dt);
+        if (_mover.Airborne) Flying(speed, dt);
+        else if (IsAir(_shown)) Touchdown(speed, pushing, forward, dt);
+        else if (_mover.Sliding) Reversing(speed, dt);
+        else if (IsSlide(_shown))
+        {
+            if (_mover.JustTurned) Turned(speed, dt);
+            else Cross(pushing ? "Run" : "Idle", 0.15f); // 락온 등으로 급반전이 끊김
+        }
+        else if (_shown == "RunReverseGo") Bursting(speed, pushing, forward, dt);
+        else if (_shown == "Land") Landing(speed, pushing, dt);
+        else if (_shown.StartsWith("LandRun")) LandingRun(speed, pushing, forward, dt);
+        else if (_shown == "Step0" || _shown == "Step1") Stepping(speed, pushing, tap, join, dt);
+        // 서 있거나 일어서는 중에 새로 누름: 작은 걸음을 바로 시작
+        else if (tap && forward && speed > 0.01f && (_shown == "Idle" || _shown == "StopSettle" || _shown == "TapSettle"))
+            StartStep(dt);
+        else if (_shown == "RunStart") Starting(speed, pushing, forward, blocked, dt);
+        else if (_shown.StartsWith("RunStop")) Stopping(speed, pushing, tap, forward, dt);
+        else if (_shown == "StopSettle") Settling(speed, pushing && !tap, join, dt);
+        else if (_shown.StartsWith("TapStop")) Tapping(speed, pushing && !tap, join, dt);
+        else if (_shown == "TapSettle") TapSettling(speed, pushing && !tap, join, dt);
         else if (_shown == "Run")
         {
             if (!pushing && forward && speed >= StopAbove) Brake(RunPhase(), speed, dt);
@@ -88,9 +278,9 @@ public class CCharacterAnim : MonoBehaviour
                 else Cross("Idle", 0.25f);
             }
         }
-        else // Idle
+        else if (!tap) // Idle. 톡 누르는 동안은 자세를 그대로 둠
         {
-            if (fromStand) Push(speed, dt, 0.08f);
+            if (join) Push(speed, dt, 0.12f);
             else if (speed > RunAbove && (pushing || speed >= StopAbove)) Cross("Run", 0.17f);
         }
     }
@@ -142,7 +332,8 @@ public class CCharacterAnim : MonoBehaviour
         if (!pushing)
         {
             if (forward && speed >= StopAbove) Brake(StartPhase(StartTime(before)), speed, dt);
-            else Cross("Idle", 0.2f);
+            else if (forward && speed >= RunAbove) TapStop(StartPhase(StartTime(before)), speed);
+            else Cross("Idle", 0.3f);
             return;
         }
         if (blocked) { Cross("Idle", 0.2f); return; }
@@ -177,9 +368,9 @@ public class CCharacterAnim : MonoBehaviour
         Cross(StopStates[k], 0.06f);
     }
 
-    void Stopping(float speed, bool pushing, bool forward, float dt)
+    void Stopping(float speed, bool pushing, bool tap, bool forward, float dt)
     {
-        if (pushing) // 다 멈추기 전에 다시 누름
+        if (pushing && !tap) // 다 멈추기 전에 다시 누름
         {
             if (forward && speed < StartBelow && _mover.Speed < StartBelow) Push(speed, dt, 0.18f);
             else
@@ -189,7 +380,8 @@ public class CCharacterAnim : MonoBehaviour
             }
             return;
         }
-        _stopTime = speed > 0.05f ? BrakeTime(speed, dt) : _stopTime + dt;
+        // 속도에 맞추되 거꾸로 감지는 않음 (멈추는 중에 톡 누르면 속도가 다시 오름)
+        _stopTime = !pushing && speed > 0.05f ? Mathf.Max(_stopTime, BrakeTime(speed, dt)) : _stopTime + dt;
         if (_stopTime < StopLength) _animator.SetFloat(StopTimeId, _stopTime / StopLength);
         else
         {
@@ -198,16 +390,247 @@ public class CCharacterAnim : MonoBehaviour
         }
     }
 
-    void Settling(float speed, bool pushing, bool fromStand, float dt)
+    void Settling(float speed, bool pushing, bool join, float dt)
     {
         _settleTime += dt;
         if (pushing) // 누르면 바로 끝냄
         {
-            if (fromStand) Push(speed, dt, 0.2f);
+            if (join) Push(speed, dt, 0.2f);
             else if (speed > RunAbove) Cross("Run", 0.2f);
             return;
         }
         if (_settleTime >= SettleLength) Cut("Idle", 0f); // 클립 끝이 대기의 첫 자세
+    }
+
+    // ---------------- 작은 걸음 ----------------
+
+    // held초 눌렀다 뗐을 때 가는 거리 (m)
+    static float TapTravel(float held)
+    {
+        float rest = 1f - Mathf.Clamp01(held / ClipAccelTime);
+        float v = ClipTopSpeed * (1f - rest * rest);
+        return StartDist(held) + v * v / (2f * ClipStopDecel);
+    }
+
+    void StartStep(float dt)
+    {
+        _stepSlot = 1 - _stepSlot;
+        _stepTime = dt;
+        _stepSize = 0f;
+        _animator.SetFloat(StepSizeIds[_stepSlot], 0f);
+        _animator.SetFloat(StepTimeIds[_stepSlot], dt / StepLength);
+        Cross("Step" + _stepSlot, 0.06f);
+    }
+
+    void Stepping(float speed, bool pushing, bool tap, bool join, float dt)
+    {
+        if (join) // 계속 누름: 출발 동작으로. 섞는 동안에도 발 바닥 보정 (1이 넘는 만큼 더 오래)
+        {
+            Push(speed, dt, 0.14f);
+            _footHold = 2f;
+            return;
+        }
+        if (pushing && !tap && speed > RunAbove) { Cross("Run", 0.15f); return; }
+        // 걸음 중에 또 톡: 뒷발이 거의 따라붙었으면 새 걸음, 아니면 하던 걸음을 이어 감 (발이 되감기지 않게)
+        if (tap && _held <= dt * 1.5f && _stepTime > 0.3f) { StartStep(dt); return; }
+        if (pushing) // 오래 누를수록 큰 걸음
+        {
+            float size = Mathf.InverseLerp(TapTravel(StepShortHeld), TapTravel(StepLongHeld), TapTravel(_held));
+            _stepSize = Mathf.Max(_stepSize, size);
+            _animator.SetFloat(StepSizeIds[_stepSlot], _stepSize);
+        }
+        _stepTime += dt;
+        if (_stepTime >= StepLength) Cut("Idle", 0f); // 클립 끝이 대기의 첫 자세
+        else _animator.SetFloat(StepTimeIds[_stepSlot], _stepTime / StepLength);
+    }
+
+    // ---------------- 짧게 눌렀다 떼기 ----------------
+
+    void TapStop(float phase, float speed)
+    {
+        // 지금 앞에 나간 발에 맞는 정지 클립을 고름
+        int k = Mathf.RoundToInt(Mathf.Repeat(phase - Braked(TapFrom) / RunCycle, 1f) * Stops) % Stops;
+        _stopTime = TapFrom;
+        _stopPhase = k / (float)Stops;
+        _animator.SetFloat(TapWeightId, Mathf.Lerp(TapLight, TapDeep, Mathf.InverseLerp(RunAbove, StopAbove, speed)));
+        _animator.SetFloat(StopTimeId, _stopTime / StopLength);
+        Cross("TapStop" + k, 0.16f);
+    }
+
+    void Tapping(float speed, bool pushing, bool join, float dt)
+    {
+        if (pushing) { Resume(speed, join, dt); return; }
+        _stopTime += dt;
+        if (_stopTime < StopLength) _animator.SetFloat(StopTimeId, _stopTime / StopLength);
+        else
+        {
+            _tapTime = 0f;
+            _animator.SetFloat(TapTimeId, 0f);
+            Cut("TapSettle", 0f);
+        }
+    }
+
+    void TapSettling(float speed, bool pushing, bool join, float dt)
+    {
+        if (pushing) { Resume(speed, join, dt); return; }
+        _tapTime += dt * TapSettlePace;
+        if (_tapTime >= SettleLength) Cut("Idle", 0f);
+        else _animator.SetFloat(TapTimeId, _tapTime / SettleLength);
+    }
+
+    // 다 서기 전에 다시 누름
+    void Resume(float speed, bool join, float dt)
+    {
+        if (join) Push(speed, dt, 0.18f);
+        else if (speed > RunAbove) Cross("Run", 0.18f);
+    }
+
+    // ---------------- 급반전 ----------------
+
+    static bool IsSlide(string state) => state.StartsWith("RunReverse") && state != "RunReverseGo";
+
+    float GoDist => 0.5f * ClipLaunchAccel * GoLength * GoLength; // 박차기 클립이 끝까지 이동하는 거리
+
+    // 지금 보여주는 동작이 달리기 주기의 어디에 있는지
+    float PhaseNow()
+    {
+        if (_shown == "Run") return RunPhase();
+        if (_shown == "RunStart") return StartPhase(StartTime(_startDist));
+        if (_shown.StartsWith("RunStop")) return _stopPhase + Braked(_stopTime) / RunCycle;
+        if (_shown.StartsWith("LandRun")) return (_landSide == "L" ? 0f : 0.5f) + _landDist / RunCycle;
+        if (_shown == "RunReverseGo") return ReverseEndPhase - (GoDist - _goDist) / RunCycle;
+        return 0f;
+    }
+
+    // 미끄러짐: 지금 속도로 재생 위치를 정함. 처음에는 달리기 자세와 가장 가까운 클립을 고름
+    void Reversing(float speed, float dt)
+    {
+        float slow = ClipTopSpeed - Mathf.Min(speed, ClipTopSpeed);
+        _reverseTime = Mathf.Clamp(slow / ClipReverseDecel + 0.5f * dt, 0f, ReverseLength);
+        _animator.SetFloat(ReverseTimeId, _reverseTime / ReverseLength);
+        if (IsSlide(_shown)) return;
+
+        float slid = ClipTopSpeed * _reverseTime - 0.5f * ClipReverseDecel * _reverseTime * _reverseTime;
+        float leaves = Mathf.Repeat(PhaseNow() + (speed * dt - slid) / RunCycle, 1f);
+        Cross(ReverseStates[Mathf.RoundToInt(leaves * Reverses) % Reverses], 0.06f);
+    }
+
+    // 몸이 새 방향으로 돌아선 프레임: 미끄러짐 마지막 자세에서 박차기로 바로 이어짐
+    void Turned(float speed, float dt)
+    {
+        _goDist = speed * dt;
+        _animator.SetFloat(GoTimeId, Mathf.Sqrt(2f * _goDist / ClipLaunchAccel) / GoLength);
+        Cut("RunReverseGo", 0f);
+    }
+
+    void Bursting(float speed, bool pushing, bool forward, float dt)
+    {
+        _goDist += speed * dt;
+        float phase = ReverseEndPhase + (_goDist - GoDist) / RunCycle;
+        if (!pushing)
+        {
+            if (forward && speed >= StopAbove) Brake(phase, speed, dt);
+            else Cross("Idle", 0.25f);
+            return;
+        }
+        if (speed < IdleBelow && _mover.Speed >= StartBelow) { Cross("Idle", 0.2f); return; } // 벽에 막힘
+
+        float time = Mathf.Sqrt(2f * _goDist / ClipLaunchAccel);
+        if (time >= GoLength) Cut("Run", Mathf.Repeat(phase, 1f));
+        else _animator.SetFloat(GoTimeId, time / GoLength);
+    }
+
+    // ---------------- 점프 · 착지 ----------------
+
+    static bool IsAir(string state) => state.StartsWith("Air");
+
+    // 지금 수직 속도가 최대 높이 점프의 몇 초 지점인지 (공중 클립의 시각)
+    float AirClock(float vy) => vy > 0f
+        ? (_mover.JumpVelocity - vy) / _mover.RiseGravity
+        : _mover.jumpApexTime + -vy / _mover.FallGravity;
+
+    // 공중: 클립이 수직 속도를 따라감. 거꾸로는 가지 않음
+    void Flying(float speed, float dt)
+    {
+        _animator.SetFloat(AirBlendId, Mathf.InverseLerp(AirStandBelow, AirRunAbove, speed));
+        float vy = _mover.VerticalSpeed;
+        float clock = AirClock(vy);
+        if (_mover.JustJumped || !IsAir(_shown))
+        {
+            if (!IsAir(_shown)) _airSide = PushLeg();
+            _airSlot = 1 - _airSlot;
+            _airTime = Mathf.Max(clock, _mover.JustJumped ? 0f : AirFallFrom);
+            _animator.SetFloat(AirTimeIds[_airSlot], _airTime / AirLength);
+            Cross("Air" + _airSide + _airSlot, _mover.JustJumped ? 0.06f : 0.15f);
+        }
+        else
+        {
+            _airTime += Mathf.Clamp(clock - _airTime, 0f, AirCatchUp * dt);
+            _animator.SetFloat(AirTimeIds[_airSlot], Mathf.Min(_airTime / AirLength, 1f));
+        }
+        _fallSpeed = -vy;
+    }
+
+    // 뛰어오르는 발: 달리는 중이면 마지막으로 디딘 발
+    string PushLeg()
+    {
+        if (_shown != "Run" && _shown != "RunStart" && !_shown.StartsWith("LandRun")) return "R";
+        float phase = Mathf.Max(0f, PhaseNow());
+        return Mathf.Repeat(phase, 1f) < 0.5f ? "L" : "R";
+    }
+
+    // 착지: 세게 떨어질수록 깊게
+    void Touchdown(float speed, bool pushing, bool forward, float dt)
+    {
+        float impact = _fallSpeed + _mover.FallGravity * dt;
+        _landDepth = Mathf.Clamp01((impact - LandLight) / (LandHard - LandLight));
+        _animator.SetFloat(LandDepthId, _landDepth);
+        bool ready = _airTime >= AirReady;
+        float running = Mathf.InverseLerp(AirStandBelow, AirRunAbove, speed);
+        if (impact < LandMin) Cross(speed > RunAbove ? "Run" : "Idle", 0.15f);
+        else if (pushing && forward && speed >= LandRunAbove)
+        {
+            _landSide = _airSide == "R" ? "L" : "R"; // 한 발로 뛰어 다른 발로 닿음
+            _landDist = 0f;
+            _animator.SetFloat(LandTimeId, 0f);
+            Cross("LandRun" + _landSide, ready && running > 0.95f ? 0.04f : 0.1f);
+        }
+        else if (!pushing && forward && speed >= StopAbove) Brake(_airSide == "R" ? 0f : 0.5f, speed, dt);
+        else if (!(pushing && CancelLanding(speed, dt)))
+        {
+            _landTime = 0f;
+            _animator.SetFloat(LandTimeId, 0f);
+            Cross("Land", ready && running < 0.05f ? 0.04f : 0.1f);
+        }
+    }
+
+    // 이동 키를 누르면 착지 동작을 바로 끝냄
+    bool CancelLanding(float speed, float dt)
+    {
+        if (speed > 0.01f && speed < StartBelow) Push(speed, dt, 0.15f);
+        else if (speed > RunAbove) Cross("Run", 0.15f);
+        else return false;
+        return true;
+    }
+
+    void Landing(float speed, bool pushing, float dt)
+    {
+        _landTime += dt;
+        if (pushing && CancelLanding(speed, dt)) return;
+        float length = Mathf.Lerp(LandShort, LandLong, _landDepth);
+        if (_landTime >= length) Cut("Idle", 0f); // 클립 끝이 대기의 첫 자세
+        else _animator.SetFloat(LandTimeId, _landTime / length);
+    }
+
+    void LandingRun(float speed, bool pushing, bool forward, float dt)
+    {
+        float from = _landSide == "L" ? 0f : 0.5f;
+        if (!pushing && forward && speed >= StopAbove) { Brake(from + _landDist / RunCycle, speed, dt); return; }
+        if (speed < IdleBelow) { Cross("Idle", 0.2f); return; }
+        _landDist += speed * dt;
+        float time = _landDist / runClipSpeed;
+        if (time >= LandRunLength) Cut("Run", Mathf.Repeat(from + _landDist / RunCycle, 1f));
+        else _animator.SetFloat(LandTimeId, time / LandRunLength);
     }
 
     // ---------------- 공통 ----------------
