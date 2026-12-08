@@ -15,6 +15,8 @@ using UnityEngine;
 /// - AirL0/R0/L1/R1: 점프의 공중 동작(JumpAir와 JumpAirL/R을 속도로 섞음). 수직 속도로 재생 위치를 정함
 /// - Land: 제자리 착지. 떨어진 속도로 깊이를 섞고 시계대로. 이동 키를 누르면 바로 끝남
 /// - LandRunL/R: 달리며 착지해 한 걸음 디디고 달리기로. 이동한 거리로 재생 위치를 정함
+/// - SlideStart, SlideHold: 회피 슬라이딩. 이동 코드의 슬라이딩 진행 비율로 재생
+/// - SlideEnd, SlideEndRun: 일어서기. 이동 키를 놓았으면 대기로, 누르고 있으면 달리기로
 /// 방향을 틀 때는 모델을 도는 안쪽으로 살짝 기울입니다.
 /// 락온 중 옆걸음 · 뒷걸음에는 출발 · 정지 클립을 쓰지 않습니다.
 /// 계산은 원본 프로젝트(c-unity)의 PlayerAnimBridge에서 가져왔습니다. (docs/CHARACTER_C.md)
@@ -58,6 +60,10 @@ public class CCharacterAnim : MonoBehaviour
     const float ReverseLength = 20f / 60f, GoLength = 28f / 60f;
     const int Reverses = 4;
     const float ReverseEndPhase = 0.12f; // 박차기가 끝날 때의 달리기 주기 위치
+
+    // 슬라이딩 클립의 길이: 앞부분(눕기)과 나머지(미끄러짐)
+    const float SlideStartLength = 17f / 60f, SlideHoldLength = 19f / 60f;
+    const float SlideRunPhase = 0.5f;    // SlideEndRun이 끝나는 달리기 주기 위치 (오른발 착지)
 
     // 점프 · 착지 클립의 길이와 고르는 기준
     const float AirLength = 72f / 60f, LandRunLength = 18f / 60f;
@@ -105,8 +111,10 @@ public class CCharacterAnim : MonoBehaviour
     static readonly int[] StepTimeIds = { Animator.StringToHash("StepTime0"), Animator.StringToHash("StepTime1") };
     static readonly int LandDepthId = Animator.StringToHash("LandDepth");
     static readonly int LandTimeId = Animator.StringToHash("LandTime");
+    static readonly int SlideTimeId = Animator.StringToHash("SlideTime");
 
     Animator _animator;
+    CCostumeSprings _springs;
     CharacterController _body;
     SimplePlayerMover _mover;
 
@@ -158,7 +166,7 @@ public class CCharacterAnim : MonoBehaviour
     void Start()
     {
         _animator = GetComponent<Animator>();
-        if (!TryGetComponent(out CCostumeSprings _)) gameObject.AddComponent<CCostumeSprings>(); // 모자 · 망토 · 치마 · 머리카락
+        if (!TryGetComponent(out _springs)) _springs = gameObject.AddComponent<CCostumeSprings>(); // 모자 · 망토 · 치마 · 머리카락
         _body = GetComponentInParent<CharacterController>();
         _mover = GetComponentInParent<SimplePlayerMover>();
         _visual = transform.parent;
@@ -194,7 +202,10 @@ public class CCharacterAnim : MonoBehaviour
         velocity.y = 0f;
         float side = Vector3.Dot((velocity - _lastVelocity) / dt, _mover.transform.right);
         _lastVelocity = velocity;
-        float target = _mover.Strafing || _mover.Airborne ? 0f : Mathf.Clamp(-side * leanPerAccel, -maxLean, maxLean);
+        bool dodge = _mover.Dodging || _mover.Rising;
+        float target = _mover.Strafing || _mover.Airborne || dodge
+            ? 0f : Mathf.Clamp(-side * leanPerAccel, -maxLean, maxLean);
+        if (_springs) _springs.sliding = dodge; // 망토 · 치마가 바닥을 뚫지 않게, 속옷은 치마색으로
         _lean = Mathf.Lerp(_lean, target, 1f - Mathf.Exp(-10f * dt));
 
         // 급반전 클립은 180도를 돕니다. 나갈 방향이 180도가 아니면, 모자라는 각도를 미끄러지는 동안 마저 돌립니다
@@ -260,7 +271,7 @@ public class CCharacterAnim : MonoBehaviour
     {
         if (_easeAge < 0f) return;
         _easeAge += dt;
-        if (_easeAge >= EaseEnd || _mover.Airborne || _mover.Sliding)
+        if (_easeAge >= EaseEnd || _mover.Airborne || _mover.Sliding || _mover.Dodging)
         {
             _easeAge = -1f;
             return;
@@ -294,7 +305,7 @@ public class CCharacterAnim : MonoBehaviour
             return;
         }
         bool tapping = (_shown.StartsWith("Tap") || _shown == "Step0" || _shown == "Step1") && !_mover.Airborne;
-        _footHold = tapping ? 1f : Mathf.MoveTowards(_footHold, 0f, dt / 0.2f);
+        _footHold = tapping ? 1f : IsDodge(_shown) ? 0f : Mathf.MoveTowards(_footHold, 0f, dt / 0.2f);
         if (_footHold <= 0f || _mover.Airborne) return;
         for (int i = 0; i < 2; i++)
         {
@@ -345,6 +356,9 @@ public class CCharacterAnim : MonoBehaviour
 
         if (_mover.Airborne) Flying(speed, dt);
         else if (IsAir(_shown)) Touchdown(speed, pushing, forward, dt);
+        else if (_mover.Dodging) SlidingDown();
+        else if (_mover.Rising) Standing(pushing);
+        else if (IsDodge(_shown)) Stood(pushing);
         else if (_mover.Sliding) Reversing(speed, dt);
         else if (IsSlide(_shown))
         {
@@ -651,6 +665,38 @@ public class CCharacterAnim : MonoBehaviour
         else _animator.SetFloat(GoTimeId, time / GoLength);
     }
 
+    // ---------------- 회피 슬라이딩 ----------------
+
+    static bool IsDodge(string state) => state.StartsWith("Slide");
+
+    // 눕기 → 미끄러짐. 두 클립은 이어지는 자세가 같아 바로 바꿈
+    void SlidingDown()
+    {
+        float time = _mover.SlideProgress * (SlideStartLength + SlideHoldLength);
+        bool first = time < SlideStartLength;
+        _animator.SetFloat(SlideTimeId,
+            first ? time / SlideStartLength : (time - SlideStartLength) / SlideHoldLength);
+        if (_mover.JustDodged || !IsDodge(_shown)) Cross(first ? "SlideStart" : "SlideHold", 0.1f);
+        else if (!first && _shown == "SlideStart") Cut("SlideHold", 0f);
+    }
+
+    // 일어서기: 누르고 있으면 달리기로 이어지는 쪽, 아니면 대기로 이어지는 쪽 (첫 자세는 같음)
+    void Standing(bool pushing)
+    {
+        _animator.SetFloat(SlideTimeId, _mover.StandProgress);
+        string state = pushing ? "SlideEndRun" : "SlideEnd";
+        if (_shown == "SlideStart" || _shown == "SlideHold") Cut(state, 0f);
+        else Cross(state, 0.1f);
+    }
+
+    // 다 일어섬: 클립의 끝 자세에서 바로 이어짐
+    void Stood(bool pushing)
+    {
+        if (_shown == "SlideEndRun" && pushing) Cut("Run", SlideRunPhase);
+        else if (_shown == "SlideEnd" && !pushing) Cut("Idle", 0f);
+        else Cross(pushing ? "Run" : "Idle", 0.15f);
+    }
+
     // ---------------- 점프 · 착지 ----------------
 
     static bool IsAir(string state) => state.StartsWith("Air");
@@ -672,7 +718,8 @@ public class CCharacterAnim : MonoBehaviour
             _airSlot = 1 - _airSlot;
             _airTime = Mathf.Max(clock, _mover.JustJumped ? 0f : AirFallFrom);
             _animator.SetFloat(AirTimeIds[_airSlot], _airTime / AirLength);
-            Cross("Air" + _airSide + _airSlot, _mover.JustJumped ? 0.06f : 0.15f);
+            // 슬라이딩 자세에서 뛰면 몸을 일으킬 시간을 조금 더 줌
+            Cross("Air" + _airSide + _airSlot, IsDodge(_shown) ? 0.12f : _mover.JustJumped ? 0.06f : 0.15f);
         }
         else
         {

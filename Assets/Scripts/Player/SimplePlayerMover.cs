@@ -8,6 +8,7 @@ using UnityEngine.InputSystem;
 /// 방향을 틀면 몸이 빠르게 따라 돌고, 달리다 반대쪽으로 꺾으면 급반전합니다:
 /// 가던 쪽으로 미끄러져 선 뒤, 새 방향으로 돌아 박차고 나갑니다.
 /// Space로 점프합니다. 길게 누르면 높이 뛰고, 발판을 벗어난 직후와 착지 직전의 입력도 받아 줍니다.
+/// C로 슬라이딩합니다(짧은 회피): 누른 방향으로 돌아 낮게 미끄러진 뒤 일어섭니다. 그동안 충돌 높이가 낮아집니다.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class SimplePlayerMover : MonoBehaviour
@@ -55,6 +56,27 @@ public class SimplePlayerMover : MonoBehaviour
     [Tooltip("돌아선 뒤 박차고 나가는 가속 (m/s²)")]
     public float launchAccel = 15f;
 
+    // 슬라이딩 (모두 임시 값). 슬라이딩 클립은 slideTime · standTime의 진행 비율로 재생하므로 값을 바꿔도 따라옵니다.
+    [Header("슬라이딩 (C 키)")]
+    [Tooltip("낮게 미끄러지는 시간 (초)")]
+    public float slideTime = 0.6f;
+    [Tooltip("미끄러짐의 가장 빠른 속도 (m/s)")]
+    public float slideSpeed = 9f;
+    [Tooltip("지금 속도에서 slideSpeed까지 붙는 시간 (초)")]
+    public float slideKickTime = 0.1f;
+    [Tooltip("미끄러짐이 끝날 때의 속도 (m/s). slideSpeed에서 고르게 줄어듦")]
+    public float slideEndSpeed = 4.4f;
+    [Tooltip("멈춰 서며 일어서는 시간 (초)")]
+    public float standTime = 0.4f;
+    [Tooltip("이동 키를 누른 채 일어서며 달려 나가는 시간 (초)")]
+    public float standRunTime = 0.35f;
+    [Tooltip("다 일어선 뒤(점프로 끊었으면 끊은 뒤) 다시 쓸 수 있을 때까지 (초)")]
+    public float slideCooldown = 0.3f;
+    [Tooltip("미끄러지는 동안의 충돌 높이 (m). 반지름의 두 배보다 낮아지지 않음")]
+    public float slideHeight = 1f;
+    [Tooltip("슬라이딩 방향으로 몸이 도는 속도 (도/초)")]
+    public float slideTurnSpeed = 1800f;
+
     /// <summary>이동 키를 누르고 있는지</summary>
     public bool Pushing { get; private set; }
     /// <summary>내려는 속도 (m/s). 벽에 막혀 실제로 못 움직여도 값이 있음</summary>
@@ -71,6 +93,17 @@ public class SimplePlayerMover : MonoBehaviour
     public bool Airborne { get; private set; }
     /// <summary>이번 프레임에 점프했는지</summary>
     public bool JustJumped { get; private set; }
+    /// <summary>회피 슬라이딩으로 낮게 미끄러지는 중 (급반전의 Sliding과 다름)</summary>
+    public bool Dodging => _dodgeTime >= 0f && !_rising;
+    /// <summary>슬라이딩을 마치고 일어서는 중</summary>
+    public bool Rising => _dodgeTime >= 0f && _rising;
+    /// <summary>이번 프레임에 슬라이딩을 시작했는지</summary>
+    public bool JustDodged { get; private set; }
+    /// <summary>슬라이딩의 진행 (0~1)</summary>
+    public float SlideProgress => Mathf.Clamp01(_dodgeTime / slideTime);
+    /// <summary>일어서기의 진행 (0~1)</summary>
+    public float StandProgress => Mathf.Clamp01((_dodgeTime - slideTime) / StandDuration);
+    float StandDuration => Pushing ? standRunTime : standTime;
     public float VerticalSpeed => _verticalVelocity;
     public float RiseGravity => 2f * jumpHeight / (jumpApexTime * jumpApexTime);
     public float FallGravity => RiseGravity * fallGravityScale;
@@ -90,9 +123,19 @@ public class SimplePlayerMover : MonoBehaviour
     Vector3 _attackDir;
     float _attackFaceUntil;
 
+    float _dodgeTime = -1f;   // 슬라이딩을 시작한 뒤의 시간 (-1이면 슬라이딩 중이 아님)
+    bool _rising;
+    float _dodgeFrom;         // 슬라이딩에 들어갈 때 그 방향으로 가고 있던 속도
+    float _dodgeReadyAt;
+    float _standHeight;
+    Vector3 _standCenter;
+    readonly Collider[] _overhead = new Collider[8];
+
     void Awake()
     {
         _cc = GetComponent<CharacterController>();
+        _standHeight = _cc.height;
+        _standCenter = _cc.center;
         if (!TryGetComponent(out ToonLook _)) gameObject.AddComponent<ToonLook>();
     }
 
@@ -108,8 +151,10 @@ public class SimplePlayerMover : MonoBehaviour
     {
         JustTurned = false;
         JustJumped = false;
+        JustDodged = false;
         if (GameMenu.IsOpen)
         {
+            EndDodge();
             _jumpPressedAt = -1f; // 메뉴에서 누른 Space로 뛰지 않게
             _speed = 0f; // 메뉴를 닫거나 저장을 불러온 뒤 미끄러지지 않게
             _turnVelocity = 0f;
@@ -140,12 +185,17 @@ public class SimplePlayerMover : MonoBehaviour
         if (grounded) _groundedAt = Time.time;
         if (kb != null && kb.spaceKey.wasPressedThisFrame) _jumpPressedAt = Time.time;
         if (_jumpPressedAt >= 0f && Time.time - _jumpPressedAt <= jumpBuffer && !_jumping
-            && Time.time - _groundedAt <= coyoteTime) Jump();
+            && Time.time - _groundedAt <= coyoteTime && (!Dodging || HasHeadroom())) Jump();
         // 작은 턱에서 한두 프레임 뜨는 것은 공중으로 치지 않음
         Airborne = _jumping || Time.time - _groundedAt > 0.1f;
+        if (Airborne) LeaveDodge(); // 공중에서는 슬라이딩하지 않음 (발판에서 미끄러져 떨어지면 끝남)
         if (Airborne && !JustJumped && _airEntrySpeed < 0f) _airEntrySpeed = _speed;
 
+        if (kb != null && kb.cKey.wasPressedThisFrame && !Airborne && _dodgeTime < 0f && Time.time >= _dodgeReadyAt)
+            StartDodge(wanted);
+
         if (Airborne) Fly(wanted);
+        else if (_dodgeTime >= 0f) Dodge(wanted);
         else if (Strafing) Strafe(wanted);
         else
         {
@@ -164,7 +214,7 @@ public class SimplePlayerMover : MonoBehaviour
             else Run(wanted);
         }
 
-        if (Pushing && !Sliding) { _pushedSpeed = _speed; _pushedAt = Time.time; }
+        if (Pushing && !Sliding && _dodgeTime < 0f) { _pushedSpeed = _speed; _pushedAt = Time.time; }
 
         Vector3 move = _moveDir * _speed;
         if (grounded && !_jumping)
@@ -196,8 +246,109 @@ public class SimplePlayerMover : MonoBehaviour
         }
     }
 
+    // ---------------- 슬라이딩 ----------------
+
+    void StartDodge(Vector3 wanted)
+    {
+        _dodgeTime = 0f;
+        _rising = false;
+        JustDodged = true;
+        Sliding = _launching = false;
+        _turnVelocity = 0f;
+        Vector3 dir = Pushing ? wanted.normalized : transform.forward; // 안 누르면 보는 쪽 (락온 중이면 보스 쪽)
+        _dodgeFrom = Mathf.Clamp(Vector3.Dot(_moveDir, dir) * _speed, 0f, slideSpeed);
+        _moveDir = dir;
+        _speed = _dodgeFrom;
+        SetHeight(Mathf.Max(slideHeight, 2f * _cc.radius));
+    }
+
+    /// <summary>낮게 미끄러지다가 일어섬. 머리 위가 막혀 있으면 비워질 때까지 낮은 채로 나아감</summary>
+    void Dodge(Vector3 wanted)
+    {
+        float before = _dodgeTime;
+        _dodgeTime += Time.deltaTime;
+        if (!_rising && _dodgeTime >= slideTime)
+        {
+            if (HasHeadroom())
+            {
+                _rising = true;
+                SetHeight(_standHeight);
+            }
+            else _dodgeTime = slideTime;
+        }
+
+        if (!_rising)
+        {
+            Quaternion look = Quaternion.LookRotation(_moveDir, Vector3.up);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, look, slideTurnSpeed * Time.deltaTime);
+            // 앞뒤 시각의 가운데 속도: 프레임률이 달라도 거리가 같게
+            float time = 0.5f * (before + _dodgeTime);
+            float kick = Mathf.Clamp(slideKickTime, 0f, 0.9f * slideTime);
+            if (time < kick) // 몸을 던지는 처음: 가던 속도에서 빠르게 붙음
+            {
+                float left = 1f - time / kick;
+                _speed = Mathf.Lerp(slideSpeed, _dodgeFrom, left * left);
+            }
+            else _speed = Mathf.Lerp(slideSpeed, slideEndSpeed, (time - kick) / (slideTime - kick));
+            return;
+        }
+
+        if (Strafing)
+        {
+            if (Pushing) _moveDir = wanted.normalized;
+            FaceTarget();
+        }
+        else if (Pushing)
+        {
+            Turn(wanted.normalized);
+            _moveDir = transform.forward;
+        }
+        // 누르고 있으면 그대로 달려 나가고, 아니면 일어서며 멈춤
+        _speed = Pushing
+            ? Mathf.MoveTowards(_speed, moveSpeed, launchAccel * Time.deltaTime)
+            : Mathf.MoveTowards(_speed, 0f, slideEndSpeed / standTime * Time.deltaTime);
+        if (_dodgeTime >= slideTime + StandDuration) EndDodge();
+    }
+
+    void EndDodge()
+    {
+        if (_dodgeTime < 0f) return;
+        _dodgeTime = -1f;
+        _dodgeReadyAt = Time.time + slideCooldown;
+        SetHeight(_standHeight);
+    }
+
+    // 점프나 낙하로 끊김: 슬라이딩 속도를 실어 더 멀리 날아가지 않게
+    void LeaveDodge()
+    {
+        if (_dodgeTime < 0f) return;
+        EndDodge();
+        _speed = Mathf.Min(_speed, moveSpeed);
+    }
+
+    // 발 쪽은 그대로 두고 위만 낮춤
+    void SetHeight(float height)
+    {
+        _cc.height = height;
+        _cc.center = _standCenter + Vector3.down * (0.5f * (_standHeight - height));
+    }
+
+    // 서 있는 높이로 돌아갈 자리가 비어 있는지
+    bool HasHeadroom()
+    {
+        Vector3 low = transform.TransformPoint(_cc.center) + Vector3.up * Mathf.Max(0f, 0.5f * _cc.height - _cc.radius);
+        Vector3 high = transform.TransformPoint(_standCenter) + Vector3.up * Mathf.Max(0f, 0.5f * _standHeight - _cc.radius);
+        // 몸 겉(skin)의 절반까지 살핌. 다 살피면 벽에 붙어 있기만 해도 막힌 것이 됨
+        int count = Physics.OverlapCapsuleNonAlloc(low, high, _cc.radius + 0.5f * _cc.skinWidth, _overhead, ~0,
+            QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+            if (!_overhead[i].transform.IsChildOf(transform)) return false;
+        return true;
+    }
+
     void Jump()
     {
+        LeaveDodge();
         _jumping = true;
         _jumpCutDone = false;
         JustJumped = true;
