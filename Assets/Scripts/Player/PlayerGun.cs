@@ -24,6 +24,29 @@ public class PlayerGun : MonoBehaviour
     [Tooltip("쏠 때 몸이 조준 방향을 바라보는 시간 (초)")]
     public float faceTime = 0.35f;
 
+    [Header("조준 퍼짐 · 크로스헤어 (모두 임시 값, 각도는 도 단위 반각)")]
+    [Tooltip("가만히 서서 오래 겨눴을 때의 퍼짐 (가장 정확)")]
+    public float minSpread = 0.5f;
+    [Tooltip("움직이거나 공중에 있을 때의 퍼짐 (가장 부정확)")]
+    public float maxSpread = 4f;
+    [Tooltip("점프 · 낙하 등 공중에 있을 때의 퍼짐 (움직일 때보다 더 벌어짐)")]
+    public float jumpSpread = 7f;
+    [Tooltip("한 발 쏠 때마다 늘어나는 퍼짐")]
+    public float fireKick = 1.5f;
+    [Tooltip("가만히 있을 때 퍼짐이 좁아지는 속도 (도/초)")]
+    public float shrinkRate = 2.5f;
+    [Tooltip("움직일 때 퍼짐이 벌어지는 속도 (도/초)")]
+    public float growRate = 14f;
+    [Tooltip("움직임으로 보는 최소 속도 (m/s)")]
+    public float moveThreshold = 0.3f;
+    [Tooltip("줌했을 때 퍼짐 배율 (작을수록 더 정확)")]
+    [Range(0.1f, 1f)] public float zoomSpreadScale = 0.5f;
+    public Color crosshairColor = Color.white;
+
+    [Header("줌 이동 (임시 값)")]
+    [Tooltip("줌하는 동안 이동 속도 배율 (작을수록 느림)")]
+    [Range(0.1f, 1f)] public float zoomMoveScale = 0.45f;
+
     [Header("이펙트")]
     public Color tracerColor = new Color(1f, 0.85f, 0.4f, 1f);
     public float tracerWidth = 0.04f;
@@ -34,6 +57,10 @@ public class PlayerGun : MonoBehaviour
     [Range(0f, 1f)] public float volume = 0.6f;
     public AudioClip shotClip;
     public AudioClip reloadClip;
+
+    float _spread;           // 줌을 반영하기 전의 퍼짐
+    Camera _camera;
+    public float CurrentSpread => _spread * Mathf.Lerp(1f, zoomSpreadScale, _cam ? _cam.ZoomAmount : 0f);
 
     AudioSource _audio;
     SimplePlayerMover _mover;
@@ -47,6 +74,7 @@ public class PlayerGun : MonoBehaviour
     public bool IsReloading => _reloadEndTime >= 0f;
     float _flashUntil;
     Material _tracerMaterial;
+    Material _particleMaterial;
     readonly RaycastHit[] _hits = new RaycastHit[16];
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -59,6 +87,7 @@ public class PlayerGun : MonoBehaviour
     void Awake()
     {
         _ammo = magazineSize;
+        _spread = maxSpread;
         _audio = gameObject.AddComponent<AudioSource>();
         _audio.playOnAwake = false;
         _audio.spatialBlend = 0f;
@@ -67,6 +96,7 @@ public class PlayerGun : MonoBehaviour
         _mover = GetComponent<SimplePlayerMover>();
         _cam = _mover ? _mover.orbitCamera : null;
         if (_cam == null) _cam = FindFirstObjectByType<PlayerOrbitCamera>();
+        _camera = _cam ? _cam.GetComponent<Camera>() : Camera.main;
 
         // 총 프리팹의 총구. 없으면 가슴 높이에서 쏨
         foreach (var t in GetComponentsInChildren<Transform>(true))
@@ -93,8 +123,17 @@ public class PlayerGun : MonoBehaviour
             _reloadEndTime = -1f;
         }
 
+        UpdateSpread();
+        // 줌하는 동안 느리게 걸음 (줌 정도에 맞춰 부드럽게 바뀜)
+        if (_mover) _mover.SpeedScale = Mathf.Lerp(1f, zoomMoveScale, _cam ? _cam.ZoomAmount : 0f);
+
         var mouse = Mouse.current;
         if (mouse == null || GameMenu.IsOpen || Time.timeScale <= 0f) return;
+
+        // R: 수동 재장전 (탄이 다 차 있거나 이미 재장전 중이면 무시)
+        var kb = Keyboard.current;
+        if (kb != null && kb.rKey.wasPressedThisFrame && !IsReloading && _ammo < magazineSize)
+            StartReload();
         // 커서가 풀려 있으면 이 클릭은 커서를 다시 잡는 용도
         if (Cursor.lockState != CursorLockMode.Locked) return;
 
@@ -105,12 +144,38 @@ public class PlayerGun : MonoBehaviour
             _ammo--;
             Fire();
             // 마지막 탄을 쏘면 바로 재장전
-            if (_ammo <= 0)
-            {
-                _reloadEndTime = Time.time + reloadTime;
-                _audio.PlayOneShot(reloadClip, volume);
-            }
+            if (_ammo <= 0) StartReload();
         }
+    }
+
+    void StartReload()
+    {
+        _reloadEndTime = Time.time + reloadTime;
+        _audio.PlayOneShot(reloadClip, volume);
+    }
+
+    /// <summary>가만히 있으면 점점 좁아지고, 움직이거나 공중에 있으면 벌어짐</summary>
+    void UpdateSpread()
+    {
+        bool airborne = _mover != null && _mover.Airborne;
+        bool moving = _mover != null && (_mover.Speed > moveThreshold || _mover.Sliding);
+        if (airborne)
+            _spread = Mathf.MoveTowards(_spread, jumpSpread, growRate * Time.deltaTime);
+        else if (moving)
+            _spread = Mathf.MoveTowards(_spread, maxSpread, growRate * Time.deltaTime);
+        else
+            _spread = Mathf.MoveTowards(_spread, minSpread, shrinkRate * Time.deltaTime);
+    }
+
+    /// <summary>방향을 원뿔 안(반각 angle도)의 무작위 방향으로 흩뜨림</summary>
+    static Vector3 ApplySpread(Vector3 direction, float angle)
+    {
+        if (angle <= 0.001f) return direction;
+        Vector3 side = Vector3.Cross(direction, Vector3.up);
+        if (side.sqrMagnitude < 0.001f) side = Vector3.right;
+        side.Normalize();
+        float tilt = angle * Mathf.Sqrt(Random.value);   // 원 안에 고르게 퍼지게
+        return Quaternion.AngleAxis(Random.value * 360f, direction) * (Quaternion.AngleAxis(tilt, side) * direction);
     }
 
     void Fire()
@@ -133,17 +198,20 @@ public class PlayerGun : MonoBehaviour
         }
 
         // 2) 총구에서 그 점을 향해 발사
-        Vector3 direction = (aimPoint - origin).normalized;
+        Vector3 direction = ApplySpread((aimPoint - origin).normalized, CurrentSpread);
+        _spread = Mathf.Min(Mathf.Max(maxSpread * 1.5f, jumpSpread), _spread + fireKick);
         Vector3 end = origin + direction * range;
         if (TryHit(origin, direction, range, out RaycastHit hit))
         {
             end = hit.point;
             var boss = hit.collider.GetComponentInParent<BossTarget>();
-            if (boss != null && !boss.IsDead)
+            bool hitBoss = boss != null && !boss.IsDead;
+            if (hitBoss)
             {
                 boss.TakeHit(damage, direction);
                 if (_cam) _cam.HitImpact();
             }
+            SpawnHitParticles(hit.point, hit.normal, hitBoss);
         }
 
         // 몸이 겨눈 방향을 바라보게
@@ -214,10 +282,37 @@ public class PlayerGun : MonoBehaviour
         return clip;
     }
 
+    void DrawCrosshair(float scale)
+    {
+        if (_camera == null) return;
+        // 퍼짐 각도를 화면 픽셀로: 화면 높이의 절반이 시야각의 절반에 해당
+        float halfFov = _camera.fieldOfView * 0.5f * Mathf.Deg2Rad;
+        float gap = Mathf.Tan(CurrentSpread * Mathf.Deg2Rad) / Mathf.Tan(halfFov) * (Screen.height * 0.5f);
+        gap = Mathf.Max(gap, 3f * scale);
+        float length = 10f * scale, thick = 2f * scale, outline = 1f * scale;
+        Vector2 c = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+
+        Color color = IsReloading ? new Color(1f, 1f, 1f, 0.35f) : crosshairColor;
+        var oldColor = GUI.color;
+        // 위 · 아래 · 왼쪽 · 오른쪽 선과 가운데 점. 어두운 테두리를 먼저 깔아 배경 위에서도 보이게 함
+        for (int pass = 0; pass < 2; pass++)
+        {
+            float o = pass == 0 ? outline : 0f;
+            GUI.color = pass == 0 ? new Color(0f, 0f, 0f, color.a * 0.8f) : color;
+            GUI.DrawTexture(new Rect(c.x - thick / 2 - o, c.y - gap - length - o, thick + o * 2, length + o * 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(c.x - thick / 2 - o, c.y + gap - o, thick + o * 2, length + o * 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(c.x - gap - length - o, c.y - thick / 2 - o, length + o * 2, thick + o * 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(c.x + gap - o, c.y - thick / 2 - o, length + o * 2, thick + o * 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(c.x - thick / 2 - o, c.y - thick / 2 - o, thick + o * 2, thick + o * 2), Texture2D.whiteTexture);
+        }
+        GUI.color = oldColor;
+    }
+
     void OnGUI()
     {
         if (GameMenu.IsOpen) return;
         float scale = Screen.height / 720f;
+        DrawCrosshair(scale);
         var style = new GUIStyle(GUI.skin.label)
         {
             fontSize = Mathf.RoundToInt(28 * scale),
@@ -248,6 +343,63 @@ public class PlayerGun : MonoBehaviour
             }
         }
         return found;
+    }
+
+    /// <summary>맞은 자리에서 파편이 튀어 오름. 보스는 빨간 · 주황, 벽 · 바닥은 노란 불꽃 (임시 값)</summary>
+    void SpawnHitParticles(Vector3 point, Vector3 normal, bool onBoss)
+    {
+        if (_particleMaterial == null)
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
+            _particleMaterial = new Material(shader);
+        }
+
+        var go = new GameObject("HitParticles");
+        go.transform.SetPositionAndRotation(point + normal * 0.02f, Quaternion.LookRotation(normal));
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = ps.main;
+        main.duration = 0.5f;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.stopAction = ParticleSystemStopAction.Destroy;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.8f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(2f, onBoss ? 7f : 5f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.06f, onBoss ? 0.2f : 0.12f);
+        main.gravityModifier = 1.2f;
+        main.startColor = onBoss
+            ? new ParticleSystem.MinMaxGradient(new Color(1f, 0.15f, 0.1f), new Color(1f, 0.6f, 0.2f))
+            : new ParticleSystem.MinMaxGradient(new Color(1f, 0.9f, 0.4f), new Color(1f, 0.6f, 0.2f));
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)(onBoss ? 22 : 12)) });
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 40f;
+        shape.radius = 0.03f;
+
+        var size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
+
+        var fade = ps.colorOverLifetime;
+        fade.enabled = true;
+        var gradient = new Gradient();
+        gradient.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+        fade.color = gradient;
+
+        var renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = _particleMaterial;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+
+        ps.Play();
     }
 
     void ShowTracer(Vector3 from, Vector3 to)

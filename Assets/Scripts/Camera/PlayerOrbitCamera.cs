@@ -92,6 +92,8 @@ public class PlayerOrbitCamera : MonoBehaviour
     [Tooltip("당겨지고 돌아오는 속도")]
     public float zoomSpeed2 = 10f;
     public bool IsZooming => _zoom > 0.5f;
+    /// <summary>오른쪽 클릭 줌 정도 (0 = 기본, 1 = 완전히 당겨짐)</summary>
+    public float ZoomAmount => Mathf.SmoothStep(0f, 1f, _zoom);
 
     [Header("Collision")]
     public bool avoidObstacles = true;

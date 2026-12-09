@@ -16,6 +16,8 @@ public class SimplePlayerMover : MonoBehaviour
 {
     public PlayerOrbitCamera orbitCamera;
     public float moveSpeed = 5f;
+    /// <summary>이동 속도 배율. 줌 중 걷기처럼 잠깐 느리게 할 때 다른 스크립트가 바꿈 (1 = 보통)</summary>
+    [HideInInspector] public float SpeedScale = 1f;
     [Tooltip("몸이 도는 최대 속도 (도/초)")]
     public float turnSpeed = 720f;
     [Tooltip("돌기 시작하고 끝낼 때의 부드러움 (초). 클수록 느긋하게 돎")]
@@ -407,7 +409,7 @@ public class SimplePlayerMover : MonoBehaviour
         _turnVelocity = 0f;
         if (Pushing) _moveDir = wanted.normalized;
         FaceTarget();
-        ChangeSpeed(Pushing ? moveSpeed * Mathf.Min(1f, wanted.magnitude) : 0f);
+        ChangeSpeed(Pushing ? moveSpeed * SpeedScale * Mathf.Min(1f, wanted.magnitude) : 0f);
     }
 
     // 공격하는 동안 조준 방향(_attackDir)으로 몸을 돌림. Face()가 그 방향을 마지막 방향으로 남김
@@ -440,7 +442,7 @@ public class SimplePlayerMover : MonoBehaviour
             _turnVelocity = 0f;
             _launching = false;
         }
-        ChangeSpeed(Pushing ? moveSpeed * Mathf.Min(1f, wanted.magnitude) : 0f);
+        ChangeSpeed(Pushing ? moveSpeed * SpeedScale * Mathf.Min(1f, wanted.magnitude) : 0f);
     }
 
     /// <summary>급반전의 앞부분: 가던 쪽으로 미끄러져 서고, 서는 순간 새 방향으로 돌아섬</summary>
