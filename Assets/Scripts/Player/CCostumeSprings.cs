@@ -72,7 +72,7 @@ public class CCostumeSprings : MonoBehaviour
     [Tooltip("몸이 돌 때 의상이 따라오지 못하는 비율 (0~1)")]
     public float turnInertia = 0.25f;
     [Tooltip("C의 외곽선 두께 (m). ToonLook 기본값(2 cm)이면 눈 · 장갑이 까맣게 뭉치고 얇은 천을 뚫고 나옵니다")]
-    public float outlineWidth = 0.006f;
+    public float outlineWidth = 0.0045f;
     public bool simulate = true;
     /// <summary>슬라이딩 중: 의상이 발 높이의 바닥 아래로 내려가지 않고, 앞에서 보이는 속옷은 치마와 같은 어두운 색</summary>
     [NonSerialized] public bool sliding;
@@ -416,15 +416,24 @@ public class CCostumeSprings : MonoBehaviour
 
     void OnEnable() => _ready = false;
 
-    // 눈 · 이와 다이아 장식(테두리가 그려져 있음)은 외곽선 없이, 나머지는 얇게
+    // 얼굴(C-head 텍스처)에서 외곽선을 뺄 부분: 흰 곳 = 외곽선 없음 (Resources/FaceOutlineMask.png)
+    static Texture2D _faceMask;
+
+    // 눈 · 이와 다이아 장식(테두리가 그려져 있음)은 외곽선 없이, 나머지는 얇게. 얼굴은 마스크로 외곽선을 뺌
     void Outline()
     {
         _outlined = true;
+        if (!_faceMask) _faceMask = Resources.Load<Texture2D>("FaceOutlineMask");
         foreach (var r in GetComponentsInChildren<Renderer>())
         {
             float width = r.name is "eye" or "eyeline" or "teeth" or "diamond" ? 0f : outlineWidth;
             foreach (var m in r.materials)
+            {
                 if (m.HasProperty("_OutlineWidth")) m.SetFloat("_OutlineWidth", width);
+                if (_faceMask && m.HasProperty("_OutlineMask") && m.HasProperty("_BaseMap")
+                    && m.GetTexture("_BaseMap") is { } tex && tex.name == "C-head")
+                    m.SetTexture("_OutlineMask", _faceMask);
+            }
             if (r.name == "underwear" && r.material.HasProperty("_BaseColor"))
             {
                 _inner = r.material;
