@@ -65,9 +65,10 @@ public class CCostumeSprings : MonoBehaviour
     public float gemSpin = 60f;
     public Style cloak = new() { spring = 1.2f, damping = 1f, gravity = 1.4f, wind = 3f, lift = 0.3f, inertia = 0.06f, flutter = 0.4f, maxAngle = 72f, bend = 30f, maxRise = -16f, together = 14f, thickness = 0.02f, steady = 0.7f, sideSpring = 1.6f, sideDamping = 14f, follow = 0.8f, maxSpeed = 1.2f };
     public Style skirt = new() { spring = 2.8f, damping = 1f, gravity = 0.3f, wind = 0.3f, lift = 0.1f, inertia = 0.05f, flutter = 0.08f, maxAngle = 40f, bend = 18f, maxRise = -30f, together = 8f, thickness = 0.007f, follow = 0.9f, maxSpeed = 0.6f };
-    public Style hairFront = new() { spring = 3.4f, damping = 0.45f, gravity = 0.05f, wind = 0.35f, lift = 0.3f, inertia = 0.2f, maxAngle = 20f, bend = 15f, thickness = 0.005f };
-    public Style hairSide = new() { spring = 2.4f, damping = 0.38f, gravity = 0.12f, wind = 0.8f, lift = 0.5f, inertia = 0.28f, maxAngle = 30f, bend = 22f, thickness = 0.006f };
-    public Style hairBack = new() { spring = 2.3f, damping = 0.38f, gravity = 0.12f, wind = 0.9f, lift = 0.55f, inertia = 0.28f, flutter = 0.6f, maxAngle = 32f, bend = 22f, thickness = 0.006f };
+    // 머리카락: 덜 출렁이게(단단하게 · 빨리 잦아들게 · 몸에 더 실려 가게) 줄인 값 (임시 값)
+    public Style hairFront = new() { spring = 4.2f, damping = 0.65f, gravity = 0.05f, wind = 0.2f, lift = 0.18f, inertia = 0.12f, maxAngle = 14f, bend = 11f, thickness = 0.005f, follow = 0.35f };
+    public Style hairSide = new() { spring = 3f, damping = 0.6f, gravity = 0.12f, wind = 0.5f, lift = 0.3f, inertia = 0.16f, maxAngle = 20f, bend = 15f, thickness = 0.006f, follow = 0.35f };
+    public Style hairBack = new() { spring = 2.9f, damping = 0.6f, gravity = 0.12f, wind = 0.55f, lift = 0.33f, inertia = 0.16f, flutter = 0.35f, maxAngle = 22f, bend = 15f, thickness = 0.006f, follow = 0.35f };
 
     [Tooltip("몸이 돌 때 의상이 따라오지 못하는 비율 (0~1)")]
     public float turnInertia = 0.25f;
