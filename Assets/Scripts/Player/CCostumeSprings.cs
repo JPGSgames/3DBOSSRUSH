@@ -9,6 +9,7 @@ using UnityEngine;
 /// - 모델에 만들어 둔 모양으로 돌아가려는 힘 + 중력 + 달리고 떨어질 때의 바람 + 출발 · 정지 · 착지의 관성.
 /// - 몸에 파고들지 않게 몸통 · 골반 · 다리 · 팔 · 머리 모양의 충돌체로 밀어냅니다.
 /// - 급반전에서는 이동 코드의 방향이 한 프레임에 180도 바뀌므로, 방향은 골반 뼈(눈에 보이는 몸)를 기준으로 합니다.
+/// - 모자 끝은 서 있어도 살랑이는 가벼운 바람(breeze)을 받습니다. 다이아 장식 열한 개는 흔들림을 계산한 뒤, 모자 둘레의 원을 따라 gemSpin 속도로 돕니다.
 ///
 /// 충돌체의 자리와 크기는 모델의 바인드 자세에서 잰 값입니다(x = 캐릭터의 왼쪽, y = 뒤, z = 위, 모델 단위).
 /// 수치는 모두 눈으로 보며 맞춘 임시 값입니다.
@@ -53,10 +54,15 @@ public class CCostumeSprings : MonoBehaviour
         public float follow;
         [Tooltip("몸에 밀릴 때가 아니면 몸 위에서 이보다 빨리 움직이지 않음 (m/s). 0이면 제한 없음")]
         public float maxSpeed;
+        [Tooltip("서 있을 때도 천천히 좌우 · 위아래로 흔들리게 하는 가벼운 바람 (m/s²). 0이면 없음")]
+        public float breeze;
     }
 
-    public Style hatTip = new() { spring = 2.7f, damping = 0.85f, gravity = 0.15f, wind = 0.35f, lift = 0.2f, inertia = 0.1f, maxAngle = 13f, bend = 11f, follow = 0.86f };
+    // 모자 끝: 서 있어도 살랑이고(breeze), 달리다 멈출 때 크게 휘청입니다 (모두 임시 값)
+    public Style hatTip = new() { spring = 1.7f, damping = 0.32f, gravity = 0.3f, wind = 0.9f, lift = 0.6f, inertia = 0.6f, maxAngle = 32f, bend = 24f, follow = 0.5f, breeze = 3.5f };
     public Style diamond = new() { spring = 2.8f, damping = 0.75f, gravity = 0.12f, wind = 0.15f, lift = 0.1f, inertia = 0.12f, maxAngle = 9f, follow = 0.9f };
+    [Tooltip("모자의 다이아 장식 열한 개가 모자를 한 바퀴씩 도는 속도 (도/초). 0이면 멈추고, 음수면 반대로 돕니다. 임시 값")]
+    public float gemSpin = 60f;
     public Style cloak = new() { spring = 1.2f, damping = 1f, gravity = 1.4f, wind = 3f, lift = 0.3f, inertia = 0.06f, flutter = 0.4f, maxAngle = 72f, bend = 30f, maxRise = -16f, together = 14f, thickness = 0.02f, steady = 0.7f, sideSpring = 1.6f, sideDamping = 14f, follow = 0.8f, maxSpeed = 1.2f };
     public Style skirt = new() { spring = 2.8f, damping = 1f, gravity = 0.3f, wind = 0.3f, lift = 0.1f, inertia = 0.05f, flutter = 0.08f, maxAngle = 40f, bend = 18f, maxRise = -30f, together = 8f, thickness = 0.007f, follow = 0.9f, maxSpeed = 0.6f };
     public Style hairFront = new() { spring = 3.4f, damping = 0.45f, gravity = 0.05f, wind = 0.35f, lift = 0.3f, inertia = 0.2f, maxAngle = 20f, bend = 15f, thickness = 0.005f };
@@ -116,6 +122,9 @@ public class CCostumeSprings : MonoBehaviour
 
     readonly List<Group> _groups = new();
     readonly List<Capsule> _capsules = new();
+    Group _gems;                         // 모자의 다이아 장식 (뼈 열한 개가 모자 둘레에 원으로 놓임)
+    Vector3 _ringCenter, _ringAxis;      // 그 원의 중심과 회전축 (모자 뿌리 뼈 기준, 부모 좌표)
+    float _spin;                         // 지금까지 돈 각도 (도)
     Transform _root, _hips, _chest;
     Vector3 _hipsForward, _chestForward, _backPoint, _backNormal;   // 뼈 기준
     Vector3 _lastPosition, _velocity, _accel;
@@ -258,6 +267,7 @@ public class CCostumeSprings : MonoBehaviour
             foreach (Transform t in hatRoot)
                 if (t.name == "hat") Chain(tip, t);
                 else if (t.name.StartsWith("diamond")) Chain(gems, t);
+            PrepareSpin(gems);
         }
 
         var cape = NewGroup(cloak);
@@ -317,6 +327,48 @@ public class CCostumeSprings : MonoBehaviour
         Add(front, head);
         Add(sides, head, neck, shoulders);
         Add(back, head, neck, upperBack);
+    }
+
+    // 다이아 장식 뼈 이름의 순서: diamond, diamond.001, … (모자 둘레를 한 방향으로 이웃끼리 늘어섬)
+    static int GemOrder(Transform bone)
+    {
+        int dot = bone.name.IndexOf('.');
+        return dot < 0 ? 0 : int.TryParse(bone.name.Substring(dot + 1), out int n) ? n : int.MaxValue;
+    }
+
+    // 다이아 장식은 모자 둘레의 한 원 위에 같은 각도로 놓여 있음: 그 원의 중심과 축을 찾아 둠
+    void PrepareSpin(Group gems)
+    {
+        var chains = gems.chains;
+        if (chains.Count < 3) return;
+        chains.Sort((a, b) => GemOrder(a[0].bone).CompareTo(GemOrder(b[0].bone)));
+        Vector3 center = Vector3.zero;
+        foreach (var chain in chains) center += chain[0].restAt;
+        center /= chains.Count;
+        Vector3 axis = Vector3.zero;
+        for (int i = 0; i < chains.Count; i++)
+            axis += Vector3.Cross(chains[i][0].restAt - center, chains[(i + 1) % chains.Count][0].restAt - center);
+        if (axis.sqrMagnitude < 1e-12f) return;
+        axis.Normalize();
+        Transform parent = chains[0][0].bone.parent;
+        float up = _bind.TryGetValue(parent, out var m) ? m.MultiplyVector(axis).y : parent.TransformDirection(axis).y;
+        if (up < 0f) axis = -axis; // 위를 향하게: gemSpin이 양수면 위에서 볼 때 늘 같은 쪽으로 돕니다
+        _gems = gems;
+        _ringCenter = center;
+        _ringAxis = axis;
+    }
+
+    void Spin(float dt)
+    {
+        if (_gems == null) return;
+        _spin = Mathf.Repeat(_spin + gemSpin * dt, 360f);
+        Quaternion turn = Quaternion.AngleAxis(_spin, _ringAxis);
+        foreach (var chain in _gems.chains)
+        {
+            Transform bone = chain[0].bone;
+            bone.localPosition = _ringCenter + turn * (bone.localPosition - _ringCenter);
+            bone.localRotation = turn * bone.localRotation;
+        }
     }
 
     // ---------------- 움직이기 ----------------
@@ -394,6 +446,7 @@ public class CCostumeSprings : MonoBehaviour
                         j.bone.localPosition = j.restAt;
                         j.bone.localRotation = j.restLocal;
                     }
+            Spin(Time.deltaTime); // 다이아 장식은 고정해 둔 모양에서도 계속 돕니다
             _ready = false;
             return;
         }
@@ -446,6 +499,7 @@ public class CCostumeSprings : MonoBehaviour
                 foreach (var j in chain)
                 {
                     j.bone.localRotation = j.restLocal;
+                    if (group == _gems) j.bone.localPosition = j.restAt; // 지난 프레임에 돌려 둔 자리를 되돌림
                     j.pos = lag * j.pos;
                     j.vel = lag * j.vel;
                 }
@@ -473,6 +527,8 @@ public class CCostumeSprings : MonoBehaviour
             foreach (var group in _groups)
                 Step(group, h, origin, heading, scale, back, backAt);
         }
+
+        Spin(dt); // 흔들림을 계산한 뒤에 돌려야, 일시정지 때 돌아간 모양 그대로 멈춤
 
         foreach (var group in _groups)
             foreach (var chain in group.chains)
@@ -530,6 +586,12 @@ public class CCostumeSprings : MonoBehaviour
                     float wave = running * Mathf.Sin(_clock * 13f - level * 1.5f - c * 0.9f)
                                  + 0.06f * Mathf.Sin(_clock * 1.7f - level * 0.8f - c * 0.5f);
                     force += (Vector3.up + heading * Vector3.right * 0.35f) * (wave * s.flutter);
+                }
+                if (s.breeze > 0f)
+                {
+                    // 서 있어도 느리게 좌우 · 위아래로 부는 바람. 끝으로 갈수록 늦게 따라 흔들림
+                    force += (heading * Vector3.right * Mathf.Sin(_clock * 3.1f - level * 0.9f - c * 0.6f)
+                              + Vector3.up * (0.6f * Mathf.Sin(_clock * 2.3f + 0.8f - level * 0.7f))) * s.breeze;
                 }
                 if (sideStiffness > 0f)
                     force += side * (Vector3.Dot(j.pivot + aim * j.length - j.from, side) * sideStiffness);
