@@ -3,7 +3,8 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 카메라 프리뷰 테스트용 간단한 플레이어 이동 (WASD, 카메라 기준 방향).
-/// 락온 중에는 보스를 바라본 채로 이동합니다.
+/// 락온 중에는 이동 기준이 보스 방향이 되지만, 몸은 평소처럼 이동 방향을 따라 돌고 멈추면 마지막 방향을 유지합니다.
+/// 공격하는 동안에만 조준 방향을 바라봅니다.
 /// 출발할 때 가속하고 키를 떼면 감속합니다.
 /// 방향을 틀면 몸이 빠르게 따라 돌고, 달리다 반대쪽으로 꺾으면 급반전합니다:
 /// 가던 쪽으로 미끄러져 선 뒤, 새 방향으로 돌아 박차고 나갑니다.
@@ -81,7 +82,7 @@ public class SimplePlayerMover : MonoBehaviour
     public bool Pushing { get; private set; }
     /// <summary>내려는 속도 (m/s). 벽에 막혀 실제로 못 움직여도 값이 있음</summary>
     public float Speed => _speed;
-    /// <summary>이동 방향이 아니라 다른 곳(락온 대상, 조준 방향)을 바라보는지</summary>
+    /// <summary>이동 방향이 아니라 조준 방향을 바라보는 중인지 (공격하는 동안만. 락온만으로는 켜지지 않음)</summary>
     public bool Strafing { get; private set; }
     /// <summary>급반전으로 미끄러지는 중. 몸은 아직 가던 방향을 봄</summary>
     public bool Sliding { get; private set; }
@@ -179,7 +180,9 @@ public class SimplePlayerMover : MonoBehaviour
         Vector3 wanted = fwd * input.y + right * input.x;
 
         Pushing = wanted.sqrMagnitude > 0.001f;
-        Strafing = (orbitCamera && orbitCamera.LockTarget != null) || Time.time < _attackFaceUntil;
+        // 락온 중에도 몸은 이동 방향을 따라 돌고, 멈추면 마지막 방향을 유지함. 공격하는 동안만 조준 방향을 바라봄
+        // (락온 기준 이동 방향은 PlayerOrbitCamera.PlanarForward가 줌)
+        Strafing = Time.time < _attackFaceUntil;
 
         bool grounded = _cc.isGrounded && _verticalVelocity <= 0f;
         if (grounded) _groundedAt = Time.time;
@@ -255,7 +258,7 @@ public class SimplePlayerMover : MonoBehaviour
         JustDodged = true;
         Sliding = _launching = false;
         _turnVelocity = 0f;
-        Vector3 dir = Pushing ? wanted.normalized : transform.forward; // 안 누르면 보는 쪽 (락온 중이면 보스 쪽)
+        Vector3 dir = Pushing ? wanted.normalized : transform.forward; // 안 누르면 몸이 보는 쪽 (락온 중에도)
         _dodgeFrom = Mathf.Clamp(Vector3.Dot(_moveDir, dir) * _speed, 0f, slideSpeed);
         _moveDir = dir;
         _speed = _dodgeFrom;
@@ -397,7 +400,7 @@ public class SimplePlayerMover : MonoBehaviour
         else if (_speed > 0.5f) Turn(_moveDir);
     }
 
-    /// <summary>락온 · 조준 중: 누른 방향으로 바로 움직이고, 몸은 대상을 바라봄</summary>
+    /// <summary>공격(조준) 중: 누른 방향으로 바로 움직이고, 몸은 조준 방향을 바라봄</summary>
     void Strafe(Vector3 wanted)
     {
         Sliding = _launching = false;
@@ -407,14 +410,11 @@ public class SimplePlayerMover : MonoBehaviour
         ChangeSpeed(Pushing ? moveSpeed * Mathf.Min(1f, wanted.magnitude) : 0f);
     }
 
+    // 공격하는 동안 조준 방향(_attackDir)으로 몸을 돌림. Face()가 그 방향을 마지막 방향으로 남김
     void FaceTarget()
     {
         Vector3 faceDir = _attackDir;
-        if (Time.time >= _attackFaceUntil)
-        {
-            faceDir = orbitCamera.LockTarget.transform.position - transform.position;
-            faceDir.y = 0f;
-        }
+        faceDir.y = 0f;
         if (faceDir.sqrMagnitude > 0.001f) Turn(faceDir.normalized);
     }
 
