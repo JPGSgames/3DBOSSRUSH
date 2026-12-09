@@ -76,6 +76,12 @@ public class CCostumeSprings : MonoBehaviour
     public bool simulate = true;
     /// <summary>슬라이딩 중: 의상이 발 높이의 바닥 아래로 내려가지 않고, 앞에서 보이는 속옷은 치마와 같은 어두운 색</summary>
     [NonSerialized] public bool sliding;
+    /// <summary>게임이 멈춰 있어도(timeScale 0) 실제 시간으로 흔들림 (컷신용)</summary>
+    [NonSerialized] public bool useUnscaledTime;
+    /// <summary>제자리에서도 부는 바람 (월드, m/s). 바람이 부는 방향으로 의상이 날림 (컷신용)</summary>
+    [NonSerialized] public Vector3 breeze;
+    /// <summary>제자리에서도 달릴 때처럼 펄럭이는 정도 (0~1, 컷신용)</summary>
+    [NonSerialized] public float flutterBoost;
     static readonly Color Covered = new(0.2f, 0.17f, 0.17f);
 
     const float SoleDepth = 0.019f;   // 부츠 바닥이 모델 원점보다 아래인 만큼 (모델 단위)
@@ -450,7 +456,7 @@ public class CCostumeSprings : MonoBehaviour
             _ready = false;
             return;
         }
-        float dt = Mathf.Min(Time.deltaTime, 1f / 20f);
+        float dt = Mathf.Min(useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime, 1f / 20f);
         if (!_ready || (_root.position - _lastPosition).magnitude > TeleportStep) ResetSprings();
         if (dt <= 0f) // 일시정지: Animator가 되돌려 놓은 뼈를 보이던 모양으로
         {
@@ -545,9 +551,10 @@ public class CCostumeSprings : MonoBehaviour
         float stiffness = Mathf.Pow(2f * Mathf.PI * s.spring, 2f);
         float keep = Mathf.Exp(-4f * Mathf.PI * s.spring * s.damping * h);
         Vector3 ground = new Vector3(_velocity.x, 0f, _velocity.z);
-        float running = Mathf.Clamp01(ground.magnitude / 5f);
+        float running = Mathf.Max(Mathf.Clamp01(ground.magnitude / 5f), flutterBoost);
         Vector3 push = Vector3.down * (9.81f * s.gravity)
                        - ground * s.wind
+                       + breeze * s.wind
                        + Vector3.up * Mathf.Clamp(-_velocity.y * s.lift, -MaxLift, MaxLift)
                        - _accel * s.inertia;
         Quaternion toLocal = Quaternion.Inverse(heading);
