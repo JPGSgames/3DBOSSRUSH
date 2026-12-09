@@ -10,6 +10,8 @@ Shader "Test/Toon"
         _ShadeSoftness ("Shade Softness", Range(0.001, 0.3)) = 0.02
         _OutlineColor ("Outline Color", Color) = (0.08, 0.06, 0.1, 1)
         _OutlineWidth ("Outline Width (m)", Range(0, 0.1)) = 0.02
+        // 흰 부분은 외곽선 없음, 검은 부분은 외곽선 그대로 (_BaseMap과 같은 UV)
+        _OutlineMask ("Outline Mask (white = no outline)", 2D) = "black" {}
     }
 
     SubShader
@@ -21,6 +23,8 @@ Shader "Test/Toon"
 
         TEXTURE2D(_BaseMap);
         SAMPLER(sampler_BaseMap);
+        TEXTURE2D(_OutlineMask);
+        SAMPLER(sampler_OutlineMask);
 
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
@@ -104,12 +108,18 @@ Shader "Test/Toon"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
             };
 
             float4 vert(Attributes input) : SV_POSITION
             {
+                // 마스크가 흰 곳(얼굴)은 외곽선 두께 0
+                float2 uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                float mask = SAMPLE_TEXTURE2D_LOD(_OutlineMask, sampler_OutlineMask, uv, 0).r;
+                float width = _OutlineWidth * (1.0 - mask);
+
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                positionWS += TransformObjectToWorldNormal(input.normalOS) * _OutlineWidth;
+                positionWS += TransformObjectToWorldNormal(input.normalOS) * width;
                 return TransformWorldToHClip(positionWS);
             }
 
