@@ -72,10 +72,16 @@ public class CCostumeSprings : MonoBehaviour
     [Tooltip("몸이 돌 때 의상이 따라오지 못하는 비율 (0~1)")]
     public float turnInertia = 0.25f;
     [Tooltip("C의 외곽선 두께 (m). ToonLook 기본값(2 cm)이면 눈 · 장갑이 까맣게 뭉치고 얇은 천을 뚫고 나옵니다")]
-    public float outlineWidth = 0.006f;
+    public float outlineWidth = 0.0045f;
     public bool simulate = true;
     /// <summary>슬라이딩 중: 의상이 발 높이의 바닥 아래로 내려가지 않고, 앞에서 보이는 속옷은 치마와 같은 어두운 색</summary>
     [NonSerialized] public bool sliding;
+    /// <summary>게임이 멈춰 있어도(timeScale 0) 실제 시간으로 흔들림 (컷신용)</summary>
+    [NonSerialized] public bool useUnscaledTime;
+    /// <summary>제자리에서도 부는 바람 (월드, m/s). 바람이 부는 방향으로 의상이 날림 (컷신용)</summary>
+    [NonSerialized] public Vector3 breeze;
+    /// <summary>제자리에서도 달릴 때처럼 펄럭이는 정도 (0~1, 컷신용)</summary>
+    [NonSerialized] public float flutterBoost;
     static readonly Color Covered = new(0.2f, 0.17f, 0.17f);
 
     const float SoleDepth = 0.019f;   // 부츠 바닥이 모델 원점보다 아래인 만큼 (모델 단위)
@@ -416,15 +422,24 @@ public class CCostumeSprings : MonoBehaviour
 
     void OnEnable() => _ready = false;
 
-    // 눈 · 이와 다이아 장식(테두리가 그려져 있음)은 외곽선 없이, 나머지는 얇게
+    // 얼굴(C-head 텍스처)에서 외곽선을 뺄 부분: 흰 곳 = 외곽선 없음 (Resources/FaceOutlineMask.png)
+    static Texture2D _faceMask;
+
+    // 눈 · 이와 다이아 장식(테두리가 그려져 있음)은 외곽선 없이, 나머지는 얇게. 얼굴은 마스크로 외곽선을 뺌
     void Outline()
     {
         _outlined = true;
+        if (!_faceMask) _faceMask = Resources.Load<Texture2D>("FaceOutlineMask");
         foreach (var r in GetComponentsInChildren<Renderer>())
         {
             float width = r.name is "eye" or "eyeline" or "teeth" or "diamond" ? 0f : outlineWidth;
             foreach (var m in r.materials)
+            {
                 if (m.HasProperty("_OutlineWidth")) m.SetFloat("_OutlineWidth", width);
+                if (_faceMask && m.HasProperty("_OutlineMask") && m.HasProperty("_BaseMap")
+                    && m.GetTexture("_BaseMap") is { } tex && tex.name == "C-head")
+                    m.SetTexture("_OutlineMask", _faceMask);
+            }
             if (r.name == "underwear" && r.material.HasProperty("_BaseColor"))
             {
                 _inner = r.material;
@@ -450,7 +465,7 @@ public class CCostumeSprings : MonoBehaviour
             _ready = false;
             return;
         }
-        float dt = Mathf.Min(Time.deltaTime, 1f / 20f);
+        float dt = Mathf.Min(useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime, 1f / 20f);
         if (!_ready || (_root.position - _lastPosition).magnitude > TeleportStep) ResetSprings();
         if (dt <= 0f) // 일시정지: Animator가 되돌려 놓은 뼈를 보이던 모양으로
         {
@@ -545,9 +560,10 @@ public class CCostumeSprings : MonoBehaviour
         float stiffness = Mathf.Pow(2f * Mathf.PI * s.spring, 2f);
         float keep = Mathf.Exp(-4f * Mathf.PI * s.spring * s.damping * h);
         Vector3 ground = new Vector3(_velocity.x, 0f, _velocity.z);
-        float running = Mathf.Clamp01(ground.magnitude / 5f);
+        float running = Mathf.Max(Mathf.Clamp01(ground.magnitude / 5f), flutterBoost);
         Vector3 push = Vector3.down * (9.81f * s.gravity)
                        - ground * s.wind
+                       + breeze * s.wind
                        + Vector3.up * Mathf.Clamp(-_velocity.y * s.lift, -MaxLift, MaxLift)
                        - _accel * s.inertia;
         Quaternion toLocal = Quaternion.Inverse(heading);
