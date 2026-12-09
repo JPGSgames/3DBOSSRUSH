@@ -22,8 +22,10 @@ public class PlayerOrbitCamera : MonoBehaviour
     [Header("Orbit")]
     [Range(-180f, 180f)] public float yaw = 0f;
     [Range(-89f, 89f)] public float pitch = 20f;
-    public float minPitch = -30f;
-    public float maxPitch = 75f;
+    [Tooltip("가장 아래에서 올려다보는 각도 (음수). 0보다 내려가면 카메라가 바닥을 따라 플레이어 쪽으로 다가가며 하늘을 올려다봄")]
+    [Range(-89f, 0f)] public float lowestPitch = -70f;
+    [Tooltip("가장 위에서 내려다보는 각도")]
+    [Range(0f, 89f)] public float highestPitch = 80f;
     public float rotateSpeed = 0.15f;
     [Tooltip("켜면 마우스 오른쪽 버튼을 누른 동안만 회전")]
     public bool requireRightMouse = false;
@@ -36,6 +38,30 @@ public class PlayerOrbitCamera : MonoBehaviour
     public float minDistance = 2f;
     public float maxDistance = 15f;
     public float zoomSpeed = 0.01f;
+
+    [Header("자유 시점 (야숨 느낌)")]
+    [Tooltip("가장 낮은 각도에서 거리가 줄어드는 비율 (1 = 안 줄어듦)")]
+    [Range(0.1f, 1f)] public float lowAngleDistance = 0.35f;
+    [Tooltip("가장 높은 각도에서 거리가 늘어나는 비율")]
+    [Range(1f, 1.6f)] public float highAngleDistance = 1.15f;
+    [Tooltip("올려다볼 때 카메라가 바닥에서 띄우는 높이 (m)")]
+    public float groundClearance = 0.3f;
+    [Tooltip("카메라가 플레이어에게 다가갈 수 있는 가장 가까운 거리 (m)")]
+    public float closestDistance = 0.9f;
+    [Tooltip("점프 · 낙하 때 카메라 높이가 늦게 따라오는 정도 (초)")]
+    public float verticalSmoothTime = 0.15f;
+    [Tooltip("벽에 막혀 당겨졌다가 다시 물러나는 데 걸리는 시간 (초). 당겨질 때는 바로")]
+    public float collisionReturnTime = 0.35f;
+    [Tooltip("마우스를 안 만지고 옆으로 달리면 카메라가 천천히 뒤로 돌아감")]
+    public bool autoFollow = true;
+    [Tooltip("마우스를 놓은 뒤 자동으로 따라가기 시작할 때까지 (초)")]
+    public float autoFollowDelay = 0.6f;
+    [Tooltip("옆으로 전력 질주할 때 카메라가 도는 속도 (도/초)")]
+    public float autoFollowSpeed = 40f;
+    [Tooltip("달릴 때 위아래 각도가 천천히 돌아가는 기본 각도")]
+    public float restPitch = 15f;
+    [Tooltip("위아래 각도가 기본 각도로 돌아가는 속도 (도/초). 0이면 안 돌아감")]
+    public float autoPitchSpeed = 8f;
 
     [Header("Lock-On")]
     public float maxLockDistance = 40f;
@@ -104,6 +130,9 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     Vector3 _pivot;
     Vector3 _pivotVelocity;
+    float _pivotYVelocity;
+    float _collisionDistance, _collisionVelocity; // 벽에 막혀 줄어든 거리 (당길 때는 바로, 물러날 때는 천천히)
+    float _lastLookInput = -10f;                  // 마지막으로 마우스로 시점을 돌린 시각
     float _currentYaw, _currentPitch, _currentDistance;
     float _lastSwitchTime = -10f;
     bool _initialized;
@@ -165,6 +194,9 @@ public class PlayerOrbitCamera : MonoBehaviour
         _currentDistance = distance;
         _initialized = true;
         _pivotVelocity = Vector3.zero;
+        _pivotYVelocity = 0f;
+        _collisionDistance = float.PositiveInfinity;
+        _collisionVelocity = 0f;
         _lockBlend = 0f;
         _framed = null;
         _body = target.GetComponent<CharacterController>();
@@ -194,7 +226,8 @@ public class PlayerOrbitCamera : MonoBehaviour
         bool locked = LockTarget != null;
         Vector3 basePivot = target.position + targetOffset;
 
-        pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+        if (playing && !locked) AutoFollow(Time.deltaTime);
+        pitch = Mathf.Clamp(pitch, lowestPitch, highestPitch);
         distance = Mathf.Clamp(distance, minDistance, maxDistance);
 
         if (playing)
@@ -204,7 +237,11 @@ public class PlayerOrbitCamera : MonoBehaviour
 
             // 걸 때와 풀 때 같은 속도로 섞음 (풀 때 화면이 홱 넘어가지 않게)
             _lockBlend = Mathf.Lerp(_lockBlend, locked ? 1f : 0f, 1f - Mathf.Exp(-lockRotationLerp * Time.deltaTime));
-            _pivot = Vector3.SmoothDamp(_pivot, basePivot, ref _pivotVelocity, followSmoothTime);
+            // 좌우는 바로 따라가고, 높이는 조금 늦게 (점프할 때 화면이 덜 출렁임)
+            Vector3 flat = Vector3.SmoothDamp(new Vector3(_pivot.x, 0f, _pivot.z), new Vector3(basePivot.x, 0f, basePivot.z),
+                ref _pivotVelocity, followSmoothTime);
+            float height = Mathf.SmoothDamp(_pivot.y, basePivot.y, ref _pivotYVelocity, verticalSmoothTime);
+            _pivot = new Vector3(flat.x, height, flat.z);
             if (locked) UpdateLockView();
             else
             {
@@ -227,8 +264,74 @@ public class PlayerOrbitCamera : MonoBehaviour
         }
 
         float zoomK = Mathf.SmoothStep(0f, 1f, _zoom);
-        ApplyTransform(GetCollisionDistance(_currentDistance * Mathf.Lerp(1f, zoomDistanceScale, zoomK)));
-        if (playing) ApplyAttackMotion();
+        float baseDistance = _currentDistance * Mathf.Lerp(1f, zoomDistanceScale, zoomK);
+        if (playing)
+        {
+            // 각도에 따라 거리를 바꾸고(올려다보면 바닥을 따라 다가옴), 벽은 빠르게 당기고 천천히 물러남
+            float wanted = GetCollisionDistance(FreeDistance(baseDistance, _currentPitch));
+            if (wanted <= _collisionDistance) { _collisionDistance = wanted; _collisionVelocity = 0f; }
+            else _collisionDistance = Mathf.SmoothDamp(_collisionDistance, wanted, ref _collisionVelocity, collisionReturnTime);
+            ApplyTransform(_collisionDistance);
+            ApplyAttackMotion();
+        }
+        else ApplyTransform(GetCollisionDistance(FreeDistance(baseDistance, _currentPitch)));
+    }
+
+    // ───────────────────────── Free camera (야숨 느낌) ─────────────────────────
+
+    /// <summary>
+    /// 각도에 따른 거리: 내려다볼수록 조금 멀리, 올려다볼수록 가까이.
+    /// 카메라가 바닥 아래로 내려갈 각도면 바닥 위에 머문 채 플레이어 쪽으로 미끄러져 다가감
+    /// </summary>
+    float FreeDistance(float baseDistance, float atPitch)
+    {
+        float d = baseDistance;
+        if (atPitch >= 0f)
+            return d * Mathf.Lerp(1f, highAngleDistance, highestPitch > 0f ? atPitch / highestPitch : 0f);
+
+        float low = Mathf.SmoothStep(0f, 1f, -atPitch / Mathf.Max(1f, -lowestPitch));
+        d *= Mathf.Lerp(1f, lowAngleDistance, low);
+
+        float sin = Mathf.Sin(-atPitch * Mathf.Deg2Rad);
+        float room = _pivot.y - GroundBelowPivot() - groundClearance;
+        if (sin > 0.01f) d = Mathf.Min(d, room / sin);
+        return Mathf.Max(d, closestDistance);
+    }
+
+    /// <summary>플레이어 아래 바닥 높이 (플레이어 자신의 충돌체는 무시)</summary>
+    float GroundBelowPivot()
+    {
+        float fallback = FeetY;
+        int count = Physics.RaycastNonAlloc(_pivot, Vector3.down, _hits, 30f, obstacleMask, QueryTriggerInteraction.Ignore);
+        float best = float.NegativeInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = _hits[i];
+            if (hit.transform.IsChildOf(target)) continue;
+            if (hit.point.y > best && hit.point.y <= _pivot.y) best = hit.point.y;
+        }
+        return best > float.NegativeInfinity ? best : fallback;
+    }
+
+    /// <summary>
+    /// 마우스를 잠시 놓고 달리면: 옆으로 달리는 만큼 카메라가 천천히 뒤로 돌고, 위아래 각도도 기본으로 돌아감
+    /// (계속 옆으로 달리면 큰 원을 그리며 돎)
+    /// </summary>
+    void AutoFollow(float dt)
+    {
+        if (!autoFollow || _body == null || dt <= 0f) return;
+        if (Time.unscaledTime - _lastLookInput < autoFollowDelay) return;
+
+        Vector3 v = _body.velocity;
+        v.y = 0f;
+        float speed = v.magnitude;
+        if (speed < 0.5f) return;
+
+        float run = Mathf.Clamp01(speed / 6f);
+        Vector3 right = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+        float side = Vector3.Dot(v / speed, right);
+        yaw = Mathf.Repeat(yaw + side * autoFollowSpeed * run * dt + 180f, 360f) - 180f;
+        if (autoPitchSpeed > 0f) pitch = Mathf.MoveTowards(pitch, restPitch, autoPitchSpeed * run * dt);
     }
 
     // ───────────────────────── Attack motion ─────────────────────────
@@ -296,7 +399,8 @@ public class PlayerOrbitCamera : MonoBehaviour
         if (canRotate)
         {
             Vector2 delta = mouse.delta.ReadValue();
-            yaw = Mathf.Repeat(yaw + delta.x * rotateSpeed + 180f, 360f) - 180f;
+            if (delta.sqrMagnitude > 1f) _lastLookInput = Time.unscaledTime;
+            yaw =Mathf.Repeat(yaw + delta.x * rotateSpeed + 180f, 360f) - 180f;
             pitch += (invertY ? delta.y : -delta.y) * rotateSpeed;
         }
 
