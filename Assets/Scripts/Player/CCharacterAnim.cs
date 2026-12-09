@@ -363,7 +363,7 @@ public class CCharacterAnim : MonoBehaviour
         else if (IsSlide(_shown))
         {
             if (_mover.JustTurned) Turned(speed, dt);
-            else Cross(pushing ? "Run" : "Idle", 0.15f); // 락온 등으로 급반전이 끊김
+            else Cross(pushing ? "Run" : "Idle", 0.15f); // 공격 등으로 급반전이 끊김
         }
         else if (_shown == "RunReverseGo") Bursting(speed, pushing, forward, dt);
         else if (_shown == "Land") Landing(speed, pushing, dt);

@@ -3,7 +3,8 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 카메라 프리뷰 테스트용 간단한 플레이어 이동 (WASD, 카메라 기준 방향).
-/// 락온 중에는 보스를 바라본 채로 이동합니다.
+/// 락온 중에는 이동 기준이 보스 방향이 되지만, 몸은 평소처럼 이동 방향을 따라 돌고 멈추면 마지막 방향을 유지합니다.
+/// 공격하는 동안에만 조준 방향을 바라봅니다.
 /// 출발할 때 가속하고 키를 떼면 감속합니다.
 /// 방향을 틀면 몸이 빠르게 따라 돌고, 달리다 반대쪽으로 꺾으면 급반전합니다:
 /// 가던 쪽으로 미끄러져 선 뒤, 새 방향으로 돌아 박차고 나갑니다.
@@ -81,7 +82,7 @@ public class SimplePlayerMover : MonoBehaviour
     public bool Pushing { get; private set; }
     /// <summary>내려는 속도 (m/s). 벽에 막혀 실제로 못 움직여도 값이 있음</summary>
     public float Speed => _speed;
-    /// <summary>이동 방향이 아니라 다른 곳(락온 대상, 조준 방향)을 바라보는지</summary>
+    /// <summary>이동 방향이 아니라 조준 방향을 바라보는 중인지 (공격하는 동안만. 락온만으로는 켜지지 않음)</summary>
     public bool Strafing { get; private set; }
     /// <summary>급반전으로 미끄러지는 중. 몸은 아직 가던 방향을 봄</summary>
     public bool Sliding { get; private set; }
@@ -179,7 +180,9 @@ public class SimplePlayerMover : MonoBehaviour
         Vector3 wanted = fwd * input.y + right * input.x;
 
         Pushing = wanted.sqrMagnitude > 0.001f;
-        Strafing = (orbitCamera && orbitCamera.LockTarget != null) || Time.time < _attackFaceUntil;
+        // 락온 중에도 몸은 이동 방향을 따라 돌고, 멈추면 마지막 방향을 유지함. 공격하는 동안만 조준 방향을 바라봄
+        // (락온 기준 이동 방향은 PlayerOrbitCamera.PlanarForward가 줌)
+        Strafing = Time.time < _attackFaceUntil;
 
         bool grounded = _cc.isGrounded && _verticalVelocity <= 0f;
         if (grounded) _groundedAt = Time.time;
@@ -255,7 +258,7 @@ public class SimplePlayerMover : MonoBehaviour
         JustDodged = true;
         Sliding = _launching = false;
         _turnVelocity = 0f;
-        Vector3 dir = Pushing ? wanted.normalized : transform.forward; // 안 누르면 보는 쪽 (락온 중이면 보스 쪽)
+        Vector3 dir = Pushing ? wanted.normalized : transform.forward; // 안 누르면 몸이 보는 쪽 (락온 중에도)
         _dodgeFrom = Mathf.Clamp(Vector3.Dot(_moveDir, dir) * _speed, 0f, slideSpeed);
         _moveDir = dir;
         _speed = _dodgeFrom;
@@ -279,6 +282,8 @@ public class SimplePlayerMover : MonoBehaviour
 
         if (!_rising)
         {
+            // 머리 위가 막혀 낮은 채로 기다리는 중: 누른 쪽으로 틀 수 있어야, 막다른 곳에 눌려 붙어도 빠져나옴
+            if (_dodgeTime >= slideTime && Pushing) _moveDir = wanted.normalized;
             Quaternion look = Quaternion.LookRotation(_moveDir, Vector3.up);
             transform.rotation = Quaternion.RotateTowards(transform.rotation, look, slideTurnSpeed * Time.deltaTime);
             // 앞뒤 시각의 가운데 속도: 프레임률이 달라도 거리가 같게
@@ -333,14 +338,32 @@ public class SimplePlayerMover : MonoBehaviour
         _cc.center = _standCenter + Vector3.down * (0.5f * (_standHeight - height));
     }
 
-    // 서 있는 높이로 돌아갈 자리가 비어 있는지
+    // 서 있는 높이로 돌아갈 자리가 비어 있는지.
+    // 지금 몸이 차지한 부분은 빼고, 그 위로 늘어나는 머리 위 부분만 살핌. 몸 옆의 벽 · 보스 · 바닥은 막힌 것으로 치지 않음
+    // (전에는 몸 전체 높이를 살펴서, 벽에 눌려 붙어 있기만 해도 영영 못 일어서고 슬라이딩이 끝나지 않았음).
     bool HasHeadroom()
     {
-        Vector3 low = transform.TransformPoint(_cc.center) + Vector3.up * Mathf.Max(0f, 0.5f * _cc.height - _cc.radius);
-        Vector3 high = transform.TransformPoint(_standCenter) + Vector3.up * Mathf.Max(0f, 0.5f * _standHeight - _cc.radius);
-        // 몸 겉(skin)의 절반까지 살핌. 다 살피면 벽에 붙어 있기만 해도 막힌 것이 됨
-        int count = Physics.OverlapCapsuleNonAlloc(low, high, _cc.radius + 0.5f * _cc.skinWidth, _overhead, ~0,
-            QueryTriggerInteraction.Ignore);
+        Vector3 up = transform.up;
+        Vector3 from = transform.TransformPoint(_cc.center) + up * (0.5f * _cc.height);          // 지금 머리 꼭대기
+        Vector3 to = transform.TransformPoint(_standCenter) + up * (0.5f * _standHeight);        // 서면 머리 꼭대기
+        float room = Vector3.Dot(to - from, up);
+        if (room <= 0.01f) return true;
+
+        // 몸보다 skin의 두 배만큼 가늘게: 옆 벽에 skin만큼 파고들어 있어도 걸리지 않음
+        float radius = Mathf.Max(0.05f, _cc.radius - 2f * _cc.skinWidth);
+        Vector3 low, high;
+        if (room >= 2f * radius)
+        {
+            low = from + up * radius;
+            high = to - up * radius;
+        }
+        else // 늘어나는 높이가 둥근 끝보다 낮으면 그만큼의 구로 살핌
+        {
+            radius = 0.5f * room;
+            low = high = from + up * radius;
+        }
+
+        int count = Physics.OverlapCapsuleNonAlloc(low, high, radius, _overhead, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
             if (!_overhead[i].transform.IsChildOf(transform)) return false;
         return true;
@@ -377,7 +400,7 @@ public class SimplePlayerMover : MonoBehaviour
         else if (_speed > 0.5f) Turn(_moveDir);
     }
 
-    /// <summary>락온 · 조준 중: 누른 방향으로 바로 움직이고, 몸은 대상을 바라봄</summary>
+    /// <summary>공격(조준) 중: 누른 방향으로 바로 움직이고, 몸은 조준 방향을 바라봄</summary>
     void Strafe(Vector3 wanted)
     {
         Sliding = _launching = false;
@@ -387,14 +410,11 @@ public class SimplePlayerMover : MonoBehaviour
         ChangeSpeed(Pushing ? moveSpeed * Mathf.Min(1f, wanted.magnitude) : 0f);
     }
 
+    // 공격하는 동안 조준 방향(_attackDir)으로 몸을 돌림. Face()가 그 방향을 마지막 방향으로 남김
     void FaceTarget()
     {
         Vector3 faceDir = _attackDir;
-        if (Time.time >= _attackFaceUntil)
-        {
-            faceDir = orbitCamera.LockTarget.transform.position - transform.position;
-            faceDir.y = 0f;
-        }
+        faceDir.y = 0f;
         if (faceDir.sqrMagnitude > 0.001f) Turn(faceDir.normalized);
     }
 
