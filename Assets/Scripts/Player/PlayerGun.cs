@@ -10,8 +10,8 @@ using UnityEngine.InputSystem;
 /// 탄 · 장전 · 조준 방식은 아직 기획 전이라 모든 수치가 임시 값입니다.
 /// 격발 모션은 GunFirePose가 맡습니다: 서 있을 때는 Blender 클립 FireOne을 재생하고 클립의 격발 프레임에 총이 나가며,
 /// 움직일 때는 코드로 만든 임시 오른팔 자세가 겹칩니다. 슬라이딩 · 공중에서는 모션 없이(전과 같이) 쏩니다.
-/// 쏠 때 몸통 · 다리는 원래 자세 그대로이고 머리와 오른팔만 조준점을 향합니다. 조준점이 정면에서 크게 벌어질 때만
-/// 몸이 천천히 따라 돕니다(SimplePlayerMover.AimAt).
+/// 쏠 때 다리와 골반은 원래 자세 그대로이고(서 있어도 달려도 몸 방향은 안 바뀜), 머리 · 허리 위 · 오른팔(GunFirePose)이
+/// 조준점을 향합니다. 총알은 총구에서 조준점으로 나가고, 뒤쪽 조준도 허리 위를 비틀어 총구가 그쪽을 향하게 합니다.
 /// </summary>
 public class PlayerGun : MonoBehaviour
 {
@@ -25,7 +25,7 @@ public class PlayerGun : MonoBehaviour
     [Tooltip("한 발과 다음 발 사이 최소 간격 (초). 누르고 있어도 이 간격마다 한 발씩만 나감")]
     public float fireInterval = 0.4f;
     public float range = 80f;
-    [Tooltip("쏜 뒤에도 머리와 오른팔이 조준한 쪽을 향한 채 있는 시간 (초). 몸은 홱 돌지 않음(SimplePlayerMover의 aimBodyAngle)")]
+    [Tooltip("쏜 뒤에도 머리 · 허리 위 · 오른팔이 조준한 쪽을 향한 채 있는 시간 (초). 다리와 골반은 돌지 않음")]
     public float faceTime = 0.35f;
 
     [Header("조준 퍼짐 · 크로스헤어 (모두 임시 값, 각도는 도 단위 반각)")]
@@ -170,8 +170,6 @@ public class PlayerGun : MonoBehaviour
             if (wants) _poseUntil = Time.time + faceTime;
             _pose.Aiming = Time.time < _poseUntil;
             _pose.aimPoint = AimPoint(_camera ? _camera : Camera.main);
-            // 조준 중에는 몸에 조준 방향만 알림. 몸은 쏘는 순간 돌지 않고, 정면에서 크게 벌어질 때만 천천히 따라 돎
-            if (_pose.Aiming && _mover) _mover.AimAt(_pose.aimPoint - transform.position, 0.1f);
             shoot = wants && _pose.TryFire(Time.time >= _nextFireTime - _pose.ShotLead, Time.time >= _nextFireTime);
         }
         if (shoot)
