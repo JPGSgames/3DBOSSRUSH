@@ -8,6 +8,8 @@ using UnityEngine.InputSystem;
 /// 맞은 보스는 BossTarget.TakeHit으로 피해를 받습니다.
 /// 씬을 고치지 않도록 플레이가 시작되면 SimplePlayerMover가 있는 오브젝트에 자동으로 붙습니다.
 /// 탄 · 장전 · 조준 방식은 아직 기획 전이라 모든 수치가 임시 값입니다.
+/// 격발 모션은 GunFirePose가 맡습니다: 서 있을 때는 Blender 클립 FireOne을 재생하고 클립의 격발 프레임에 총이 나가며,
+/// 움직일 때는 코드로 만든 임시 오른팔 자세가 겹칩니다. 슬라이딩 · 공중에서는 모션 없이(전과 같이) 쏩니다.
 /// </summary>
 public class PlayerGun : MonoBehaviour
 {
@@ -67,7 +69,10 @@ public class PlayerGun : MonoBehaviour
     PlayerOrbitCamera _cam;
     Transform _muzzle;
     Light _flash;
+    GunFirePose _pose;
     float _nextFireTime;
+    float _poseUntil;      // 마지막 격발 요청 뒤 코드 자세의 팔을 들고 있는 시각
+    float _queuedUntil;    // 팔이 올라가기 전에 뗀 짧은 클릭도 한 발은 나가게 기억해 둠
     int _ammo;
     float _reloadEndTime = -1f;   // 재장전이 끝나는 시각 (-1이면 재장전 중이 아님)
     public int Ammo => _ammo;
@@ -113,6 +118,15 @@ public class PlayerGun : MonoBehaviour
         _flash.enabled = false;
     }
 
+    void Start()
+    {
+        var anim = GetComponentInChildren<CCharacterAnim>();
+        if (anim == null || _muzzle == null || _mover == null) return;
+        if (!anim.TryGetComponent(out _pose)) _pose = anim.gameObject.AddComponent<GunFirePose>();
+        _pose.Setup(_mover, _muzzle);
+        if (!_pose.enabled) _pose = null;   // 팔 뼈를 못 찾으면 모션 없이 쏨 (모션을 기다리다 영영 못 쏘지 않게)
+    }
+
     void Update()
     {
         if (_flash.enabled && Time.time >= _flashUntil) _flash.enabled = false;
@@ -138,8 +152,27 @@ public class PlayerGun : MonoBehaviour
         if (Cursor.lockState != CursorLockMode.Locked) return;
 
         // 누르고 있으면 최소 간격마다 한 발. 재장전 중에는 발사하지 않음
-        if (mouse.leftButton.isPressed && !IsReloading && _ammo > 0 && Time.time >= _nextFireTime)
+        // (서 있을 때는 클립이 시작해 격발 프레임에 총이 나가므로, 클립은 발사 간격보다 그만큼 먼저 시작함)
+        if (mouse.leftButton.wasPressedThisFrame) _queuedUntil = Time.time + QueueTime;
+        bool wants = (mouse.leftButton.isPressed || Time.time < _queuedUntil) && !IsReloading && _ammo > 0;
+        bool busy = _mover != null && (_mover.Airborne || _mover.Dodging || _mover.Rising || _mover.Sliding);
+        bool shoot;
+        if (_pose == null || busy)
         {
+            // 슬라이딩 · 공중에서는 모션 없이 전과 같이 바로 쏨. 쏘던 모션은 끊음
+            if (_pose != null) { _pose.Aiming = false; _pose.Cancel(); }
+            shoot = wants && Time.time >= _nextFireTime;
+        }
+        else
+        {
+            if (wants) _poseUntil = Time.time + faceTime;
+            _pose.Aiming = Time.time < _poseUntil;
+            _pose.aimPoint = AimPoint(_camera ? _camera : Camera.main);
+            shoot = wants && _pose.TryFire(Time.time >= _nextFireTime - _pose.ShotLead, Time.time >= _nextFireTime);
+        }
+        if (shoot)
+        {
+            _queuedUntil = 0f;
             _nextFireTime = Time.time + fireInterval;
             _ammo--;
             Fire();
@@ -147,6 +180,8 @@ public class PlayerGun : MonoBehaviour
             if (_ammo <= 0) StartReload();
         }
     }
+
+    const float QueueTime = 0.3f;
 
     void StartReload()
     {
@@ -178,6 +213,17 @@ public class PlayerGun : MonoBehaviour
         return Quaternion.AngleAxis(Random.value * 360f, direction) * (Quaternion.AngleAxis(tilt, side) * direction);
     }
 
+    /// <summary>지금 겨누는 곳: 락온 중이면 보스, 아니면 화면 가운데가 닿는 곳</summary>
+    Vector3 AimPoint(Camera camera)
+    {
+        if (_cam != null && _cam.LockTarget != null) return _cam.LockTarget.LockPoint;
+        if (camera == null) return transform.position + transform.forward * range;
+        Ray view = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        return TryHit(view.origin, view.direction, range * 1.5f, out RaycastHit viewHit)
+            ? viewHit.point
+            : view.origin + view.direction * range;
+    }
+
     void Fire()
     {
         Camera camera = _cam ? _cam.GetComponent<Camera>() : Camera.main;
@@ -186,16 +232,7 @@ public class PlayerGun : MonoBehaviour
         Vector3 origin = _muzzle ? _muzzle.position : transform.position + Vector3.up * 1.2f;
 
         // 1) 어디를 겨누는지: 락온 중이면 보스, 아니면 화면 가운데
-        Vector3 aimPoint;
-        if (_cam != null && _cam.LockTarget != null)
-            aimPoint = _cam.LockTarget.LockPoint;
-        else
-        {
-            Ray view = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-            aimPoint = TryHit(view.origin, view.direction, range * 1.5f, out RaycastHit viewHit)
-                ? viewHit.point
-                : view.origin + view.direction * range;
-        }
+        Vector3 aimPoint = AimPoint(camera);
 
         // 2) 총구에서 그 점을 향해 발사
         Vector3 direction = ApplySpread((aimPoint - origin).normalized, CurrentSpread);
@@ -219,6 +256,7 @@ public class PlayerGun : MonoBehaviour
         flat.y = 0f;
         if (_mover && flat.sqrMagnitude > 0.001f) _mover.Face(flat.normalized, faceTime);
 
+        if (_pose != null) _pose.Kick();   // 코드 자세(움직일 때)의 반동. 서 있을 때는 클립이 반동을 가짐
         _audio.PlayOneShot(shotClip, volume);
         ShowTracer(origin, end);
         _flash.enabled = true;
