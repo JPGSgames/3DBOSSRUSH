@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class GameMenu : MonoBehaviour
 {
-    enum Screen_ { Main, Playing, Pause }
+    enum Screen_ { Main, Cutscene, Playing, Pause }
     enum SlotMode { None, Save, Load }
 
     /// <summary>메뉴가 열려 있으면 게임 조작을 막습니다.</summary>
@@ -86,6 +86,12 @@ public class GameMenu : MonoBehaviour
 
     void UpdateCursor()
     {
+        if (_screen == Screen_.Cutscene)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            return;
+        }
         bool locked = !IsOpen && _camera && _camera.lockCursor && !_camera.requireRightMouse;
         Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !locked;
@@ -93,6 +99,8 @@ public class GameMenu : MonoBehaviour
 
     void Update()
     {
+        if (_screen == Screen_.Cutscene) return; // 컷신 중 입력(건너뛰기)은 GunIntroCutscene이 처리
+
         var kb = Keyboard.current;
         if (kb != null && kb.escapeKey.wasPressedThisFrame)
         {
@@ -234,7 +242,25 @@ public class GameMenu : MonoBehaviour
     void NewGame()
     {
         Restore(_initialState);
+
+        // 게임 시작 전에 총 애니메이션 컷신 재생 → 끝나면 플레이 시작
+        ReplayIntro();
+    }
+
+    /// <summary>현재 위치에서 컷신만 다시 재생 (카메라 조정 확인용)</summary>
+    public void ReplayIntro()
+    {
+        if (_screen == Screen_.Cutscene || GunIntroCutscene.IsPlaying) return;
+        SetScreen(Screen_.Cutscene);
+        var cam = _camera ? _camera.GetComponent<Camera>() : Camera.main;
+        if (!GunIntroCutscene.Play(cam, _player.transform, StartPlaying))
+            StartPlaying();
+    }
+
+    void StartPlaying()
+    {
         SetScreen(Screen_.Playing);
+        if (_camera) _camera.SnapToTarget();
     }
 
     void Quit()
@@ -336,7 +362,7 @@ public class GameMenu : MonoBehaviour
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
         float w = Screen.width / scale, h = Screen.height / scale;
 
-        if (IsOpen)
+        if (IsOpen && _screen != Screen_.Cutscene)
         {
             // 메인메뉴는 불투명, ESC 메뉴는 반투명 배경
             Fill(new Rect(0, 0, w, h), _screen == Screen_.Main ? Background : new Color(0f, 0f, 0f, 0.6f));
