@@ -83,6 +83,18 @@ public class PlayerOrbitCamera : MonoBehaviour
     public float rotationLerp = 20f;
     public float lockRotationLerp = 8f;
 
+    // 마우스 오른쪽을 누르는 동안 살짝 당겨서 앞쪽을 더 잘 보게 함 (임시 값)
+    [Header("Zoom (오른쪽 클릭)")]
+    [Tooltip("누르는 동안 카메라 거리 배율")]
+    [Range(0.4f, 1f)] public float zoomDistanceScale = 0.8f;
+    [Tooltip("누르는 동안 시야각 배율 (작을수록 확대)")]
+    [Range(0.4f, 1f)] public float zoomFovScale = 0.85f;
+    [Tooltip("당겨지고 돌아오는 속도")]
+    public float zoomSpeed2 = 10f;
+    public bool IsZooming => _zoom > 0.5f;
+    /// <summary>오른쪽 클릭 줌 정도 (0 = 기본, 1 = 완전히 당겨짐)</summary>
+    public float ZoomAmount => Mathf.SmoothStep(0f, 1f, _zoom);
+
     [Header("Collision")]
     public bool avoidObstacles = true;
     public float collisionRadius = 0.25f;
@@ -97,6 +109,7 @@ public class PlayerOrbitCamera : MonoBehaviour
     bool _initialized;
     Camera _cam;
     float _lockBlend;      // 0 = 일반 오빗, 1 = 락온 시점
+    float _zoom;           // 0 = 기본, 1 = 오른쪽 클릭 줌
 
     // 락온 시점의 상태. 락온을 풀면 마지막 값에서 자유시점으로 섞여 돌아감
     BossTarget _framed;    // 지금 구도를 맞추고 있는 대상
@@ -173,6 +186,9 @@ public class PlayerOrbitCamera : MonoBehaviour
         {
             ValidateLockTarget();
             HandleInput();
+            var m = Mouse.current;
+            bool zoomHeld = m != null && m.rightButton.isPressed && Cursor.lockState == CursorLockMode.Locked;
+            _zoom = Mathf.MoveTowards(_zoom, zoomHeld ? 1f : 0f, zoomSpeed2 * Time.deltaTime);
         }
 
         bool locked = LockTarget != null;
@@ -210,7 +226,8 @@ public class PlayerOrbitCamera : MonoBehaviour
             _lockBlend = 0f;
         }
 
-        ApplyTransform(GetCollisionDistance(_currentDistance));
+        float zoomK = Mathf.SmoothStep(0f, 1f, _zoom);
+        ApplyTransform(GetCollisionDistance(_currentDistance * Mathf.Lerp(1f, zoomDistanceScale, zoomK)));
         if (playing) ApplyAttackMotion();
     }
 
@@ -234,7 +251,7 @@ public class PlayerOrbitCamera : MonoBehaviour
 
         Vector2 jitter = Random.insideUnitCircle * _shake;
         transform.position += transform.rotation * new Vector3(jitter.x, jitter.y, 0f);
-        _cam.fieldOfView = Mathf.Lerp(_baseFov, _lockFov, _lockBlend) + _fovKick;
+        _cam.fieldOfView = Mathf.Lerp(_baseFov, _lockFov, _lockBlend) * Mathf.Lerp(1f, zoomFovScale, Mathf.SmoothStep(0f, 1f, _zoom)) + _fovKick;
     }
 
     // ───────────────────────── Input ─────────────────────────
