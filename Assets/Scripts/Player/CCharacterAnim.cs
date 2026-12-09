@@ -167,6 +167,8 @@ public class CCharacterAnim : MonoBehaviour
     {
         _animator = GetComponent<Animator>();
         if (!TryGetComponent(out _springs)) _springs = gameObject.AddComponent<CCostumeSprings>(); // 모자 · 망토 · 치마 · 머리카락
+        if (!TryGetComponent<CGunArmSteady>(out _)) gameObject.AddComponent<CGunArmSteady>(); // 총 든 오른팔이 덜렁거리지 않게
+        if (!TryGetComponent<CArmSkirtClear>(out _)) gameObject.AddComponent<CArmSkirtClear>(); // 손이 치마에 파묻히지 않게
         _body = GetComponentInParent<CharacterController>();
         _mover = GetComponentInParent<SimplePlayerMover>();
         _visual = transform.parent;
