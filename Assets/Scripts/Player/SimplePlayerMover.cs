@@ -4,7 +4,8 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// 카메라 프리뷰 테스트용 간단한 플레이어 이동 (WASD, 카메라 기준 방향).
 /// 락온 중에는 이동 기준이 보스 방향이 되지만, 몸은 평소처럼 이동 방향을 따라 돌고 멈추면 마지막 방향을 유지합니다.
-/// 공격하는 동안에만 조준 방향을 바라봅니다.
+/// 쏠 때도 몸은 홱 돌지 않습니다: 달리면 달리는 방향, 서 있으면 서 있던 방향 그대로이고, 머리와 오른팔(GunFirePose)만 조준 쪽을 향합니다.
+/// 조준점이 몸 정면에서 aimBodyAngle(60°)보다 크게 벌어질 때만 몸이 천천히 따라 돕니다.
 /// 출발할 때 가속하고 키를 떼면 감속합니다.
 /// 방향을 틀면 몸이 빠르게 따라 돌고, 달리다 반대쪽으로 꺾으면 급반전합니다:
 /// 가던 쪽으로 미끄러져 선 뒤, 새 방향으로 돌아 박차고 나갑니다.
@@ -22,6 +23,17 @@ public class SimplePlayerMover : MonoBehaviour
     public float turnSpeed = 720f;
     [Tooltip("돌기 시작하고 끝낼 때의 부드러움 (초). 클수록 느긋하게 돎")]
     public float turnSmoothTime = 0.05f;
+
+    // 공격(조준) 중 몸 방향 (모두 임시 값). 쏴도 몸은 홱 돌지 않고, 머리와 오른팔(GunFirePose)만 조준 쪽을 향합니다.
+    [Header("공격 중 몸 방향 (임시 값)")]
+    [Tooltip("조준점이 몸 정면에서 이 각도(도)보다 크게 벌어질 때만 몸이 조준 쪽으로 따라 돎. 그 안쪽은 머리와 오른팔만으로 겨눔")]
+    public float aimBodyAngle = 60f;
+    [Tooltip("서 있다가 몸이 따라 돌기 시작하면, 조준점이 정면에서 이 각도(도) 안으로 들어올 때까지 돎")]
+    public float aimBodyRest = 30f;
+    [Tooltip("몸이 조준 쪽으로 따라 도는 최대 속도 (도/초). 일부러 느리게")]
+    public float aimBodyTurnSpeed = 150f;
+    [Tooltip("몸이 따라 돌기 시작하고 끝낼 때의 부드러움 (초)")]
+    public float aimBodySmoothTime = 0.18f;
 
     // 점프 (모두 임시 값). 점프 클립은 이동 코드의 수직 속도를 읽어 재생하므로 값을 바꿔도 따라옵니다.
     [Header("점프")]
@@ -84,8 +96,9 @@ public class SimplePlayerMover : MonoBehaviour
     public bool Pushing { get; private set; }
     /// <summary>내려는 속도 (m/s). 벽에 막혀 실제로 못 움직여도 값이 있음</summary>
     public float Speed => _speed;
-    /// <summary>이동 방향이 아니라 조준 방향을 바라보는 중인지 (공격하는 동안만. 락온만으로는 켜지지 않음)</summary>
-    public bool Strafing { get; private set; }
+    /// <summary>공격하는 동안 조준점이 정면에서 너무 벌어져, 몸이 이동 방향이 아니라 조준 쪽으로 따라 도는 중인지.
+    /// 머리와 오른팔만으로 닿는 동안에는 꺼져 있음 (락온만으로도 켜지지 않음)</summary>
+    public bool Strafing => _following;
     /// <summary>급반전으로 미끄러지는 중. 몸은 아직 가던 방향을 봄</summary>
     public bool Sliding { get; private set; }
     /// <summary>급반전 후 나갈 방향</summary>
@@ -123,8 +136,13 @@ public class SimplePlayerMover : MonoBehaviour
     float _groundedAt, _jumpPressedAt = -1f;
     float _airEntrySpeed;
 
-    Vector3 _attackDir;
-    float _attackFaceUntil;
+    Vector3 _attackDir;       // 조준 방향 (수평). AimAt이 넣어 줌
+    float _attackFaceUntil;   // 이 시각까지 조준 중으로 침
+    int _attackFrame = -10;   // AimAt을 마지막으로 부른 프레임 (프레임이 길어도 조준이 끊겨 보이지 않게)
+    bool _following;          // 조준점이 너무 벌어져 몸이 조준 쪽으로 따라 도는 중
+    float _followVelocity;    // 따라 도는 부드러움 계산용 (도/초)
+    bool _easeBack;           // 조준이 끝나, 따라 돌던 몸이 달리는 방향으로 천천히 돌아오는 중
+    float _easeWanted;        // 그때 누르던 이동 방향 (도). 방향을 크게 바꾸면 천천히 돌아오기를 그만둠
 
     float _dodgeTime = -1f;   // 슬라이딩을 시작한 뒤의 시간 (-1이면 슬라이딩 중이 아님)
     bool _rising;
@@ -142,13 +160,23 @@ public class SimplePlayerMover : MonoBehaviour
         if (!TryGetComponent(out ToonLook _)) gameObject.AddComponent<ToonLook>();
     }
 
-    /// <summary>공격하는 동안 잠깐 조준 방향을 바라보게 함</summary>
-    public void Face(Vector3 direction, float duration)
+    /// <summary>
+    /// 지금 조준하는 방향을 알림 (공격하는 동안 매 프레임). 몸은 쏘는 순간 홱 돌지 않고, 달리는 중이면 달리는 방향을,
+    /// 서 있으면 서 있던 방향을 그대로 둠. 조준점이 정면에서 aimBodyAngle보다 크게 벌어질 때만 몸이 천천히 따라 돎.
+    /// duration 동안 부르지 않으면 조준이 끝난 것으로 침
+    /// </summary>
+    public void AimAt(Vector3 direction, float duration)
     {
-        _attackDir = direction;
+        direction.y = 0f;
+        if (direction.sqrMagnitude < 0.01f) return;   // 몸 바로 위 · 아래를 겨눔: 방향이 불안정함
+        _attackDir = direction.normalized;
         _attackFaceUntil = Time.time + duration;
-        transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
+        _attackFrame = Time.frameCount;
     }
+
+    bool AimingNow => Time.time < _attackFaceUntil || Time.frameCount - _attackFrame <= 1;
+
+    static float Yaw(Vector3 direction) => Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
 
     void Update()
     {
@@ -163,6 +191,7 @@ public class SimplePlayerMover : MonoBehaviour
             _turnVelocity = 0f;
             Sliding = _launching = false;
             Pushing = false;
+            _following = _easeBack = false;
             return;
         }
 
@@ -182,9 +211,9 @@ public class SimplePlayerMover : MonoBehaviour
         Vector3 wanted = fwd * input.y + right * input.x;
 
         Pushing = wanted.sqrMagnitude > 0.001f;
-        // 락온 중에도 몸은 이동 방향을 따라 돌고, 멈추면 마지막 방향을 유지함. 공격하는 동안만 조준 방향을 바라봄
+        // 락온 중에도 몸은 이동 방향을 따라 돌고, 멈추면 마지막 방향을 유지함. 공격(조준)해도 그대로이고,
+        // 조준점이 정면에서 크게 벌어질 때만 Run 안에서 몸이 천천히 따라 돎
         // (락온 기준 이동 방향은 PlayerOrbitCamera.PlanarForward가 줌)
-        Strafing = Time.time < _attackFaceUntil;
 
         bool grounded = _cc.isGrounded && _verticalVelocity <= 0f;
         if (grounded) _groundedAt = Time.time;
@@ -199,14 +228,13 @@ public class SimplePlayerMover : MonoBehaviour
         if (kb != null && kb.cKey.wasPressedThisFrame && !Airborne && _dodgeTime < 0f && Time.time >= _dodgeReadyAt)
             StartDodge(wanted);
 
-        if (Airborne) Fly(wanted);
-        else if (_dodgeTime >= 0f) Dodge(wanted);
-        else if (Strafing) Strafe(wanted);
+        if (Airborne) { _following = _easeBack = false; Fly(wanted); }
+        else if (_dodgeTime >= 0f) { _following = _easeBack = false; Dodge(wanted); }
         else
         {
             // 달리다 반대쪽으로 꺾음. 키를 바꾸는 짧은 틈에는 속도가 줄어드니, 직전에 달리던 속도로 판단
             float ran = Time.time - _pushedAt < 0.2f ? Mathf.Max(_pushedSpeed, _speed) : _speed;
-            if (!Sliding && Pushing && ran >= reverseMinSpeed && _speed > 1f
+            if (!Sliding && !_following && Pushing && ran >= reverseMinSpeed && _speed > 1f
                 && Vector3.Angle(transform.forward, wanted) > reverseAngle)
             {
                 Sliding = true;
@@ -300,12 +328,7 @@ public class SimplePlayerMover : MonoBehaviour
             return;
         }
 
-        if (Strafing)
-        {
-            if (Pushing) _moveDir = wanted.normalized;
-            FaceTarget();
-        }
-        else if (Pushing)
+        if (Pushing)
         {
             Turn(wanted.normalized);
             _moveDir = transform.forward;
@@ -398,26 +421,7 @@ public class SimplePlayerMover : MonoBehaviour
         _speed = flat.magnitude;
         if (_speed > 0.01f) _moveDir = flat / _speed;
 
-        if (Strafing) FaceTarget();
-        else if (_speed > 0.5f) Turn(_moveDir);
-    }
-
-    /// <summary>공격(조준) 중: 누른 방향으로 바로 움직이고, 몸은 조준 방향을 바라봄</summary>
-    void Strafe(Vector3 wanted)
-    {
-        Sliding = _launching = false;
-        _turnVelocity = 0f;
-        if (Pushing) _moveDir = wanted.normalized;
-        FaceTarget();
-        ChangeSpeed(Pushing ? moveSpeed * SpeedScale * Mathf.Min(1f, wanted.magnitude) : 0f);
-    }
-
-    // 공격하는 동안 조준 방향(_attackDir)으로 몸을 돌림. Face()가 그 방향을 마지막 방향으로 남김
-    void FaceTarget()
-    {
-        Vector3 faceDir = _attackDir;
-        faceDir.y = 0f;
-        if (faceDir.sqrMagnitude > 0.001f) Turn(faceDir.normalized);
+        if (_speed > 0.5f) Turn(_moveDir);
     }
 
     void Turn(Vector3 direction)
@@ -426,9 +430,64 @@ public class SimplePlayerMover : MonoBehaviour
         transform.rotation = Quaternion.RotateTowards(transform.rotation, look, turnSpeed * Time.deltaTime);
     }
 
-    /// <summary>평소: 몸을 누른 방향으로 빠르게 돌리고, 몸이 향한 쪽으로 움직임</summary>
+    /// <summary>
+    /// 평소: 몸을 누른 방향으로 빠르게 돌리고, 몸이 향한 쪽으로 움직임.
+    /// 공격(조준) 중에도 똑같음. 다만 몸이 향할 방향이 조준점에서 aimBodyAngle보다 벌어지면, 그 한계 쪽으로 천천히 돌고
+    /// (이동은 누른 방향 그대로), 서 있을 때는 조준점이 aimBodyRest 안으로 들어올 때까지 돎
+    /// </summary>
     void Run(Vector3 wanted)
     {
+        bool limited = false;
+        float target = 0f;
+        bool aiming = AimingNow;
+        if (aiming)
+        {
+            float aimYaw = Yaw(_attackDir);
+            float desired = Pushing ? Yaw(wanted) : transform.eulerAngles.y;   // 몸이 가려는 방향 (서 있으면 지금 그대로)
+            float off = Mathf.DeltaAngle(aimYaw, desired);
+            float limit = _following && !Pushing ? aimBodyRest : aimBodyAngle;    // 돌기 시작했으면 편안한 각도까지
+            if (Mathf.Abs(off) > limit + 0.5f)
+            {
+                limited = true;
+                target = aimYaw + Mathf.Sign(off) * (Pushing ? aimBodyAngle : aimBodyRest);
+            }
+        }
+        // 조준이 끝나 몸이 달리는 방향으로 돌아올 때도 홱 돌지 않고 천천히 (방향키를 크게 바꾸면 보통대로)
+        if (_following && !limited && !aiming && Pushing) { _easeBack = true; _easeWanted = Yaw(wanted); }
+        if (_easeBack && (!Pushing || Mathf.Abs(Mathf.DeltaAngle(Yaw(wanted), _easeWanted)) > 25f)) _easeBack = false;
+        _following = limited;
+
+        if (_easeBack)
+        {
+            float wantedYaw = Yaw(wanted);
+            if (Time.deltaTime > 0f)
+            {
+                float yaw = Mathf.SmoothDampAngle(transform.eulerAngles.y, wantedYaw, ref _followVelocity,
+                    aimBodySmoothTime, aimBodyTurnSpeed);
+                transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+            _turnVelocity = 0f;
+            _moveDir = wanted.normalized;
+            ChangeSpeed(moveSpeed * SpeedScale * Mathf.Min(1f, wanted.magnitude));
+            if (Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, wantedYaw)) < 1.5f) _easeBack = false;
+            return;
+        }
+
+        if (limited)
+        {
+            if (Time.deltaTime > 0f)
+            {
+                float yaw = Mathf.SmoothDampAngle(transform.eulerAngles.y, target, ref _followVelocity,
+                    aimBodySmoothTime, aimBodyTurnSpeed);
+                transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+            _turnVelocity = 0f;
+            if (Pushing) _moveDir = wanted.normalized;
+            ChangeSpeed(Pushing ? moveSpeed * SpeedScale * Mathf.Min(1f, wanted.magnitude) : 0f);
+            return;
+        }
+        _followVelocity = 0f;
+
         if (Pushing && Time.deltaTime > 0f)
         {
             float wantedYaw = Mathf.Atan2(wanted.x, wanted.z) * Mathf.Rad2Deg;
