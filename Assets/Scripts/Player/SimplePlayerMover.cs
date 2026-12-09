@@ -279,6 +279,8 @@ public class SimplePlayerMover : MonoBehaviour
 
         if (!_rising)
         {
+            // 머리 위가 막혀 낮은 채로 기다리는 중: 누른 쪽으로 틀 수 있어야, 막다른 곳에 눌려 붙어도 빠져나옴
+            if (_dodgeTime >= slideTime && Pushing) _moveDir = wanted.normalized;
             Quaternion look = Quaternion.LookRotation(_moveDir, Vector3.up);
             transform.rotation = Quaternion.RotateTowards(transform.rotation, look, slideTurnSpeed * Time.deltaTime);
             // 앞뒤 시각의 가운데 속도: 프레임률이 달라도 거리가 같게
@@ -333,14 +335,32 @@ public class SimplePlayerMover : MonoBehaviour
         _cc.center = _standCenter + Vector3.down * (0.5f * (_standHeight - height));
     }
 
-    // 서 있는 높이로 돌아갈 자리가 비어 있는지
+    // 서 있는 높이로 돌아갈 자리가 비어 있는지.
+    // 지금 몸이 차지한 부분은 빼고, 그 위로 늘어나는 머리 위 부분만 살핌. 몸 옆의 벽 · 보스 · 바닥은 막힌 것으로 치지 않음
+    // (전에는 몸 전체 높이를 살펴서, 벽에 눌려 붙어 있기만 해도 영영 못 일어서고 슬라이딩이 끝나지 않았음).
     bool HasHeadroom()
     {
-        Vector3 low = transform.TransformPoint(_cc.center) + Vector3.up * Mathf.Max(0f, 0.5f * _cc.height - _cc.radius);
-        Vector3 high = transform.TransformPoint(_standCenter) + Vector3.up * Mathf.Max(0f, 0.5f * _standHeight - _cc.radius);
-        // 몸 겉(skin)의 절반까지 살핌. 다 살피면 벽에 붙어 있기만 해도 막힌 것이 됨
-        int count = Physics.OverlapCapsuleNonAlloc(low, high, _cc.radius + 0.5f * _cc.skinWidth, _overhead, ~0,
-            QueryTriggerInteraction.Ignore);
+        Vector3 up = transform.up;
+        Vector3 from = transform.TransformPoint(_cc.center) + up * (0.5f * _cc.height);          // 지금 머리 꼭대기
+        Vector3 to = transform.TransformPoint(_standCenter) + up * (0.5f * _standHeight);        // 서면 머리 꼭대기
+        float room = Vector3.Dot(to - from, up);
+        if (room <= 0.01f) return true;
+
+        // 몸보다 skin의 두 배만큼 가늘게: 옆 벽에 skin만큼 파고들어 있어도 걸리지 않음
+        float radius = Mathf.Max(0.05f, _cc.radius - 2f * _cc.skinWidth);
+        Vector3 low, high;
+        if (room >= 2f * radius)
+        {
+            low = from + up * radius;
+            high = to - up * radius;
+        }
+        else // 늘어나는 높이가 둥근 끝보다 낮으면 그만큼의 구로 살핌
+        {
+            radius = 0.5f * room;
+            low = high = from + up * radius;
+        }
+
+        int count = Physics.OverlapCapsuleNonAlloc(low, high, radius, _overhead, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
             if (!_overhead[i].transform.IsChildOf(transform)) return false;
         return true;
