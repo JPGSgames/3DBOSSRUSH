@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 /// - 조준: 락온 중이면 보스의 LockPoint, 아니면 카메라 중앙(크로스헤어)이 가리키는 곳
 /// - 발사: 리볼버 프리팹의 Muzzle에서 조준한 곳을 향해 광선을 쏘고, 보스(BossTarget)에 맞으면 TakeHit을 부름
 /// - 슬라이딩(회피 · 급반전 미끄러짐) 중과 공중에서는 쏘지 못하고, 쏘는 도중 슬라이딩 · 점프가 시작되면 격발이 끊김
-/// - 격발 모션은 GunFirePose, 이펙트는 GunEffects가 맡음
+/// - 격발 모션은 GunFirePose(서 있을 때는 Blender 클립 FireOne, 움직일 때는 코드 자세), 이펙트는 GunEffects가 맡음
 /// 수치는 모두 임시 값입니다. (docs/intent/gun-attack.md)
 /// </summary>
 [DefaultExecutionOrder(10)] // SimplePlayerMover(0)가 이번 프레임 상태를 정한 뒤
@@ -101,11 +101,16 @@ public class PlayerGun : MonoBehaviour
 
         bool aiming = Time.time < _holdUntil;
         if (_pose) _pose.Aiming = aiming;
-        // 팔이 다 올라간 뒤에 첫 발이 나감 (모션이 없으면 바로)
-        if (wants && Time.time >= _nextShotAt && (_pose == null || _pose.Ready))
+        // 모션이 총 나가는 순간(서 있을 때는 클립의 격발 프레임, 움직일 때는 팔이 다 올라간 뒤)을 알려 주면 쏨. 모션이 없으면 바로
+        if (wants)
         {
-            Shoot();
-            _queuedUntil = 0f;
+            bool due = Time.time >= _nextShotAt;
+            bool fire = _pose == null ? due : _pose.TryFire(Time.time >= _nextShotAt - _pose.ShotLead, due);
+            if (fire)
+            {
+                Shoot();
+                _queuedUntil = 0f;
+            }
         }
     }
 

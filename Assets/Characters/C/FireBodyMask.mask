@@ -1,0 +1,527 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!319 &31900000
+AvatarMask:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: FireBodyMask
+  m_Mask: 01000000010000000100000001000000010000000100000001000000010000000100000001000000010000000100000001000000
+  m_Elements:
+  - m_Path: 
+    m_Weight: 0
+  - m_Path: Armature
+    m_Weight: 0
+  - m_Path: Armature/hips
+    m_Weight: 0
+  - m_Path: Armature/hips/hips.L
+    m_Weight: 0
+  - m_Path: Armature/hips/hips.L/hips.L_end
+    m_Weight: 0
+  - m_Path: Armature/hips/hips.R
+    m_Weight: 0
+  - m_Path: Armature/hips/hips.R/hips.R_end
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt/skirt.002
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt/skirt.002/skirt.002_end
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt-root_end
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.001
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.001/skirt.003
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.001/skirt.003/skirt.003_end
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.L
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.L/skirt.L.003
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.L/skirt.L.003/skirt.L.003_end
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.L.001
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.L.001/skirt.L.004
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.L.001/skirt.L.004/skirt.L.004_end
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.L.002
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.L.002/skirt.L.005
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.L.002/skirt.L.005/skirt.L.005_end
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.R
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.R/skirt.R.003
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.R/skirt.R.003/skirt.R.003_end
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.R.001
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.R.001/skirt.R.004
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.R.001/skirt.R.004/skirt.R.004_end
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.R.002
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.R.002/skirt.R.005
+    m_Weight: 0
+  - m_Path: Armature/hips/skirt-root/skirt.R.002/skirt.R.005/skirt.R.005_end
+    m_Weight: 0
+  - m_Path: Armature/hips/spine.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/breast.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/breast.L/breast.L_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/breast.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/breast.R/breast.R_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak/cloak.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak/cloak.001/cloak.002
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak/cloak.001/cloak.002/cloak.002_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak.L/cloak.L.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak.L/cloak.L.001/cloak.L.002
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak.L/cloak.L.001/cloak.L.002/cloak.L.002_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak.R/cloak.R.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak.R/cloak.R.001/cloak.R.002
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/cloak-root/cloak.R/cloak.R.001/cloak.R.002/cloak.R.002_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/eye.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/eye.L/eye.L_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/eye.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/eye.R/eye.R_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-babo
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-babo/hair-babo.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-babo/hair-babo.001/hair-babo.001_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back/hair-back.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back/hair-back.001/hair-back.001_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.003
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.003/hair-back.003_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.001/hair-back.L.001_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.003
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.003/hair-back.L.003_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.004
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.004/hair-back.L.005
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.004/hair-back.L.005/hair-back.L.005_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.006
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.006/hair-back.L.007
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.006/hair-back.L.007/hair-back.L.007_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.009
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.009/hair-back.L.009_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.011
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.011/hair-back.L.011_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.013
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.013/hair-back.L.013_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.015
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.015/hair-back.L.015_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.017
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.017/hair-back.L.017_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.018
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.L.018/hair-back.L.018_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.001/hair-back.R.001_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.003
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.003/hair-back.R.003_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.004
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.004/hair-back.R.005
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.004/hair-back.R.005/hair-back.R.005_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.006
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.006/hair-back.R.007
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.006/hair-back.R.007/hair-back.R.007_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.009
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.009/hair-back.R.009_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.011
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.011/hair-back.R.011_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.013
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.013/hair-back.R.013_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.015
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.015/hair-back.R.015_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.017
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.017/hair-back.R.017_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.018
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-back.R.018/hair-back.R.018_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-front
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-front/hair-front.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-front/hair-front.001/hair-front.002
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-front/hair-front.001/hair-front.002/hair-front.002_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.L/hair-side.L.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.L/hair-side.L.001/hair-side.L.002
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.L/hair-side.L.001/hair-side.L.002/hair-side.L.002_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.L.003
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.L.003/hair-side.L.004
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.L.003/hair-side.L.004/hair-side.L.005
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.L.003/hair-side.L.004/hair-side.L.005/hair-side.L.005_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.L.006
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.L.006/hair-side.L.007
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.L.006/hair-side.L.007/hair-side.L.007_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.R/hair-side.R.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.R/hair-side.R.001/hair-side.R.002
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.R/hair-side.R.001/hair-side.R.002/hair-side.R.002_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.R.003
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.R.003/hair-side.R.004
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.R.003/hair-side.R.004/hair-side.R.005
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.R.003/hair-side.R.004/hair-side.R.005/hair-side.R.005_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.R.006
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.R.006/hair-side.R.007
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hair-side.R.006/hair-side.R.007/hair-side.R.007_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond/diamond_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.001/diamond.001_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.002
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.002/diamond.002_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.003
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.003/diamond.003_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.004
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.004/diamond.004_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.005
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.005/diamond.005_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.006
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.006/diamond.006_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.007
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.007/diamond.007_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.008
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.008/diamond.008_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.009
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.009/diamond.009_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.010
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/diamond.010/diamond.010_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/hat
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/hat/hat.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/hair/hat-root/hat/hat.001/hat.001_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/teeth_down
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/teeth_down/teeth_down_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/teeth_up
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/teeth_up/teeth_up_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/tongue.001
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/tongue.001/tongue
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/neck/head/tongue.001/tongue/tongue_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.01.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.01.L/f_index.01.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.01.L/f_index.01.L/f_index.02.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.01.L/f_index.01.L/f_index.02.L/f_index.03.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.01.L/f_index.01.L/f_index.02.L/f_index.03.L/f_index.03.L_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.02.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.02.L/f_middle.01.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.02.L/f_middle.01.L/f_middle.02.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.02.L/f_middle.01.L/f_middle.02.L/f_middle.03.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.02.L/f_middle.01.L/f_middle.02.L/f_middle.03.L/f_middle.03.L_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.03.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.03.L/f_ring.01.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.03.L/f_ring.01.L/f_ring.02.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.03.L/f_ring.01.L/f_ring.02.L/f_ring.03.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.03.L/f_ring.01.L/f_ring.02.L/f_ring.03.L/f_ring.03.L_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.04.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.04.L/f_pinky.01.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.04.L/f_pinky.01.L/f_pinky.02.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.04.L/f_pinky.01.L/f_pinky.02.L/f_pinky.03.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/palm.04.L/f_pinky.01.L/f_pinky.02.L/f_pinky.03.L/f_pinky.03.L_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/thumb.01.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/thumb.01.L/thumb.02.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/thumb.01.L/thumb.02.L/thumb.03.L
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.L/upper_arm.L/fore_arm.L/hand.L/thumb.01.L/thumb.02.L/thumb.03.L/thumb.03.L_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/gun.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/gun.R/muzzle.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.01.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.01.R/f_index.01.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.01.R/f_index.01.R/f_index.02.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.01.R/f_index.01.R/f_index.02.R/f_index.03.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.01.R/f_index.01.R/f_index.02.R/f_index.03.R/f_index.03.R_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.02.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.02.R/f_middle.01.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.02.R/f_middle.01.R/f_middle.02.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.02.R/f_middle.01.R/f_middle.02.R/f_middle.03.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.02.R/f_middle.01.R/f_middle.02.R/f_middle.03.R/f_middle.03.R_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.03.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.03.R/f_ring.01.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.03.R/f_ring.01.R/f_ring.02.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.03.R/f_ring.01.R/f_ring.02.R/f_ring.03.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.03.R/f_ring.01.R/f_ring.02.R/f_ring.03.R/f_ring.03.R_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.04.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.04.R/f_pinky.01.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.04.R/f_pinky.01.R/f_pinky.02.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.04.R/f_pinky.01.R/f_pinky.02.R/f_pinky.03.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/palm.04.R/f_pinky.01.R/f_pinky.02.R/f_pinky.03.R/f_pinky.03.R_end
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/thumb.01.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/thumb.01.R/thumb.02.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/thumb.01.R/thumb.02.R/thumb.03.R
+    m_Weight: 1
+  - m_Path: Armature/hips/spine.001/spine/shoulder.R/upper_arm.R/fore_arm.R/hand.R/thumb.01.R/thumb.02.R/thumb.03.R/thumb.03.R_end
+    m_Weight: 1
+  - m_Path: Armature/hips/tight.L
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.L/leg.L
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.L/leg.L/foot.L
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.L/leg.L/foot.L/toe.L
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.L/leg.L/foot.L/toe.L/toe.L_end
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.L/leg.L/foot.L/toe.L.001
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.L/leg.L/foot.L/toe.L.001/toe.L.001_end
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.R
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.R/leg.R
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.R/leg.R/foot.R
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.R/leg.R/foot.R/toe.R
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.R/leg.R/foot.R/toe.R/toe.R_end
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.R/leg.R/foot.R/toe.R.001
+    m_Weight: 0
+  - m_Path: Armature/hips/tight.R/leg.R/foot.R/toe.R.001/toe.R.001_end
+    m_Weight: 0
+  - m_Path: Armature/root
+    m_Weight: 0
+  - m_Path: Armature/root/root_end
+    m_Weight: 0
+  - m_Path: body
+    m_Weight: 0
+  - m_Path: button
+    m_Weight: 0
+  - m_Path: cloak
+    m_Weight: 0
+  - m_Path: clothes
+    m_Weight: 0
+  - m_Path: diamond
+    m_Weight: 0
+  - m_Path: eye
+    m_Weight: 0
+  - m_Path: eyeline
+    m_Weight: 0
+  - m_Path: hair
+    m_Weight: 0
+  - m_Path: hair-babo
+    m_Weight: 0
+  - m_Path: hair-ribbon
+    m_Weight: 0
+  - m_Path: hat
+    m_Weight: 0
+  - m_Path: skirt
+    m_Weight: 0
+  - m_Path: teeth
+    m_Weight: 0
+  - m_Path: underwear
+    m_Weight: 0

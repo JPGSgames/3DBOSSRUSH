@@ -1,48 +1,59 @@
 using UnityEngine;
 
 /// <summary>
-/// 격발 모션 (임시: 코드로 만든 자세). 애니메이션이 자세를 다 정한 뒤, 오른팔을 앞으로 들어 올려 총구가 조준한 곳을 향하게 합니다.
-/// - 가만히 서 있을 때(stand 1): 팔에 더해 상체가 반동으로 젖혀지고 몸을 살짝 받쳐 전신 동작이 됨
-/// - 걷거나 달리는 중(stand 0): 다리는 기존 클립 그대로, 오른팔과 상체 조금만 겹침
-/// - 슬라이딩 · 점프 때는 Cancel로 빠르게 내려 클립으로 돌아감
-/// 클립(Blender)으로 만든 격발 동작이 승인되면 이 코드는 Animator 레이어(Avatar Mask)로 대체합니다.
-/// 그 클립이 없는 동안 쓰는 임시 방법이라 모든 수치는 임시 값입니다. (docs/CHARACTER_C.md)
+/// 격발 모션.
+/// - 서 있을 때: Blender로 만든 클립 FireOne(한 손 격발, 0.4초)을 Animator의 FireBody 레이어(허리 위만)로 재생합니다.
+///   클립은 정면 수평으로 쏘는 동작이라, 애니메이션이 끝난 뒤 오른팔을 조준한 곳 쪽으로 돌려 맞춥니다(반동은 클립 그대로).
+/// - 걷거나 달리는 중: 다리는 기존 클립 그대로 두고, 코드로 만든 임시 자세(오른팔을 조준한 곳으로 뻗음)만 겹칩니다.
+/// - 서 있는 정도(Stand)에 따라 둘이 섞입니다. 슬라이딩 · 점프 때는 Cancel로 빠르게 내려 클립으로 돌아갑니다.
+/// FireTwo(양손 조준 뒤 격발)도 C.fbx에 들어 있지만, 우클릭 조준이 생길 때까지 쓰지 않습니다. (docs/CHARACTER_C.md)
+/// 코드 자세의 수치는 임시 값입니다.
 /// </summary>
 [DefaultExecutionOrder(60)] // CCharacterAnim(50)이 자세를 다 고친 뒤, CCostumeSprings(100)가 의상을 움직이기 전
 public class GunFirePose : MonoBehaviour
 {
-    [Header("올리기 · 내리기 (초, 임시 값)")]
+    [Header("코드 자세: 올리기 · 내리기 (초, 임시 값)")]
     public float raiseTime = 0.08f;
     public float lowerTime = 0.2f;
     [Tooltip("슬라이딩 · 점프로 끊길 때 내리는 시간")]
     public float cancelTime = 0.06f;
 
-    [Header("팔 (임시 값)")]
+    [Header("코드 자세: 팔 (임시 값)")]
     [Tooltip("팔을 뻗는 정도. 1이면 완전히 폄")]
     [Range(0.6f, 1f)] public float reachShare = 0.92f;
     [Tooltip("팔꿈치가 향하는 쪽 (캐릭터 기준: 오른쪽, 아래, 앞)")]
     public Vector3 elbowSide = new Vector3(0.5f, -0.8f, -0.2f);
 
-    [Header("반동 (임시 값)")]
+    [Header("코드 자세: 반동 (임시 값)")]
     [Tooltip("총구가 튀어 오르는 각도 (도)")]
     public float kickAngle = 7f;
     [Tooltip("팔이 뒤로 밀리는 거리 (m)")]
     public float kickBack = 0.05f;
-    [Tooltip("반동이 사라지는 빠르기. 서 있을 때 발사 간격(0.4초) 안에 끝나게 맞춤")]
+    [Tooltip("반동이 사라지는 빠르기")]
     public float kickDecay = 12f;
-    [Tooltip("서 있을 때 상체가 뒤로 젖혀지는 각도 (도)")]
-    public float standLean = 6f;
     [Tooltip("움직이는 중에 상체가 뒤로 젖혀지는 각도 (도)")]
     public float moveLean = 2f;
-    [Tooltip("서서 쏠 때 몸을 받치려고 앞으로 숙이는 각도 (도)")]
-    public float standBrace = 3f;
     [Tooltip("이 속도(m/s) 이상이면 움직이며 쏘는 것으로 침")]
     public float moveSpeed = 1.5f;
+
+    [Header("클립 (Blender FireOne)")]
+    public string bodyLayerName = "FireBody";
+    public string clipState = "FireOne";
+    [Tooltip("클립이 시작해 총이 나가는 프레임까지 (60fps 기준 7프레임)")]
+    public float shotTime = 7f / 60f;
+    [Tooltip("클립 길이 (24프레임)")]
+    public float clipLength = 24f / 60f;
+    [Tooltip("클립이 올라오고 내려갈 때 레이어가 섞이는 시간")]
+    public float layerFade = 0.05f;
+    [Tooltip("조준 보정으로 팔을 돌릴 수 있는 최대 각도 (도)")]
+    public float maxAimTurn = 60f;
+    [Tooltip("클립이 총을 쏘는 순간, 총구가 몸 정면에서 얼마나 벗어나 있는지 (도: 오른쪽 +, 위 +). 처음 한 번은 이 값을 쓰고, 이후에는 쏠 때마다 직접 잰 값으로 고침. 리볼버 프리팹과 클립의 권총 모양이 달라서 생기는 차이")]
+    public Vector2 clipBarrelOffset = new Vector2(17f, -1f);
 
     /// <summary>총구로 겨눌 곳 (월드). PlayerGun이 매 프레임 넣어 줌</summary>
     [HideInInspector] public Vector3 aimPoint;
 
-    /// <summary>팔을 들고 있어야 하는지 (PlayerGun이 정함)</summary>
+    /// <summary>코드 자세의 팔을 들고 있어야 하는지 (PlayerGun이 정함)</summary>
     public bool Aiming
     {
         get => _aiming;
@@ -53,24 +64,41 @@ public class GunFirePose : MonoBehaviour
         }
     }
 
-    /// <summary>팔이 다 올라가 쏠 수 있는지</summary>
+    /// <summary>코드 자세의 팔이 다 올라가 쏠 수 있는지</summary>
     public bool Ready => _weight >= 0.95f;
-    /// <summary>자세가 얼마나 적용되는지 (0~1)</summary>
+    /// <summary>코드 자세가 얼마나 적용되는지 (0~1)</summary>
     public float Weight => _weight;
     /// <summary>서 있는 정도 (1 서 있음 ~ 0 움직임)</summary>
     public float Stand => _stand;
+    /// <summary>클립이 재생 중인지</summary>
+    public bool ClipActive => _clipActive;
+    /// <summary>서 있을 때 클립을 시작해서 총이 나가기까지 걸리는 시간 (움직일 때는 0)</summary>
+    public float ShotLead => _stand >= 0.5f && _animator != null && _bodyLayer >= 0 ? shotTime : 0f;
 
     SimplePlayerMover _mover;
+    Animator _animator;
     Transform _muzzle;
     Transform _upperArm, _foreArm, _hand, _spine, _chest;
+    int _bodyLayer = -1;
     bool _aiming, _cancelled;
     float _weight, _kick, _stand = 1f;
     float _armLength;
+    // 클립
+    bool _clipActive, _shotDone;
+    float _clipStart, _layerWeight;
+    Vector3 _barrelLocal;      // 클립이 격발하는 순간 총구 방향 (몸 기준)
+    bool _barrelKnown;
 
     public void Setup(SimplePlayerMover mover, Transform muzzle)
     {
         _mover = mover;
         _muzzle = muzzle;
+        _animator = GetComponent<Animator>();
+        if (_animator != null)
+        {
+            _bodyLayer = _animator.GetLayerIndex(bodyLayerName);
+            if (_bodyLayer < 0) Debug.LogWarning("GunFirePose: Animator에 " + bodyLayerName + " 레이어가 없어 서 있을 때도 코드 자세를 씁니다. (Tools ▸ Gun ▸ Set Up Fire Clips)");
+        }
         // 메시와 이름이 같은 뼈가 있어서 렌더러가 붙은 것은 건너뜀
         Transform Find(string name)
         {
@@ -90,7 +118,34 @@ public class GunFirePose : MonoBehaviour
         }
     }
 
-    /// <summary>발사 순간: 총구가 튀어 오르고 팔이 밀림</summary>
+    /// <summary>
+    /// 쏠 차례인지 PlayerGun이 매 프레임 물어봄. 서 있으면 클립을 시작하고 총이 나가는 프레임에 true,
+    /// 움직이면 코드 자세의 팔이 다 올라간 뒤 true.
+    /// begin: 지금 다음 발을 시작해도 되는지(발사 간격에서 클립의 준비 시간을 뺀 때가 지남), due: 발사 간격이 지났는지
+    /// </summary>
+    public bool TryFire(bool begin, bool due)
+    {
+        if (ShotLead <= 0f) return due && Ready;
+        float t = Time.time - _clipStart;
+        if (_clipActive && t >= clipLength) _clipActive = false;
+        if (!_clipActive)
+        {
+            if (!begin) return false;
+            _clipActive = true;
+            _shotDone = false;
+            _clipStart = Time.time;
+            _animator.Play(clipState, _bodyLayer, 0f);
+            return false;
+        }
+        if (!_shotDone && t >= shotTime)
+        {
+            _shotDone = true;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>발사 순간: 코드 자세는 총구가 튀어 오르고 팔이 밀림 (클립이 도는 중에는 클립이 반동을 가짐)</summary>
     public void Kick() => _kick = 1f;
 
     /// <summary>슬라이딩 · 점프가 시작됨: 격발을 끊고 빠르게 내림</summary>
@@ -98,6 +153,7 @@ public class GunFirePose : MonoBehaviour
     {
         _cancelled = true;
         _kick = 0f;
+        _clipActive = false;
     }
 
     void LateUpdate()
@@ -113,16 +169,67 @@ public class GunFirePose : MonoBehaviour
             _kick *= Mathf.Exp(-kickDecay * dt);
             float standTarget = _mover.Speed < moveSpeed && !_mover.Pushing ? 1f : 0f;
             _stand = Mathf.MoveTowards(_stand, standTarget, dt / 0.15f);
+            if (_clipActive && Time.time - _clipStart >= clipLength) _clipActive = false;
         }
-        if (_weight <= 0.001f) return;
-        Apply(Mathf.SmoothStep(0f, 1f, _weight), _kick, _stand, aimPoint);
+
+        // 클립: 서 있는 정도만큼 FireBody 레이어를 섞음. 조준 보정은 팔이 올라가 있는 동안만
+        float clipWeight = 0f;
+        if (_animator != null && _bodyLayer >= 0)
+        {
+            if (dt > 0f)
+                _layerWeight = Mathf.MoveTowards(_layerWeight, _clipActive ? 1f : 0f, dt / Mathf.Max(0.01f, layerFade));
+            clipWeight = _layerWeight * _stand;
+            _animator.SetLayerWeight(_bodyLayer, clipWeight);
+        }
+        if (clipWeight > 0.001f && _clipActive)
+        {
+            float since = Time.time - _clipStart;
+            // 격발 직전(반동 전)의 총구 방향을 재 둠: 보정의 기준이 됨
+            if (since >= shotTime - 0.03f && since < shotTime && _stand >= 0.99f && _layerWeight >= 0.99f)
+            {
+                _barrelLocal = _mover.transform.InverseTransformDirection(_muzzle.forward);
+                _barrelKnown = true;
+            }
+            AimClip(clipWeight * ArmRaised(since), aimPoint);
+        }
+
+        // 코드 자세: 움직이는 만큼
+        float procedural = Mathf.SmoothStep(0f, 1f, _weight) * (_bodyLayer >= 0 ? 1f - _stand : 1f);
+        if (procedural > 0.001f) Apply(procedural, _kick, aimPoint);
+    }
+
+    // 클립에서 팔이 올라가 있는 정도 (0~1). build_gunfire.py의 ONE_RAISE: 1프레임에 시작, 7프레임에 다 올라감, 14프레임부터 내려 23프레임에 끝
+    static float ArmRaised(float seconds)
+    {
+        float f = seconds * 60f;
+        if (f < 7f) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 7f, f));
+        if (f < 14f) return 1f;
+        return Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(14f, 23f, f));
     }
 
     /// <summary>
-    /// 자세를 적용함. weight 0이면 애니메이션 그대로, 1이면 격발 자세. kick은 반동(0~1), stand는 서 있는 정도(0~1).
+    /// 클립의 자세에서 총구는 (격발 때) 몸 기준으로 정해진 방향을 향하므로, 그 방향에서 조준한 곳으로 가도록
+    /// 오른팔을 어깨를 축으로 돌림. 클립이 만든 반동은 그대로 남음 (돌림 위에 얹힘).
+    /// </summary>
+    void AimClip(float weight, Vector3 aim)
+    {
+        Vector3 reference = _barrelKnown
+            ? _mover.transform.TransformDirection(_barrelLocal)
+            : _mover.transform.TransformDirection(Quaternion.Euler(-clipBarrelOffset.y, clipBarrelOffset.x, 0f) * Vector3.forward);
+        Vector3 to = aim - _muzzle.position;
+        if (to.sqrMagnitude < 0.01f) return;
+        Quaternion turn = Quaternion.FromToRotation(reference.normalized, to.normalized);
+        turn.ToAngleAxis(out float angle, out Vector3 axis);
+        if (angle > 180f) angle -= 360f;
+        angle = Mathf.Clamp(angle, -maxAimTurn, maxAimTurn);
+        _upperArm.rotation = Quaternion.AngleAxis(angle * weight, axis) * _upperArm.rotation;
+    }
+
+    /// <summary>
+    /// 코드 자세를 적용함. weight 0이면 애니메이션 그대로, 1이면 격발 자세. kick은 반동(0~1).
     /// 모든 계산은 애니메이션이 만든 자세에서 시작해, 끝난 뒤 weight만큼만 섞어 남깁니다.
     /// </summary>
-    public void Apply(float weight, float kick, float stand, Vector3 aim)
+    public void Apply(float weight, float kick, Vector3 aim)
     {
         Transform[] bones = { _spine, _chest, _upperArm, _foreArm, _hand };
         var from = new Quaternion[bones.Length];
@@ -131,8 +238,8 @@ public class GunFirePose : MonoBehaviour
         Vector3 right = _mover.transform.right;
         Vector3 forward = _mover.transform.forward;
 
-        // 상체: 서 있으면 몸을 앞으로 받쳤다가 반동에 뒤로 젖혀짐. 움직이면 조금만
-        float lean = Mathf.Lerp(moveLean, standLean, stand) * kick - standBrace * stand;
+        // 상체: 반동에 뒤로 조금 젖혀짐
+        float lean = moveLean * kick;
         if (_spine) _spine.rotation = Quaternion.AngleAxis(-lean * 0.5f, right) * _spine.rotation;
         if (_chest) _chest.rotation = Quaternion.AngleAxis(-lean * 0.5f, right) * _chest.rotation;
 
