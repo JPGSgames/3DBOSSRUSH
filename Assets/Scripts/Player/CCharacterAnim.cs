@@ -18,7 +18,7 @@ using UnityEngine;
 /// - SlideStart, SlideHold: 회피 슬라이딩. 이동 코드의 슬라이딩 진행 비율로 재생
 /// - SlideEnd, SlideEndRun: 일어서기. 이동 키를 놓았으면 대기로, 누르고 있으면 달리기로
 /// 방향을 틀 때는 모델을 도는 안쪽으로 살짝 기울입니다.
-/// 락온 중 옆걸음 · 뒷걸음에는 출발 · 정지 클립을 쓰지 않습니다.
+/// 우클릭으로 조준하며 걸을 때는 Idle을 틀고, 그 위에 AimWalkPose가 걸음을 만듭니다(출발 · 정지 클립을 쓰지 않음).
 /// 계산은 원본 프로젝트(c-unity)의 PlayerAnimBridge에서 가져왔습니다. (docs/CHARACTER_C.md)
 /// </summary>
 [RequireComponent(typeof(Animator))]
@@ -115,6 +115,8 @@ public class CCharacterAnim : MonoBehaviour
 
     Animator _animator;
     CCostumeSprings _springs;
+    AimWalkPose _aimWalk;
+    bool _aimWalking;             // 지난 프레임에 조준 걸음이었는지
     CharacterController _body;
     SimplePlayerMover _mover;
 
@@ -169,6 +171,7 @@ public class CCharacterAnim : MonoBehaviour
         if (!TryGetComponent(out _springs)) _springs = gameObject.AddComponent<CCostumeSprings>(); // 모자 · 망토 · 치마 · 머리카락
         if (!TryGetComponent<CGunArmSteady>(out _)) gameObject.AddComponent<CGunArmSteady>(); // 총 든 오른팔이 덜렁거리지 않게
         if (!TryGetComponent<CArmSkirtClear>(out _)) gameObject.AddComponent<CArmSkirtClear>(); // 손이 치마에 파묻히지 않게
+        if (!TryGetComponent(out _aimWalk)) _aimWalk = gameObject.AddComponent<AimWalkPose>(); // 우클릭 조준 걸음
         _body = GetComponentInParent<CharacterController>();
         _mover = GetComponentInParent<SimplePlayerMover>();
         _visual = transform.parent;
@@ -222,7 +225,7 @@ public class CCharacterAnim : MonoBehaviour
 
         // 대기 자세로 옮겨 가는 동안(톡 누름)의 기우뚱
         Vector2 want = Vector2.zero; // x: 앞으로, y: 옆으로
-        if (_shown == "Idle" && !_mover.Airborne)
+        if (_shown == "Idle" && !_mover.Airborne && !_mover.Aiming)
         {
             Vector3 local = _mover.transform.InverseTransformDirection(velocity);
             want = Vector2.ClampMagnitude(new Vector2(local.z, -local.x) * HopLeanPerSpeed, HopLeanMax);
@@ -367,6 +370,13 @@ public class CCharacterAnim : MonoBehaviour
             if (_mover.JustTurned) Turned(speed, dt);
             else Cross(pushing ? "Run" : "Idle", 0.15f); // 공격 등으로 급반전이 끊김
         }
+        else if (_mover.AimWalking) // 조준 걸음: 대기 자세 위에 AimWalkPose가 걸음을 만듦
+        {
+            if (!_aimWalking && speed > RunAbove && _shown != "Idle") _aimWalk.EnterFrom(PhaseNow());
+            Cross("Idle", 0.15f);
+        }
+        // 조준을 풀고 계속 감: 걷던 발 순서 그대로 달리기로. 자세 차이는 AimWalkPose가 서서히 없앰
+        else if (_aimWalking && pushing && _shown == "Idle") Cut("Run", _aimWalk.Phase);
         else if (_shown == "RunReverseGo") Bursting(speed, pushing, forward, dt);
         else if (_shown == "Land") Landing(speed, pushing, dt);
         else if (_shown.StartsWith("LandRun")) LandingRun(speed, pushing, forward, dt);
@@ -393,6 +403,7 @@ public class CCharacterAnim : MonoBehaviour
             if (join) Push(speed, dt, ToRunFade);
             else if (speed > RunAbove && (pushing || speed >= StopAbove)) Cross("Run", 0.17f);
         }
+        _aimWalking = _aimWalk.aimWalking = _mover.AimWalking;
     }
 
     // ---------------- 출발 ----------------

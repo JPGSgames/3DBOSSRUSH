@@ -11,6 +11,8 @@ using UnityEngine.InputSystem;
 /// 탄 · 장전 · 조준 방식은 아직 기획 전이라 모든 수치가 임시 값입니다.
 /// 격발 모션은 GunFirePose가 맡습니다: 서 있을 때는 Blender 클립 FireOne을 재생하고 클립의 격발 프레임에 총이 나가며,
 /// 움직일 때는 코드로 만든 임시 오른팔 자세가 겹칩니다. 슬라이딩 · 공중에서는 모션 없이(전과 같이) 쏩니다.
+/// 우클릭으로 조준하는 동안은 쏘지 않아도 팔을 들어 겨누고, 걸으면 AimWalkPose가 조준 걸음을 만듭니다.
+/// 쏠 때마다 실린더 뼈(CLYINDER)가 총열 축으로 한 칸(60도) 돕니다.
 /// 쏠 때 다리와 골반은 원래 자세 그대로이고(서 있어도 달려도 몸 방향은 안 바뀜), 머리 · 허리 위 · 오른팔(GunFirePose)이
 /// 조준점을 향합니다. 총알은 총구에서 조준점으로 나가고, 뒤쪽 조준도 허리 위를 비틀어 총구가 그쪽을 향하게 합니다.
 /// </summary>
@@ -55,7 +57,13 @@ public class PlayerGun : MonoBehaviour
 
     [Header("줌 이동 (임시 값)")]
     [Tooltip("줌하는 동안 이동 속도 배율 (작을수록 느림)")]
-    [Range(0.1f, 1f)] public float zoomMoveScale = 0.45f;
+    [Range(0.1f, 1f)] public float zoomMoveScale = 0.35f;
+
+    [Header("실린더 (임시 값)")]
+    [Tooltip("한 발 쏠 때마다 실린더가 도는 각도 (도). 6발이라 60도면 한 칸")]
+    public float cylinderStep = 60f;
+    [Tooltip("한 칸 도는 데 걸리는 시간 (초). 발사 간격보다 짧아야 함")]
+    public float cylinderTime = 0.14f;
 
     [Header("이펙트")]
     public Color tracerColor = new Color(1f, 0.85f, 0.4f, 1f);
@@ -91,6 +99,10 @@ public class PlayerGun : MonoBehaviour
     PlayerOrbitCamera _cam;
     Transform _muzzle;
     Light _flash;
+    Transform _cylinder;         // 리볼버의 실린더 뼈 (CLYINDER)
+    Quaternion _cylinderRest;
+    Vector3 _cylinderAxis;       // 실린더 뼈 기준의 총열 방향
+    float _cylinderFrom, _cylinderTo, _cylinderAt = -1f;   // 도는 중인 각도와 시작한 시각
     GunFirePose _pose;
     float _nextFireTime;
     float _poseUntil;      // 마지막 격발 요청 뒤 코드 자세의 팔을 들고 있는 시각
@@ -131,6 +143,7 @@ public class PlayerGun : MonoBehaviour
         // 총 프리팹의 총구. 없으면 가슴 높이에서 쏨
         foreach (var t in GetComponentsInChildren<Transform>(true))
             if (t.name == "Muzzle") { _muzzle = t; break; }
+        FindCylinder();
 
         var lightObject = new GameObject("MuzzleFlash");
         lightObject.transform.SetParent(_muzzle ? _muzzle : transform, false);
@@ -158,6 +171,7 @@ public class PlayerGun : MonoBehaviour
 
         if (IsReloading) UpdateReload();
 
+        TurnCylinder();
         UpdateSpread();
         // 줌하는 동안 느리게 걸음 (줌 정도에 맞춰 부드럽게 바뀜)
         if (_mover) _mover.SpeedScale = Mathf.Lerp(1f, zoomMoveScale, _cam ? _cam.ZoomAmount : 0f);
@@ -170,7 +184,11 @@ public class PlayerGun : MonoBehaviour
         if (kb != null && kb.rKey.wasPressedThisFrame && !IsReloading && _ammo < magazineSize)
             StartReload();
         // 커서가 풀려 있으면 이 클릭은 커서를 다시 잡는 용도
-        if (Cursor.lockState != CursorLockMode.Locked) return;
+        if (Cursor.lockState != CursorLockMode.Locked)
+        {
+            if (_pose != null) _pose.Aiming = _pose.holdAim = false;
+            return;
+        }
 
         // 누르고 있으면 최소 간격마다 한 발. 재장전 중에는 발사하지 않음
         // (서 있을 때는 클립이 시작해 격발 프레임에 총이 나가므로, 클립은 발사 간격보다 그만큼 먼저 시작함)
@@ -181,13 +199,14 @@ public class PlayerGun : MonoBehaviour
         if (_pose == null || busy)
         {
             // 슬라이딩 · 공중에서는 모션 없이 전과 같이 바로 쏨. 쏘던 모션은 끊음
-            if (_pose != null) { _pose.Aiming = false; _pose.Cancel(); }
+            if (_pose != null) { _pose.Aiming = _pose.holdAim = false; _pose.Cancel(); }
             shoot = wants && Time.time >= _nextFireTime;
         }
         else
         {
             if (wants) _poseUntil = Time.time + faceTime;
-            _pose.Aiming = Time.time < _poseUntil;
+            _pose.holdAim = AimHeld;   // 우클릭을 누르는 동안은 쏘지 않아도 팔을 든 채 겨눔
+            _pose.Aiming = AimHeld || Time.time < _poseUntil;
             _pose.aimPoint = AimPoint(_camera ? _camera : Camera.main);
             shoot = wants && _pose.TryFire(Time.time >= _nextFireTime - _pose.ShotLead, Time.time >= _nextFireTime);
         }
@@ -203,6 +222,50 @@ public class PlayerGun : MonoBehaviour
     }
 
     const float QueueTime = 0.3f;
+
+    /// <summary>우클릭으로 조준하고 있는지</summary>
+    bool AimHeld => _cam != null && _cam.IsZooming;
+
+    // ───────────────────────── 실린더 ─────────────────────────
+
+    void FindCylinder()
+    {
+        if (_muzzle == null) return;
+        foreach (var t in GetComponentsInChildren<Transform>(true))
+            if (t.name == "CLYINDER") { _cylinder = t; break; }
+        if (_cylinder == null)
+        {
+            Debug.LogWarning("PlayerGun: 실린더 뼈(CLYINDER)를 찾지 못해 실린더는 돌지 않습니다.");
+            return;
+        }
+        _cylinderRest = _cylinder.localRotation;
+        _cylinderAxis = _cylinder.InverseTransformDirection(_muzzle.forward).normalized;
+    }
+
+    /// <summary>한 발: 실린더를 한 칸 돌림. 아직 도는 중이면 지금 각도에서 이어 다음 칸까지</summary>
+    void StepCylinder()
+    {
+        if (_cylinder == null) return;
+        _cylinderFrom = CylinderAngle();
+        _cylinderTo += cylinderStep;
+        _cylinderAt = Time.time;
+    }
+
+    float CylinderAngle()
+    {
+        if (_cylinderAt < 0f) return _cylinderTo;
+        float left = 1f - Mathf.Clamp01((Time.time - _cylinderAt) / Mathf.Max(0.01f, cylinderTime));
+        return Mathf.Lerp(_cylinderTo, _cylinderFrom, left * left * left);   // 확 돌다가 딱 멈춤
+    }
+
+    void TurnCylinder()
+    {
+        if (_cylinder == null || _cylinderAt < 0f) return;
+        _cylinder.localRotation = _cylinderRest * Quaternion.AngleAxis(CylinderAngle(), _cylinderAxis);
+        if (Time.time - _cylinderAt < cylinderTime) return;
+        _cylinderAt = -1f;
+        _cylinderTo = Mathf.Repeat(_cylinderTo, 360f);
+    }
 
     // 소리가 비어 있을 때 쓰는 길이 (초)
     const float FallbackStartTime = 0.4f, FallbackEndTime = 0.8f;
@@ -317,6 +380,7 @@ public class PlayerGun : MonoBehaviour
             SpawnHitParticles(hit.point, hit.normal, hitBoss, headshot);
         }
 
+        StepCylinder();
         if (_pose != null) _pose.Kick();   // 코드 자세(움직일 때)의 반동. 서 있을 때는 클립이 반동을 가짐
         _audio.PlayOneShot(shotClip, volume * shotVolume);
         ShowTracer(origin, end);
