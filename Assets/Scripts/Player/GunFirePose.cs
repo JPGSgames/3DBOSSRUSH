@@ -13,7 +13,8 @@ using UnityEngine;
 /// - 허리 위(상체): 조준점이 팔의 범위를 넘으면 그만큼 허리를 비틀어(최대 waistMax) 총구가 그쪽을 향하게 함. 골반 · 다리는 안 돎.
 /// - 머리: 쏘는 동안 조준한 곳을 봅니다(목과 머리를 돌림). 한계는 실제 가슴 뼈 방향 기준이라 달리며 상체가 숙여져도
 ///   목이 그만큼 더 꺾이지 않습니다. 머리가 도는 속도에도 한계가 있어 조준점이 갑자기 바뀌어도 홱 돌지 않습니다.
-/// FireTwo(양손 조준 뒤 격발)도 C.fbx에 들어 있지만, 우클릭 조준이 생길 때까지 쓰지 않습니다. (docs/CHARACTER_C.md)
+/// - 우클릭으로 조준하는 동안(holdAim): 서 있어도 걸어도 코드 자세로 팔을 든 채 겨눕니다. 다리는 AimWalkPose가 맡습니다.
+/// FireTwo(양손 조준 뒤 격발)도 C.fbx에 들어 있지만 아직 쓰지 않습니다. (docs/CHARACTER_C.md)
 /// 코드 자세의 수치는 임시 값입니다.
 /// </summary>
 [DefaultExecutionOrder(60)] // CCharacterAnim(50)이 자세를 다 고친 뒤, CCostumeSprings(100)가 의상을 움직이기 전
@@ -22,6 +23,10 @@ public class GunFirePose : MonoBehaviour
     [Header("코드 자세: 올리기 · 내리기 (초, 임시 값)")]
     public float raiseTime = 0.08f;
     public float lowerTime = 0.2f;
+    [Tooltip("우클릭 조준으로 팔을 올리는 시간")]
+    public float aimRaiseTime = 0.14f;
+    [Tooltip("우클릭 조준을 풀 때 팔을 내리는 시간")]
+    public float aimLowerTime = 0.4f;
     [Tooltip("슬라이딩 · 점프로 끊길 때 내리는 시간")]
     public float cancelTime = 0.06f;
 
@@ -102,6 +107,9 @@ public class GunFirePose : MonoBehaviour
     /// <summary>총구로 겨눌 곳 (월드). PlayerGun이 매 프레임 넣어 줌</summary>
     [HideInInspector] public Vector3 aimPoint;
 
+    /// <summary>우클릭으로 조준하는 중: 서 있어도 클립 대신 코드 자세로 팔을 든 채 겨눔 (PlayerGun이 정함)</summary>
+    [System.NonSerialized] public bool holdAim;
+
     /// <summary>코드 자세의 팔을 들고 있어야 하는지 (PlayerGun이 정함)</summary>
     public bool Aiming
     {
@@ -141,7 +149,7 @@ public class GunFirePose : MonoBehaviour
     float _twist, _twistVelocity;   // 허리 위를 비튼 각도 (도, 오른쪽 +)
     int _twistSide;                 // 바로 뒤를 겨눌 때 어느 쪽으로 비틀던 중인지 (-1, 0, 1). 뒤를 지날 때 반대쪽으로 확 돌지 않게
     int _bodyLayer = -1;
-    bool _aiming, _cancelled;
+    bool _aiming, _cancelled, _heldAim;   // _heldAim: 우클릭 조준을 풀고 아직 팔을 내리는 중
     float _weight, _kick, _stand = 1f;
     float _armLength;
     // 클립
@@ -240,6 +248,7 @@ public class GunFirePose : MonoBehaviour
     public void Cancel()
     {
         _cancelled = true;
+        holdAim = false;
         _kick = 0f;
         _clipActive = false;
         _held = false;
@@ -254,10 +263,11 @@ public class GunFirePose : MonoBehaviour
         if (dt > 0f)
         {
             float target = _aiming && !_cancelled ? 1f : 0f;
-            float time = _cancelled ? cancelTime : target > _weight ? raiseTime : lowerTime;
+            _heldAim = holdAim || (_heldAim && _weight > 0f);
+            float time = _cancelled ? cancelTime : target > _weight ? (holdAim ? aimRaiseTime : raiseTime) : _heldAim ? Mathf.Max(lowerTime, aimLowerTime) : lowerTime;
             _weight = Mathf.MoveTowards(_weight, target, dt / Mathf.Max(0.01f, time));
             _kick *= Mathf.Exp(-kickDecay * dt);
-            float standTarget = _mover.Speed < moveSpeed && !_mover.Pushing ? 1f : 0f;
+            float standTarget = !holdAim && _mover.Speed < moveSpeed && !_mover.Pushing ? 1f : 0f;
             _stand = Mathf.MoveTowards(_stand, standTarget, dt / 0.15f);
             float headTarget = _aiming && !_cancelled ? 1f : 0f;
             _headWeight = Mathf.MoveTowards(_headWeight, headTarget,
@@ -400,10 +410,13 @@ public class GunFirePose : MonoBehaviour
                 Vector3 barrel = BarrelLocal;
                 // 총구가 평소 향하는 방향(오른쪽으로 약간 치우침)에서 조준점까지 팔이 돌아야 하는 각도
                 float a = Mathf.DeltaAngle(0f, Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg - Mathf.Atan2(barrel.x, barrel.z) * Mathf.Rad2Deg);
-                int side = a >= 0f ? 1 : -1;
-                // 바로 뒤 근처에서는 비틀던 쪽을 유지함 (뒤를 지날 때 허리가 반대쪽으로 한 바퀴 돌아가지 않게)
-                if (Mathf.Abs(a) <= 150f || _twistSide == 0) _twistSide = side;
-                else if (side != _twistSide) a += 360f * _twistSide;
+                // 오른쪽으로 비틀 때와 왼쪽으로 비틀 때 중 총구가 조준점에 더 가까이 닿는 쪽을 고름(총 든 팔은 바깥쪽으로 더 많이 돎).
+                // 뒤를 지날 때 허리가 왔다 갔다 하지 않게, 반대쪽이 확실히(15° 넘게) 나을 때만 바꿈
+                float toRight = Mathf.Repeat(a, 360f), toLeft = 360f - toRight;
+                float missRight = Mathf.Max(0f, toRight - waistMax - armOutMax), missLeft = Mathf.Max(0f, toLeft - waistMax - armInMax);
+                if (_twistSide == 0) _twistSide = missRight <= missLeft ? 1 : -1;
+                else if (_twistSide > 0 ? missRight - missLeft > 15f : missLeft - missRight > 15f) _twistSide = -_twistSide;
+                a = _twistSide > 0 ? toRight : -toLeft;
                 goal = a >= 0f
                     ? Mathf.Clamp(a - armOutMax, 0f, waistMax)
                     : -Mathf.Clamp(-a - armInMax, 0f, waistMax);
@@ -575,7 +588,7 @@ public class GunFirePose : MonoBehaviour
     }
 
     // 뼈 두 개(어깨-팔꿈치-손)로 손이 target에 가게 함. pole은 팔꿈치가 향하는 쪽
-    static void TwoBone(Transform upper, Transform lower, Transform end, Vector3 target, Vector3 pole)
+    internal static void TwoBone(Transform upper, Transform lower, Transform end, Vector3 target, Vector3 pole)
     {
         Vector3 p0 = upper.position, p1 = lower.position, p2 = end.position;
         float a = Vector3.Distance(p0, p1), b = Vector3.Distance(p1, p2);
