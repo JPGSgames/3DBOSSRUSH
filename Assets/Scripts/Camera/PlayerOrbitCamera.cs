@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 /// 플레이어를 중심에 두고 공전(orbit)하는 3D 카메라 + 보스 락온.
 /// - 마우스 이동: 회전
 /// - 마우스 휠: 줌 (락온 중에는 대상 전환: 위 = 오른쪽, 아래 = 왼쪽)
-/// - Q: 화면 중앙에서 가장 가까운 보스에 락온 / 해제
+/// - Tab: 화면 중앙에서 가장 가까운 보스에 락온 / 해제
 /// 락온 중에는 플레이어를 화면 아래쪽에, 보스를 전신이 보이게 두고, 보스 크기와 거리에 따라
 /// 카메라 거리 · 높이를 스스로 맞춥니다. (구도 계산: LockOnFraming)
 /// [ExecuteAlways] 덕분에 플레이하지 않아도 에디터에서 시점이 미리 보입니다.
@@ -118,6 +118,8 @@ public class PlayerOrbitCamera : MonoBehaviour
     [Tooltip("당겨지고 돌아오는 속도")]
     public float zoomSpeed2 = 10f;
     public bool IsZooming => _zoom > 0.5f;
+    /// <summary>스킬 연출(BeamSkill) 중: 마우스 · 휠 입력과 자동으로 따라 돌기를 멈춤</summary>
+    [System.NonSerialized] public bool inputLocked;
     /// <summary>오른쪽 클릭 줌 정도 (0 = 기본, 1 = 완전히 당겨짐)</summary>
     public float ZoomAmount => Mathf.SmoothStep(0f, 1f, _zoom);
 
@@ -217,7 +219,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         if (playing)
         {
             ValidateLockTarget();
-            HandleInput();
+            if (!inputLocked) HandleInput(); // 스킬 연출 중에는 마우스로 돌리지 않음
             var m = Mouse.current;
             bool zoomHeld = m != null && m.rightButton.isPressed && Cursor.lockState == CursorLockMode.Locked;
             _zoom = Mathf.MoveTowards(_zoom, zoomHeld ? 1f : 0f, zoomSpeed2 * Time.deltaTime);
@@ -226,7 +228,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         bool locked = LockTarget != null;
         Vector3 basePivot = target.position + targetOffset;
 
-        if (playing && !locked) AutoFollow(Time.deltaTime);
+        if (playing && !locked && !inputLocked) AutoFollow(Time.deltaTime);
         pitch = Mathf.Clamp(pitch, lowestPitch, highestPitch);
         distance = Mathf.Clamp(distance, minDistance, maxDistance);
 
@@ -364,7 +366,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         var mouse = Mouse.current;
         var kb = Keyboard.current;
 
-        if (kb != null && kb.qKey.wasPressedThisFrame)
+        if (kb != null && kb.tabKey.wasPressedThisFrame) // Q는 빔(BeamSkill)
         {
             if (LockTarget != null) Unlock();
             else LockTarget = FindCenterMostTarget();
