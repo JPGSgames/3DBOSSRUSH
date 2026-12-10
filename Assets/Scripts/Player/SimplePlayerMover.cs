@@ -83,7 +83,7 @@ public class SimplePlayerMover : MonoBehaviour
     /// <summary>이동 키를 누르고 있는지</summary>
     public bool Pushing { get; private set; }
     /// <summary>우클릭으로 조준하는 중인지</summary>
-    public bool Aiming => orbitCamera != null && orbitCamera.IsZooming;
+    public bool Aiming => orbitCamera != null && orbitCamera.IsZooming && !inputLocked;
     /// <summary>조준한 채 걷는 중인지 (AimWalkPose가 걷는 자세를 만듦). 몸은 평소처럼 이동 방향을 봄</summary>
     public bool AimWalking => Aiming && Pushing && !Airborne && !Sliding && _dodgeTime < 0f;
     /// <summary>내려는 속도 (m/s). 벽에 막혀 실제로 못 움직여도 값이 있음</summary>
@@ -91,6 +91,8 @@ public class SimplePlayerMover : MonoBehaviour
     /// <summary>이동 방향이 아니라 조준 방향을 바라보는 중인지. 쏠 때도 몸 방향은 조준에 따라 바뀌지 않으므로 항상 false
     /// (CCharacterAnim의 옆걸음 판정이 읽음)</summary>
     public bool Strafing => false;
+    /// <summary>스킬 연출(BeamSkill) 중: 이동 · 점프 · 슬라이딩 입력을 받지 않음. 몸 방향도 스킬이 정함</summary>
+    [System.NonSerialized] public bool inputLocked;
     /// <summary>급반전으로 미끄러지는 중. 몸은 아직 가던 방향을 봄</summary>
     public bool Sliding { get; private set; }
     /// <summary>급반전 후 나갈 방향</summary>
@@ -160,7 +162,7 @@ public class SimplePlayerMover : MonoBehaviour
             return;
         }
 
-        var kb = Keyboard.current;
+        var kb = inputLocked ? null : Keyboard.current;
         Vector2 input = Vector2.zero;
         if (kb != null)
         {
@@ -385,7 +387,7 @@ public class SimplePlayerMover : MonoBehaviour
         _speed = flat.magnitude;
         if (_speed > 0.01f) _moveDir = flat / _speed;
 
-        if (_speed > 0.5f) Turn(_moveDir);
+        if (_speed > 0.5f && !inputLocked) Turn(_moveDir);
     }
 
     void Turn(Vector3 direction)

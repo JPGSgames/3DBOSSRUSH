@@ -178,6 +178,12 @@ public class PlayerGun : MonoBehaviour
 
         var mouse = Mouse.current;
         if (mouse == null || GameMenu.IsOpen || Time.timeScale <= 0f) return;
+        // 빔(BeamSkill)을 쓰는 동안은 쏘지 않음. 쏘던 자세도 풂
+        if (BeamSkill.AnyActive)
+        {
+            if (_pose != null) { _pose.Aiming = false; _pose.Cancel(); }
+            return;
+        }
 
         // R: 수동 재장전 (탄이 다 차 있거나 이미 재장전 중이면 무시)
         var kb = Keyboard.current;
@@ -337,7 +343,7 @@ public class PlayerGun : MonoBehaviour
     }
 
     /// <summary>지금 겨누는 곳: 락온 중이면 보스, 아니면 화면 가운데가 닿는 곳</summary>
-    Vector3 AimPoint(Camera camera)
+    public Vector3 AimPoint(Camera camera)
     {
         if (_cam != null && _cam.LockTarget != null) return _cam.LockTarget.LockPoint;
         if (camera == null) return transform.position + transform.forward * range;
