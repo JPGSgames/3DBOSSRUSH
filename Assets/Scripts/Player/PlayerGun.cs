@@ -342,9 +342,13 @@ public class PlayerGun : MonoBehaviour
         if (_cam != null && _cam.LockTarget != null) return _cam.LockTarget.LockPoint;
         if (camera == null) return transform.position + transform.forward * range;
         Ray view = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-        return TryHit(view.origin, view.direction, range * 1.5f, out RaycastHit viewHit)
+        // 카메라와 캐릭터 사이(카메라가 벽 뒤에 있을 때의 그 벽 등)는 조준으로 치지 않음: 화면 가운데 줄에서 캐릭터 깊이부터 찾음
+        Vector3 body = _muzzle ? _muzzle.position : transform.position + Vector3.up * 1.2f;
+        float skip = Mathf.Max(0f, Vector3.Dot(body - view.origin, view.direction));
+        Vector3 start = view.origin + view.direction * skip;
+        return TryHit(start, view.direction, range * 1.5f, out RaycastHit viewHit)
             ? viewHit.point
-            : view.origin + view.direction * range;
+            : start + view.direction * range;
     }
 
     void Fire()
