@@ -1767,7 +1767,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   orbitCamera: {fileID: 330585548}
-  moveSpeed: 5
+  moveSpeed: 5.8
   turnSpeed: 720
   gravity: -20
 --- !u!143 &1578941500

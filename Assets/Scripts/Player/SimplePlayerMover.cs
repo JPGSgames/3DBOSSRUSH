@@ -15,7 +15,7 @@ using UnityEngine.InputSystem;
 public class SimplePlayerMover : MonoBehaviour
 {
     public PlayerOrbitCamera orbitCamera;
-    public float moveSpeed = 5f;
+    public float moveSpeed = 5.8f;
     /// <summary>이동 속도 배율. 줌 중 걷기처럼 잠깐 느리게 할 때 다른 스크립트가 바꿈 (1 = 보통)</summary>
     [HideInInspector] public float SpeedScale = 1f;
     [Tooltip("몸이 도는 최대 속도 (도/초)")]
