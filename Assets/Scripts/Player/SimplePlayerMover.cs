@@ -82,6 +82,10 @@ public class SimplePlayerMover : MonoBehaviour
 
     /// <summary>이동 키를 누르고 있는지</summary>
     public bool Pushing { get; private set; }
+    /// <summary>우클릭으로 조준하는 중인지</summary>
+    public bool Aiming => orbitCamera != null && orbitCamera.IsZooming;
+    /// <summary>조준한 채 걷는 중인지 (AimWalkPose가 걷는 자세를 만듦). 몸은 평소처럼 이동 방향을 봄</summary>
+    public bool AimWalking => Aiming && Pushing && !Airborne && !Sliding && _dodgeTime < 0f;
     /// <summary>내려는 속도 (m/s). 벽에 막혀 실제로 못 움직여도 값이 있음</summary>
     public float Speed => _speed;
     /// <summary>이동 방향이 아니라 조준 방향을 바라보는 중인지. 쏠 때도 몸 방향은 조준에 따라 바뀌지 않으므로 항상 false
