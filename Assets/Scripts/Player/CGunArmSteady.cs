@@ -35,7 +35,7 @@ public class CGunArmSteady : MonoBehaviour
     SimplePlayerMover _mover;
     GunFirePose _fire;
     Transform _otherArm;   // 반대쪽 위팔: 몸의 좌우 방향을 잴 때 씀
-    float _weight, _limitWeight;
+    float _weight, _limitWeight, _freeAt = -10f;
     bool _ready;
 
     void Start()
@@ -72,16 +72,19 @@ public class CGunArmSteady : MonoBehaviour
         // 우클릭 조준 중에는 팔이 조준점을 바로 따라가야 하므로 늦추지 않음
         bool aiming = _fire != null && _fire.holdAim;
         _weight = Mathf.MoveTowards(_weight, free || aiming ? 0f : steady, fade * dt);
+        if (free) _freeAt = Time.time;
 
         float k = 1f - Mathf.Exp(-follow * dt);
         for (int i = 0; i < _bones.Length; i++)
         {
             Quaternion shown = _bones[i].localRotation; // 이번 프레임 애니메이션 자세
-            _mean[i] = Quaternion.Slerp(_mean[i], shown, k);
+            // 슬라이딩 · 점프 자세는 평균에 섞지 않음 (섞으면 끝난 직후 팔이 그 자세 쪽으로 끌려가 벌어짐)
+            if (!free) _mean[i] = Quaternion.Slerp(_mean[i], shown, k);
             _bones[i].localRotation = Quaternion.Slerp(shown, _mean[i], _weight);
         }
 
-        LimitBackSwing(free, dt);
+        // 일어서는 중부터는 이미 달리는 자세이므로 한계를 바로 적용
+        LimitBackSwing(free && !_mover.Rising, dt);
     }
 
     /// <summary>
@@ -94,7 +97,10 @@ public class CGunArmSteady : MonoBehaviour
         if (!_fire) TryGetComponent(out _fire); // PlayerGun이 플레이 중에 붙임
         float firing = _fire ? Mathf.Max(_fire.Weight, _fire.ClipActive ? 1f : 0f) : 0f;
         float moving = free || _mover == null ? 0f : Mathf.Clamp01(_mover.Speed / Mathf.Max(0.1f, backLimitFullSpeed));
-        _limitWeight = Mathf.MoveTowards(_limitWeight, moving * (1f - firing), 6f * dt);
+        // 슬라이딩 · 급반전 · 착지 직후에는 속도가 덜 붙었어도 달리는 중이면 한계를 다 적용
+        bool justFreed = Time.time - _freeAt < 0.5f;
+        if (!free && justFreed && _mover != null && _mover.Pushing) moving = 1f;
+        _limitWeight = Mathf.MoveTowards(_limitWeight, moving * (1f - firing), (justFreed ? 12f : 6f) * dt);
         if (_limitWeight <= 0f || _otherArm == null) return;
 
         Transform upper = _bones[1], lower = _bones[2];
