@@ -127,8 +127,14 @@ public class PlayerOrbitCamera : MonoBehaviour
     public bool avoidObstacles = true;
     public float collisionRadius = 0.25f;
     public LayerMask obstacleMask = ~0;
+    [Tooltip("벽에 닿아도 카메라를 당기지 않고 벽 밖에 그대로 둠. 가리는 벽은 검게, 가려진 캐릭터는 하얗게 보임 (끄면 예전처럼 벽 앞으로 당겨짐)")]
+    public bool seeThroughWalls = true;
+    [Tooltip("이보다 위를 향한 면(바닥)에는 여전히 막힘 (법선 y)")]
+    [Range(0f, 1f)] public float groundNormalY = 0.6f;
 
     public BossTarget LockTarget { get; private set; }
+    /// <summary>카메라가 바라보며 도는 중심 (캐릭터 상체 근처)</summary>
+    public Vector3 Pivot => _pivot;
 
     Vector3 _pivot;
     Vector3 _pivotVelocity;
@@ -639,13 +645,27 @@ public class PlayerOrbitCamera : MonoBehaviour
     {
         if (!avoidObstacles) return desired;
         Vector3 dir = Rotation * Vector3.back;
-        if (Physics.SphereCast(_pivot, collisionRadius, dir, out RaycastHit hit, desired,
-                obstacleMask, QueryTriggerInteraction.Ignore)
-            && !hit.transform.IsChildOf(target))
+        if (!seeThroughWalls)
         {
-            return Mathf.Max(hit.distance, 0.1f);
+            if (Physics.SphereCast(_pivot, collisionRadius, dir, out RaycastHit hit, desired,
+                    obstacleMask, QueryTriggerInteraction.Ignore)
+                && !hit.transform.IsChildOf(target))
+            {
+                return Mathf.Max(hit.distance, 0.1f);
+            }
+            return desired;
         }
-        return desired;
+
+        // 벽은 뚫고 나가 그대로 두고(가려진 캐릭터는 OccludedSilhouette가 실루엣으로), 바닥에만 막혀 땅속으로 들어가지 않게 함
+        int count = Physics.SphereCastNonAlloc(_pivot, collisionRadius, dir, _hits, desired, obstacleMask, QueryTriggerInteraction.Ignore);
+        float nearest = desired;
+        for (int i = 0; i < count; i++)
+        {
+            var h = _hits[i];
+            if (h.distance <= 0f || h.normal.y < groundNormalY || h.transform.IsChildOf(target)) continue;
+            nearest = Mathf.Min(nearest, Mathf.Max(h.distance, 0.1f));
+        }
+        return nearest;
     }
 
     Quaternion Rotation => Quaternion.Euler(_currentPitch, _currentYaw, 0f);

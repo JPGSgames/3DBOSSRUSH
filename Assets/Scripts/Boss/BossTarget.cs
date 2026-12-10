@@ -16,6 +16,10 @@ public class BossTarget : MonoBehaviour
     [Header("Health")]
     public int maxHealth = 100;
 
+    [Header("Head (임시 값: 보스 모델이 생기면 머리 위치에 맞춰 바꿔야 함)")]
+    [Tooltip("키의 위쪽에서 이 비율만큼이 머리 (0.25 = 위 25%)")]
+    [Range(0.05f, 0.5f)] public float headRatio = 0.25f;
+
     [Header("Hit Reaction")]
     public Color hitColor = new Color(1f, 0.08f, 0.05f, 1f);
     public float flashTime = 0.15f;
@@ -68,6 +72,9 @@ public class BossTarget : MonoBehaviour
 
     void OnEnable() { if (!All.Contains(this)) All.Add(this); }
     void OnDisable() => All.Remove(this);
+
+    /// <summary>맞은 점이 머리 높이인지. 젖혀지기 전의 원래 자세 기준</summary>
+    public bool IsHeadHit(Vector3 point) => point.y >= Feet.y + Height * (1f - headRatio);
 
     public void TakeHit(int damage, Vector3 hitDirection)
     {
@@ -214,5 +221,15 @@ public class BossTarget : MonoBehaviour
     {
         Gizmos.color = Color.red;
         Gizmos.DrawWireSphere(LockPoint, 0.3f);
+
+        // 머리 판정이 시작되는 높이
+        if (TryGetComponent(out Collider body))
+        {
+            Bounds b = body.bounds;
+            float line = b.max.y - b.size.y * headRatio;
+            Gizmos.color = Color.yellow;
+            Gizmos.DrawWireCube(new Vector3(b.center.x, (line + b.max.y) * 0.5f, b.center.z),
+                new Vector3(b.size.x, b.max.y - line, b.size.z));
+        }
     }
 }
