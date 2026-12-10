@@ -3,6 +3,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 총 발사: 마우스 왼쪽 버튼. 누르고 있어도 발사 간격(fireInterval)이 지나야 다음 발이 나갑니다.
+/// 재장전 시간은 시작 + (넣을 탄 수 × 탄 넣는 소리) + 마무리라서, 많이 비어 있을수록 오래 걸립니다.
 /// 리볼버라 6발을 다 쏘면 자동으로 재장전하고, 재장전하는 동안은 쏠 수 없습니다.
 /// 조준점은 화면 가운데(락온 중이면 락온한 보스)이고, 총구(Muzzle)에서 그 점을 향해 쏩니다.
 /// 맞은 보스는 BossTarget.TakeHit으로 피해를 받습니다.
@@ -20,8 +21,6 @@ public class PlayerGun : MonoBehaviour
     public int damage = 10;
     [Tooltip("한 번에 들어가는 탄 수 (리볼버)")]
     public int magazineSize = 6;
-    [Tooltip("자동 재장전에 걸리는 시간 (초)")]
-    public float reloadTime = 1.8f;
     [Tooltip("한 발과 다음 발 사이 최소 간격 (초). 누르고 있어도 이 간격마다 한 발씩만 나감")]
     public float fireInterval = 0.4f;
     public float range = 80f;
@@ -47,6 +46,13 @@ public class PlayerGun : MonoBehaviour
     [Range(0.1f, 1f)] public float zoomSpreadScale = 0.5f;
     public Color crosshairColor = Color.white;
 
+    [Header("헤드샷 (임시 값)")]
+    [Tooltip("머리에 맞았을 때 피해 배수")]
+    public float headshotMultiplier = 2f;
+    [Tooltip("조준선이 빨갛게 표시되는 시간 (초)")]
+    public float headshotMarkTime = 0.4f;
+    public Color headshotColor = new Color(1f, 0.12f, 0.1f, 1f);
+
     [Header("줌 이동 (임시 값)")]
     [Tooltip("줌하는 동안 이동 속도 배율 (작을수록 느림)")]
     [Range(0.1f, 1f)] public float zoomMoveScale = 0.45f;
@@ -57,16 +63,30 @@ public class PlayerGun : MonoBehaviour
     public float tracerTime = 0.06f;
     public float flashTime = 0.05f;
 
-    [Header("소리 (임시: 코드로 만든 소리. 나중에 녹음한 소리로 바꾸려면 아래 클립을 채우세요)")]
-    [Range(0f, 1f)] public float volume = 0.6f;
+    [Header("소리 (비워 두면 Resources/Sounds의 리볼버 소리를 씀)")]
+    [Range(0f, 1f)] public float volume = 1f;
+    [Tooltip("총 발사 소리 크기 (전체 크기에 곱함)")]
+    [Range(0f, 1f)] public float shotVolume = 0.7f;
+    [Tooltip("재장전 때 탄을 하나 넣고 다음 탄까지의 간격 (초)")]
+    public float bulletInterval = 0.42f;
     public AudioClip shotClip;
-    public AudioClip reloadClip;
+    [Tooltip("재장전을 시작할 때 한 번")]
+    public AudioClip reloadStartClip;
+    [Tooltip("탄을 하나 넣을 때마다 한 번")]
+    public AudioClip reloadBulletClip;
+    [Tooltip("재장전을 끝낼 때 한 번")]
+    public AudioClip reloadEndClip;
 
     float _spread;           // 줌을 반영하기 전의 퍼짐
+    float _headshotUntil;
+    AudioClip _headshotClip;
     Camera _camera;
     public float CurrentSpread => _spread * Mathf.Lerp(1f, zoomSpreadScale, _cam ? _cam.ZoomAmount : 0f);
 
     AudioSource _audio;
+    float _reloadStartedAt;
+    int _bulletsToLoad, _bulletsPlayed;
+    bool _endPlayed;
     SimplePlayerMover _mover;
     PlayerOrbitCamera _cam;
     Transform _muzzle;
@@ -98,8 +118,11 @@ public class PlayerGun : MonoBehaviour
         _audio = gameObject.AddComponent<AudioSource>();
         _audio.playOnAwake = false;
         _audio.spatialBlend = 0f;
-        if (shotClip == null) shotClip = MakeShotClip();
-        if (reloadClip == null) reloadClip = MakeReloadClip(reloadTime);
+        if (shotClip == null) shotClip = Resources.Load<AudioClip>("Sounds/RevolverShot");
+        if (reloadStartClip == null) reloadStartClip = Resources.Load<AudioClip>("Sounds/ReloadStart");
+        if (reloadBulletClip == null) reloadBulletClip = Resources.Load<AudioClip>("Sounds/ReloadBullet");
+        if (reloadEndClip == null) reloadEndClip = Resources.Load<AudioClip>("Sounds/ReloadEnd");
+        _headshotClip = Resources.Load<AudioClip>("Sounds/HeadshotImpact");
         _mover = GetComponent<SimplePlayerMover>();
         _cam = _mover ? _mover.orbitCamera : null;
         if (_cam == null) _cam = FindFirstObjectByType<PlayerOrbitCamera>();
@@ -133,11 +156,7 @@ public class PlayerGun : MonoBehaviour
     {
         if (_flash.enabled && Time.time >= _flashUntil) _flash.enabled = false;
 
-        if (IsReloading && Time.time >= _reloadEndTime)
-        {
-            _ammo = magazineSize;
-            _reloadEndTime = -1f;
-        }
+        if (IsReloading) UpdateReload();
 
         UpdateSpread();
         // 줌하는 동안 느리게 걸음 (줌 정도에 맞춰 부드럽게 바뀜)
@@ -185,10 +204,49 @@ public class PlayerGun : MonoBehaviour
 
     const float QueueTime = 0.3f;
 
+    // 소리가 비어 있을 때 쓰는 길이 (초)
+    const float FallbackStartTime = 0.4f, FallbackEndTime = 0.8f;
+
+    float ReloadStartLength => reloadStartClip ? reloadStartClip.length : FallbackStartTime;
+    float ReloadBulletLength => Mathf.Max(0.05f, bulletInterval);
+    float ReloadEndLength => reloadEndClip ? reloadEndClip.length : FallbackEndTime;
+
+    /// <summary>시작 → 빈 탄 수만큼 탄 넣기 → 마무리. 걸리는 시간은 넣을 탄 수에 비례해 늘어남</summary>
     void StartReload()
     {
-        _reloadEndTime = Time.time + reloadTime;
-        _audio.PlayOneShot(reloadClip, volume);
+        _bulletsToLoad = magazineSize - _ammo;
+        _bulletsPlayed = 0;
+        _endPlayed = false;
+        _reloadStartedAt = Time.time;
+        _reloadEndTime = Time.time + ReloadStartLength + _bulletsToLoad * ReloadBulletLength + ReloadEndLength;
+        Play(reloadStartClip);
+    }
+
+    // Time.time 기준이라 일시정지하면 다음 소리도 함께 멈춤
+    void UpdateReload()
+    {
+        float elapsed = Time.time - _reloadStartedAt;
+        if (_bulletsPlayed < _bulletsToLoad && elapsed >= ReloadStartLength + _bulletsPlayed * ReloadBulletLength)
+        {
+            _bulletsPlayed++;
+            Play(reloadBulletClip);
+        }
+        if (!_endPlayed && _bulletsPlayed >= _bulletsToLoad &&
+            elapsed >= ReloadStartLength + _bulletsToLoad * ReloadBulletLength)
+        {
+            _endPlayed = true;
+            Play(reloadEndClip);
+        }
+        if (Time.time >= _reloadEndTime)
+        {
+            _ammo = magazineSize;
+            _reloadEndTime = -1f;
+        }
+    }
+
+    void Play(AudioClip clip)
+    {
+        if (clip != null) _audio.PlayOneShot(clip, volume);
     }
 
     /// <summary>가만히 있으면 점점 좁아지고, 움직이거나 공중에 있으면 벌어짐</summary>
@@ -245,76 +303,25 @@ public class PlayerGun : MonoBehaviour
             end = hit.point;
             var boss = hit.collider.GetComponentInParent<BossTarget>();
             bool hitBoss = boss != null && !boss.IsDead;
+            bool headshot = hitBoss && boss.IsHeadHit(hit.point);
             if (hitBoss)
             {
-                boss.TakeHit(damage, direction);
+                boss.TakeHit(headshot ? Mathf.RoundToInt(damage * headshotMultiplier) : damage, direction);
+                if (headshot)
+                {
+                    _headshotUntil = Time.time + headshotMarkTime;
+                    Play(_headshotClip);
+                }
                 if (_cam) _cam.HitImpact();
             }
-            SpawnHitParticles(hit.point, hit.normal, hitBoss);
+            SpawnHitParticles(hit.point, hit.normal, hitBoss, headshot);
         }
 
         if (_pose != null) _pose.Kick();   // 코드 자세(움직일 때)의 반동. 서 있을 때는 클립이 반동을 가짐
-        _audio.PlayOneShot(shotClip, volume);
+        _audio.PlayOneShot(shotClip, volume * shotVolume);
         ShowTracer(origin, end);
         _flash.enabled = true;
         _flashUntil = Time.time + flashTime;
-    }
-
-    // ───────────────────────── 임시 소리 (코드로 만듦) ─────────────────────────
-
-    const int SampleRate = 44100;
-
-    /// <summary>총소리: 짧은 잡음 폭발 + 낮은 울림</summary>
-    static AudioClip MakeShotClip()
-    {
-        var rng = new System.Random(1);
-        int n = (int)(SampleRate * 0.4f);
-        var data = new float[n];
-        float low = 0f;
-        for (int i = 0; i < n; i++)
-        {
-            float t = i / (float)SampleRate;
-            float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
-            low += (noise - low) * 0.25f;   // 잡음을 눌러 둔탁하게
-            float boom = Mathf.Sin(2f * Mathf.PI * (140f - 90f * t) * t) * Mathf.Exp(-t * 14f);
-            float crack = noise * Mathf.Exp(-t * 45f);
-            data[i] = Mathf.Clamp((crack * 0.7f + low * Mathf.Exp(-t * 16f) * 1.2f + boom * 0.9f) * 0.9f, -1f, 1f);
-        }
-        return MakeClip("GunShot", data);
-    }
-
-    /// <summary>재장전 소리: 철컥 소리를 시간에 맞춰 여러 번 (열기 → 탄 넣기 → 닫기)</summary>
-    static AudioClip MakeReloadClip(float length)
-    {
-        int n = (int)(SampleRate * Mathf.Max(0.5f, length));
-        var data = new float[n];
-        var rng = new System.Random(2);
-        // (시작 비율, 세기, 높이)
-        AddClick(data, rng, 0.05f * length, 1.0f, 1400f);                    // 실린더 열림
-        for (int i = 0; i < 6; i++)
-            AddClick(data, rng, (0.28f + i * 0.085f) * length, 0.45f, 2400f + i * 90f); // 탄 하나씩 넣기
-        AddClick(data, rng, 0.88f * length, 1.0f, 1100f);                    // 닫힘
-        return MakeClip("Reload", data);
-    }
-
-    static void AddClick(float[] data, System.Random rng, float time, float gain, float pitch)
-    {
-        int start = (int)(time * SampleRate);
-        int len = (int)(SampleRate * 0.06f);
-        for (int i = 0; i < len && start + i < data.Length; i++)
-        {
-            float t = i / (float)SampleRate;
-            float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
-            float tone = Mathf.Sin(2f * Mathf.PI * pitch * t);
-            data[start + i] += (noise * 0.5f + tone * 0.6f) * Mathf.Exp(-t * 90f) * gain * 0.6f;
-        }
-    }
-
-    static AudioClip MakeClip(string name, float[] data)
-    {
-        var clip = AudioClip.Create(name, data.Length, 1, SampleRate, false);
-        clip.SetData(data, 0);
-        return clip;
     }
 
     void DrawCrosshair(float scale)
@@ -327,9 +334,10 @@ public class PlayerGun : MonoBehaviour
         float length = 10f * scale, thick = 2f * scale, outline = 1f * scale;
         Vector2 c = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
 
-        Color color = IsReloading ? new Color(1f, 1f, 1f, 0.35f) : crosshairColor;
+        bool marked = Time.time < _headshotUntil;
+        Color color = marked ? headshotColor : IsReloading ? new Color(1f, 1f, 1f, 0.35f) : crosshairColor;
         var oldColor = GUI.color;
-        // 위 · 아래 · 왼쪽 · 오른쪽 선과 가운데 점. 어두운 테두리를 먼저 깔아 배경 위에서도 보이게 함
+        // 위 · 아래 · 왼쪽 · 오른쪽 선. 어두운 테두리를 먼저 깔아 배경 위에서도 보이게 함
         for (int pass = 0; pass < 2; pass++)
         {
             float o = pass == 0 ? outline : 0f;
@@ -338,7 +346,19 @@ public class PlayerGun : MonoBehaviour
             GUI.DrawTexture(new Rect(c.x - thick / 2 - o, c.y + gap - o, thick + o * 2, length + o * 2), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(c.x - gap - length - o, c.y - thick / 2 - o, length + o * 2, thick + o * 2), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(c.x + gap - o, c.y - thick / 2 - o, length + o * 2, thick + o * 2), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(c.x - thick / 2 - o, c.y - thick / 2 - o, thick + o * 2, thick + o * 2), Texture2D.whiteTexture);
+        }
+        // 헤드샷 직후: 가운데에 빨간 X
+        if (marked)
+        {
+            var oldMatrix = GUI.matrix;
+            GUIUtility.RotateAroundPivot(45f, c);
+            float inner = 5f * scale, arm = 13f * scale, wide = 3.5f * scale;
+            GUI.color = headshotColor;
+            GUI.DrawTexture(new Rect(c.x - wide / 2, c.y - inner - arm, wide, arm), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(c.x - wide / 2, c.y + inner, wide, arm), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(c.x - inner - arm, c.y - wide / 2, arm, wide), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(c.x + inner, c.y - wide / 2, arm, wide), Texture2D.whiteTexture);
+            GUI.matrix = oldMatrix;
         }
         GUI.color = oldColor;
     }
@@ -381,12 +401,12 @@ public class PlayerGun : MonoBehaviour
     }
 
     /// <summary>맞은 자리에서 파편이 튀어 오름. 보스는 빨간 · 주황, 벽 · 바닥은 노란 불꽃 (임시 값)</summary>
-    void SpawnHitParticles(Vector3 point, Vector3 normal, bool onBoss)
+    void SpawnHitParticles(Vector3 point, Vector3 normal, bool onBoss, bool headshot)
     {
         if (_particleMaterial == null)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-            _particleMaterial = new Material(shader);
+            // 반투명이 되고 파티클 색을 그대로 쓰는 셰이더 + 가장자리가 부드러운 둥근 점
+            _particleMaterial = new Material(Shader.Find("Sprites/Default")) { mainTexture = MakeDotTexture() };
         }
 
         var go = new GameObject("HitParticles");
@@ -407,6 +427,10 @@ public class PlayerGun : MonoBehaviour
         main.startColor = onBoss
             ? new ParticleSystem.MinMaxGradient(new Color(1f, 0.15f, 0.1f), new Color(1f, 0.6f, 0.2f))
             : new ParticleSystem.MinMaxGradient(new Color(1f, 0.9f, 0.4f), new Color(1f, 0.6f, 0.2f));
+
+        // 헤드샷은 기본 피격 파편과 같고 색만 빨강 계열
+        if (headshot)
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.05f, 0.03f), new Color(0.7f, 0f, 0.02f));
 
         var emission = ps.emission;
         emission.rateOverTime = 0f;
@@ -435,6 +459,21 @@ public class PlayerGun : MonoBehaviour
         renderer.receiveShadows = false;
 
         ps.Play();
+    }
+
+    static Texture2D MakeDotTexture()
+    {
+        const int Size = 64;
+        var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+            {
+                float dx = (x + 0.5f) / Size * 2f - 1f, dy = (y + 0.5f) / Size * 2f - 1f;
+                float alpha = Mathf.Clamp01((1f - Mathf.Sqrt(dx * dx + dy * dy)) * 2f);
+                texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+            }
+        texture.Apply();
+        return texture;
     }
 
     void ShowTracer(Vector3 from, Vector3 to)
