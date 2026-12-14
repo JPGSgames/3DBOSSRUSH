@@ -83,7 +83,7 @@ public class SimplePlayerMover : MonoBehaviour
     /// <summary>이동 키를 누르고 있는지</summary>
     public bool Pushing { get; private set; }
     /// <summary>우클릭으로 조준하는 중인지</summary>
-    public bool Aiming => orbitCamera != null && orbitCamera.IsZooming && !inputLocked;
+    public bool Aiming => orbitCamera != null && orbitCamera.IsZooming && !inputLocked && !Dead;
     /// <summary>조준한 채 걷는 중인지 (AimWalkPose가 걷는 자세를 만듦). 몸은 평소처럼 이동 방향을 봄</summary>
     public bool AimWalking => Aiming && Pushing && !Airborne && !Sliding && _dodgeTime < 0f;
     /// <summary>내려는 속도 (m/s). 벽에 막혀 실제로 못 움직여도 값이 있음</summary>
@@ -93,6 +93,8 @@ public class SimplePlayerMover : MonoBehaviour
     public bool Strafing => false;
     /// <summary>스킬 연출(BeamSkill) 중: 이동 · 점프 · 슬라이딩 입력을 받지 않음. 몸 방향도 스킬이 정함</summary>
     [System.NonSerialized] public bool inputLocked;
+    /// <summary>체력이 다해 쓰러졌는지 (PlayerVitals). 쓰러지면 조작을 받지 않음</summary>
+    public bool Dead => _vitals && _vitals.IsDead;
     /// <summary>급반전으로 미끄러지는 중. 몸은 아직 가던 방향을 봄</summary>
     public bool Sliding { get; private set; }
     /// <summary>급반전 후 나갈 방향</summary>
@@ -120,7 +122,16 @@ public class SimplePlayerMover : MonoBehaviour
     public float JumpVelocity => 2f * jumpHeight / jumpApexTime;
 
     CharacterController _cc;
+    PlayerVitals _vitals;
     float _verticalVelocity;
+    Vector3 _shove;
+
+    /// <summary>다음 이동에 더해 밀어냄 (m, 수평). 움직이는 보스의 몸이 플레이어를 밀 때 씀</summary>
+    public void Shove(Vector3 offset)
+    {
+        offset.y = 0f;
+        _shove += offset;
+    }
     float _speed;
     Vector3 _moveDir;
     float _turnVelocity; // 몸이 지금 도는 속도 (도/초)
@@ -141,6 +152,7 @@ public class SimplePlayerMover : MonoBehaviour
     void Awake()
     {
         _cc = GetComponent<CharacterController>();
+        _vitals = PlayerVitals.Of(this);
         _standHeight = _cc.height;
         _standCenter = _cc.center;
         if (!TryGetComponent(out ToonLook _)) gameObject.AddComponent<ToonLook>();
@@ -159,10 +171,11 @@ public class SimplePlayerMover : MonoBehaviour
             _turnVelocity = 0f;
             Sliding = _launching = false;
             Pushing = false;
+            _shove = Vector3.zero;
             return;
         }
 
-        var kb = inputLocked ? null : Keyboard.current;
+        var kb = inputLocked || Dead ? null : Keyboard.current;
         Vector2 input = Vector2.zero;
         if (kb != null)
         {
@@ -191,7 +204,8 @@ public class SimplePlayerMover : MonoBehaviour
         if (Airborne) LeaveDodge(); // 공중에서는 슬라이딩하지 않음 (발판에서 미끄러져 떨어지면 끝남)
         if (Airborne && !JustJumped && _airEntrySpeed < 0f) _airEntrySpeed = _speed;
 
-        if (kb != null && kb.cKey.wasPressedThisFrame && !Airborne && _dodgeTime < 0f && Time.time >= _dodgeReadyAt)
+        if (kb != null && kb.cKey.wasPressedThisFrame && !Airborne && _dodgeTime < 0f && Time.time >= _dodgeReadyAt
+            && _vitals.TrySpendSlide()) // 스태미나가 모자라면 나가지 않음
             StartDodge(wanted);
 
         if (Airborne) Fly(wanted);
@@ -233,7 +247,8 @@ public class SimplePlayerMover : MonoBehaviour
             move.y = 0.5f * (_verticalVelocity + next); // 프레임률이 달라도 높이가 같게
             _verticalVelocity = next;
         }
-        _cc.Move(move * Time.deltaTime);
+        _cc.Move(move * Time.deltaTime + _shove);
+        _shove = Vector3.zero;
 
         // 착지는 같은 프레임에 알림
         if (Airborne && _verticalVelocity <= 0f && _cc.isGrounded)

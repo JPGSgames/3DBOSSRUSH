@@ -42,6 +42,9 @@ public class CCostumeSprings : MonoBehaviour
         public float maxRise = 90f;
         [Tooltip("이웃한 줄이 비슷하게 휘려는 세기 (1/s)")]
         public float together;
+        [Tooltip("이웃한 줄 사이가 만든 폭보다 좁아지고 넓어질 수 있는 비율. 넓을수록 밑단이 퍼지고 오므라듦")]
+        public float narrow = 0.82f;
+        public float widen = 1.12f;
         [Tooltip("충돌에서 뼈가 차지하는 두께 (모델 단위)")]
         public float thickness = 0.008f;
         [Tooltip("걸음마다 상체가 비틀리는 것을 따라가지 않는 비율 (0~1). 긴 천이 좌우로 크게 휘둘리지 않게")]
@@ -64,11 +67,12 @@ public class CCostumeSprings : MonoBehaviour
     [Tooltip("모자의 다이아 장식 열한 개가 모자를 한 바퀴씩 도는 속도 (도/초). 0이면 멈추고, 음수면 반대로 돕니다. 임시 값")]
     public float gemSpin = 60f;
     public Style cloak = new() { spring = 1.2f, damping = 1f, gravity = 1.4f, wind = 3f, lift = 0.3f, inertia = 0.06f, flutter = 0.4f, maxAngle = 72f, bend = 30f, maxRise = -16f, together = 14f, thickness = 0.02f, steady = 0.7f, sideSpring = 1.6f, sideDamping = 14f, follow = 0.8f, maxSpeed = 1.2f };
-    public Style skirt = new() { spring = 2.8f, damping = 1f, gravity = 0.3f, wind = 0.3f, lift = 0.1f, inertia = 0.05f, flutter = 0.08f, maxAngle = 40f, bend = 18f, maxRise = -30f, together = 8f, thickness = 0.007f, follow = 0.9f, maxSpeed = 0.6f };
+    // 치마: 밑단이 퍼지고 오므라들며(narrow · widen) 걸음과 멈춤에 출렁임. 너무 들리지 않게 maxRise로 막음 (임시 값)
+    public Style skirt = new() { spring = 1.7f, damping = 0.4f, gravity = 0.4f, wind = 0.5f, lift = 0.45f, inertia = 0.25f, flutter = 1.5f, maxAngle = 50f, bend = 26f, maxRise = -18f, together = 4f, narrow = 0.7f, widen = 1.35f, thickness = 0.007f, follow = 0.5f, maxSpeed = 3f, breeze = 0.5f };
     // 머리카락: 덜 출렁이게(단단하게 · 빨리 잦아들게 · 몸에 더 실려 가게) 줄인 값 (임시 값)
-    public Style hairFront = new() { spring = 4.2f, damping = 0.65f, gravity = 0.05f, wind = 0.2f, lift = 0.18f, inertia = 0.12f, maxAngle = 14f, bend = 11f, thickness = 0.005f, follow = 0.35f };
-    public Style hairSide = new() { spring = 3f, damping = 0.6f, gravity = 0.12f, wind = 0.5f, lift = 0.3f, inertia = 0.16f, maxAngle = 20f, bend = 15f, thickness = 0.006f, follow = 0.35f };
-    public Style hairBack = new() { spring = 2.9f, damping = 0.6f, gravity = 0.12f, wind = 0.55f, lift = 0.33f, inertia = 0.16f, flutter = 0.35f, maxAngle = 22f, bend = 15f, thickness = 0.006f, follow = 0.35f };
+    public Style hairFront = new() { spring = 6f, damping = 0.9f, gravity = 0.04f, wind = 0.1f, lift = 0.09f, inertia = 0.06f, maxAngle = 8f, bend = 6f, thickness = 0.005f, follow = 0.7f };
+    public Style hairSide = new() { spring = 4.4f, damping = 0.85f, gravity = 0.08f, wind = 0.28f, lift = 0.16f, inertia = 0.08f, maxAngle = 12f, bend = 9f, thickness = 0.006f, follow = 0.7f };
+    public Style hairBack = new() { spring = 4.2f, damping = 0.85f, gravity = 0.08f, wind = 0.32f, lift = 0.18f, inertia = 0.08f, flutter = 0.15f, maxAngle = 14f, bend = 9f, thickness = 0.006f, follow = 0.7f };
 
     [Tooltip("몸이 돌 때 의상이 따라오지 못하는 비율 (0~1)")]
     public float turnInertia = 0.25f;
@@ -639,7 +643,7 @@ public class CCostumeSprings : MonoBehaviour
                 float width = Vector3.Distance(x.restTail, y.restTail) * scale;
                 Vector3 across = y.tail - x.tail;
                 float now = across.magnitude;
-                float want = Mathf.Clamp(now, width * 0.82f, width * 1.12f);
+                float want = Mathf.Clamp(now, width * s.narrow, width * s.widen);
                 if (now > 1e-5f && !Mathf.Approximately(now, want))
                 {
                     Vector3 fix = across * (0.5f * (now - want) / now);

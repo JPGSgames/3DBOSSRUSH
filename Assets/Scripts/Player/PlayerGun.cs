@@ -178,8 +178,8 @@ public class PlayerGun : MonoBehaviour
 
         var mouse = Mouse.current;
         if (mouse == null || GameMenu.IsOpen || Time.timeScale <= 0f) return;
-        // 빔(BeamSkill)을 쓰는 동안은 쏘지 않음. 쏘던 자세도 풂
-        if (BeamSkill.AnyActive)
+        // 빔(BeamSkill)을 쓰는 동안과 쓰러졌을 때는 쏘지 않음. 쏘던 자세도 풂
+        if (BeamSkill.AnyActive || (_mover && _mover.Dead))
         {
             if (_pose != null) { _pose.Aiming = false; _pose.Cancel(); }
             return;
@@ -376,7 +376,7 @@ public class PlayerGun : MonoBehaviour
             end = hit.point;
             var boss = hit.collider.GetComponentInParent<BossTarget>();
             bool hitBoss = boss != null && !boss.IsDead;
-            bool headshot = hitBoss && boss.IsHeadHit(hit.point);
+            bool headshot = hitBoss && boss.IsHeadHit(hit, direction);
             if (hitBoss)
             {
                 boss.TakeHit(headshot ? Mathf.RoundToInt(damage * headshotMultiplier) : damage, direction);
@@ -441,7 +441,7 @@ public class PlayerGun : MonoBehaviour
     {
         if (GameMenu.IsOpen) return;
         float scale = Screen.height / 720f;
-        DrawCrosshair(scale);
+        if (!_mover || !_mover.Dead) DrawCrosshair(scale);
         var style = new GUIStyle(GUI.skin.label)
         {
             fontSize = Mathf.RoundToInt(28 * scale),
