@@ -23,9 +23,11 @@ public class CArmSkirtClear : MonoBehaviour
     Transform[] _upper, _lower, _hand;
     readonly List<(Transform from, Transform to)> _segments = new();
     float[] _angle;
+    SimplePlayerMover _mover;
 
     void Start()
     {
+        _mover = GetComponentInParent<SimplePlayerMover>();
         var found = new Dictionary<string, Transform>();
         foreach (var t in GetComponentsInChildren<Transform>()) found[t.name] = t;
         found.TryGetValue("hips", out _hips);
@@ -63,7 +65,8 @@ public class CArmSkirtClear : MonoBehaviour
 
         for (int i = 0; i < 2; i++)
         {
-            float target = Mathf.Min(maxAngle, NeededAngle(i, center, forward));
+            // 누워 있거나 일어나는 동안의 손 위치는 클립이 정함
+            float target = _mover && _mover.Down ? 0f : Mathf.Min(maxAngle, NeededAngle(i, center, forward));
             _angle[i] = Mathf.MoveTowards(_angle[i], target, speed * dt);
             if (_angle[i] <= 0f) continue;
 

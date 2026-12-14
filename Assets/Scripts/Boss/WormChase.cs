@@ -75,6 +75,7 @@ public class WormChase : MonoBehaviour
         public Vector3 point;
         public WormHole.Ring ring;
         public bool open;
+        public bool emerges; // 머리가 땅속에서 뚫고 나오는 자리
     }
 
     readonly List<Crossing> _crossings = new List<Crossing>();
@@ -393,7 +394,8 @@ public class WormChase : MonoBehaviour
 
     // ───────────────────────── 구멍 · 먼지 ─────────────────────────
 
-    void AddCrossing() => _crossings.Add(new Crossing { at = _boss.Path.End, point = Marker });
+    // 땅속을 지나 닿는 마커는 뚫고 솟아나는 자리
+    void AddCrossing() => _crossings.Add(new Crossing { at = _boss.Path.End, point = Marker, emerges = _under });
 
     void UpdateCrossings(float dt)
     {
@@ -413,6 +415,7 @@ public class WormChase : MonoBehaviour
                 if (left > 0f) continue;
                 c.ring ??= _hole.Take(c.point);
                 _hole.Burst(c.ring, coming ? 1f : 0.45f);
+                if (c.emerges) _boss.Erupt(c.point);
                 c.open = true;
             }
             else if (_boss.headAt - c.at > _boss.BodyLength) // 꼬리까지 지나감

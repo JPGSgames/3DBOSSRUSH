@@ -84,7 +84,7 @@ public class SimplePlayerMover : MonoBehaviour
     /// <summary>이동 키를 누르고 있는지</summary>
     public bool Pushing { get; private set; }
     /// <summary>우클릭으로 조준하는 중인지</summary>
-    public bool Aiming => orbitCamera != null && orbitCamera.IsZooming && !inputLocked && !Dead;
+    public bool Aiming => orbitCamera != null && orbitCamera.IsZooming && !inputLocked && !Down;
     /// <summary>두 손 조준 자세를 쓰는 중인지 (조준 중이고 공중 · 급반전 · 슬라이딩이 아님). 몸은 조준하는 쪽을 봄</summary>
     public bool AimStance => Aiming && !Airborne && !Sliding && _dodgeTime < 0f;
     /// <summary>내려는 속도 (m/s). 벽에 막혀 실제로 못 움직여도 값이 있음</summary>
@@ -96,6 +96,10 @@ public class SimplePlayerMover : MonoBehaviour
     [System.NonSerialized] public bool inputLocked;
     /// <summary>체력이 다해 쓰러졌는지 (PlayerVitals). 쓰러지면 조작을 받지 않음</summary>
     public bool Dead => _vitals && _vitals.IsDead;
+    /// <summary>큰 공격을 맞고 날아가거나 일어나는 중. 조작을 받지 않음</summary>
+    public bool Knocked => _vitals && _vitals.Knocked;
+    /// <summary>쓰러졌거나 날아가서 아직 못 일어남</summary>
+    public bool Down => Dead || Knocked;
     /// <summary>급반전으로 미끄러지는 중. 몸은 아직 가던 방향을 봄</summary>
     public bool Sliding { get; private set; }
     /// <summary>급반전 후 나갈 방향</summary>
@@ -175,6 +179,12 @@ public class SimplePlayerMover : MonoBehaviour
             _shove = Vector3.zero;
             return;
         }
+        if (Knocked)
+        {
+            FlyKnocked();
+            return;
+        }
+        _knockDone = 0f;
 
         var kb = inputLocked || Dead ? null : Keyboard.current;
         Vector2 input = Vector2.zero;
@@ -260,6 +270,54 @@ public class SimplePlayerMover : MonoBehaviour
             _groundedAt = Time.time;
             _verticalVelocity = -1f;
         }
+    }
+
+    // ---------------- 날아감 ----------------
+
+    // KnockAway 클립에서 몸이 뒤로 간 거리 (모델 단위, 30분의 1초마다). build_knock.py KNOCK의 첫 열과 같아야 발과 바닥이 맞음
+    static readonly float[] KnockPath =
+    {
+        0f, 0.13f, 0.28f, 0.44f, 0.60f, 0.76f, 0.91f, 1.06f, 1.20f, 1.33f, 1.46f, 1.58f, 1.70f, 1.81f, 1.91f,
+        2.00f, 2.07f, 2.13f, 2.18f, 2.22f, 2.25f, 2.27f, 2.28f,
+    };
+    const float ModelToMetres = 1.8f / 1.22f; // 게임 키 ÷ 모델 키
+    const float KnockTurnSpeed = 1440f;       // 맞은 쪽을 보고 도는 속도 (도/초)
+
+    float _knockDone; // 지금까지 날아간 거리 (m)
+
+    static float KnockTravel(float seconds)
+    {
+        float at = Mathf.Clamp(seconds * 30f, 0f, KnockPath.Length - 1);
+        int i = Mathf.Min((int)at, KnockPath.Length - 2);
+        return Mathf.Lerp(KnockPath[i], KnockPath[i + 1], at - i) * ModelToMetres;
+    }
+
+    // 조작 없이 맞은 쪽을 본 채 클립의 거리만큼 뒤로 밀려남. 벽에는 막히고, 공중이면 떨어짐
+    void FlyKnocked()
+    {
+        EndDodge();
+        Sliding = _launching = _jumping = Airborne = Pushing = false;
+        _jumpPressedAt = _airEntrySpeed = -1f;
+        _speed = _turnVelocity = 0f;
+
+        Vector3 away = _vitals.KnockDirection;
+        transform.rotation = Quaternion.RotateTowards(transform.rotation,
+            Quaternion.LookRotation(-away, Vector3.up), KnockTurnSpeed * Time.deltaTime);
+        _moveDir = transform.forward;
+
+        float travel = KnockTravel(_vitals.KnockClock);
+        Vector3 move = away * Mathf.Max(0f, travel - _knockDone);
+        _knockDone = travel;
+
+        if (_cc.isGrounded && _verticalVelocity <= 0f)
+        {
+            _groundedAt = Time.time;
+            _verticalVelocity = -1f;
+        }
+        else _verticalVelocity = Mathf.Max(_verticalVelocity - FallGravity * Time.deltaTime, -maxFallSpeed);
+        move.y = _verticalVelocity * Time.deltaTime;
+        _cc.Move(move + _shove);
+        _shove = Vector3.zero;
     }
 
     // ---------------- 슬라이딩 ----------------

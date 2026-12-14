@@ -68,7 +68,7 @@ public class CGunArmSteady : MonoBehaviour
         }
 
         // 몸 전체가 크게 움직이는 동작에서는 원래 팔 동작을 보여 줌
-        bool free = _mover != null && (_mover.Airborne || _mover.Sliding || _mover.Dodging || _mover.Rising);
+        bool free = _mover != null && (_mover.Airborne || _mover.Sliding || _mover.Dodging || _mover.Rising || _mover.Down);
         // 우클릭 조준 중에는 팔이 조준점을 바로 따라가야 하므로 늦추지 않음
         bool aiming = _fire != null && (_fire.holdAim || _fire.TwoHanded);
         if (aiming) _aimedAt = Time.time;

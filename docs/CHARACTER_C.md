@@ -62,6 +62,20 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
   이동 수치가 이와 많이 다르면 출발·정지·급반전 클립에서 발이 미끄러질 수 있습니다.
 - 원본의 연결 코드(`PlayerAnimBridge`)는 가져오지 않았습니다.
 
+## 맞음 · 쓰러짐 클립 (`C_down.fbx`)
+
+`C.fbx`가 GitHub 파일 한도(100 MB)에 가까워, 뼈대만 든 작은 파일에 따로 둡니다. c-unity의 `Tools/gunrun/build_knock.py newmodel src=source/C_new.fbx down=<경로>`로 만들고, `Tools ▸ Player ▸ Set Up Knockdown Clips`(`KnockdownClipSetup.cs`)로 `C.controller`에 연결합니다. 임포터의 `preserveHierarchy`가 꺼지면 뼈 경로가 어긋납니다(설정 도구가 켜고 검사함). `C.fbx`를 다시 내보낼 때는 지금처럼 `build_aim2.py`를 쓰면 됩니다.
+
+| 클립 | 프레임 (60fps) | 내용 |
+|---|---|---|
+| `KnockAway` | 60 (1초) | 맞고 뒤로 넘어가 날아가 왼팔꿈치로 받치며 눕기. 몸은 제자리이고, 뒤로 가는 거리는 코드(`SimplePlayerMover.KnockPath`)가 옮김 |
+| `GetUp` | 48 (0.8초) | 일어나 앉고 한 무릎을 거쳐 대기의 첫 자세로 |
+| `Death` | 60 (1초) | 서서 맞아 무릎을 꿇고 왼쪽으로 쓰러짐 |
+| `DownDie` | 36 (0.6초) | 날아간 뒤 체력이 다함: 받치던 팔이 풀려 눕기 |
+| `Flinch` | 24 (0.4초) | 작은 공격. 0프레임(대기 자세)과의 차이만 허리 위에 더함 |
+
+- 큰 공격과 작은 공격: 돌진(`WormBoss.strike` > 1), 그리고 머리가 땅에서 솟은 직후 그 자리 근처의 접촉(`WormBoss.Erupt`)이 큰 공격입니다.
+
 ## 의상 흔들림
 
 `Assets/Scripts/Player/CCostumeSprings.cs`가 의상의 뼈를 스프링으로 움직입니다. `CCharacterAnim`이 시작할 때 모델에 붙입니다. 클립에 들어 있는 이 뼈들의 값은 덮어씁니다.

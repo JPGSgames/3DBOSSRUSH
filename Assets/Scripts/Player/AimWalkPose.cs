@@ -70,7 +70,7 @@ public class AimWalkPose : MonoBehaviour
 
         Vector3 velocity = _body.velocity;
         velocity.y = 0f;
-        bool busy = _mover.Airborne || _mover.Dodging || _mover.Rising || _mover.Sliding;
+        bool busy = _mover.Airborne || _mover.Dodging || _mover.Rising || _mover.Sliding || _mover.Down;
         float want = busy || aiming ? 0f : Mathf.InverseLerp(gatherFrom, gatherFull, velocity.magnitude);
         _gather = Mathf.MoveTowards(_gather, want, dt / 0.15f);
         if (_gather > 0f) GatherLegs(_gather);
