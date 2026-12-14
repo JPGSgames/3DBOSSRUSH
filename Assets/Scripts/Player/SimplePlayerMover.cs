@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 /// 카메라 프리뷰 테스트용 간단한 플레이어 이동 (WASD, 카메라 기준 방향).
 /// 락온 중에는 이동 기준이 보스 방향이 되지만, 몸은 평소처럼 이동 방향을 따라 돌고 멈추면 마지막 방향을 유지합니다.
 /// 쏠 때도 몸은 돌지 않습니다: 몸통과 다리는 이동 방향(서 있으면 서 있던 방향) 그대로이고, 조준은 머리 · 허리 위 · 오른팔(GunFirePose)이 맡습니다.
+/// 우클릭으로 조준하는 동안만 다릅니다: 몸은 조준하는 쪽(락온이면 보스)을 보고, 누른 방향으로 옆 · 뒤로도 걷습니다.
 /// 출발할 때 가속하고 키를 떼면 감속합니다.
 /// 방향을 틀면 몸이 빠르게 따라 돌고, 달리다 반대쪽으로 꺾으면 급반전합니다:
 /// 가던 쪽으로 미끄러져 선 뒤, 새 방향으로 돌아 박차고 나갑니다.
@@ -84,13 +85,13 @@ public class SimplePlayerMover : MonoBehaviour
     public bool Pushing { get; private set; }
     /// <summary>우클릭으로 조준하는 중인지</summary>
     public bool Aiming => orbitCamera != null && orbitCamera.IsZooming && !inputLocked && !Dead;
-    /// <summary>조준한 채 걷는 중인지 (AimWalkPose가 걷는 자세를 만듦). 몸은 평소처럼 이동 방향을 봄</summary>
-    public bool AimWalking => Aiming && Pushing && !Airborne && !Sliding && _dodgeTime < 0f;
+    /// <summary>두 손 조준 자세를 쓰는 중인지 (조준 중이고 공중 · 급반전 · 슬라이딩이 아님). 몸은 조준하는 쪽을 봄</summary>
+    public bool AimStance => Aiming && !Airborne && !Sliding && _dodgeTime < 0f;
     /// <summary>내려는 속도 (m/s). 벽에 막혀 실제로 못 움직여도 값이 있음</summary>
     public float Speed => _speed;
-    /// <summary>이동 방향이 아니라 조준 방향을 바라보는 중인지. 쏠 때도 몸 방향은 조준에 따라 바뀌지 않으므로 항상 false
-    /// (CCharacterAnim의 옆걸음 판정이 읽음)</summary>
-    public bool Strafing => false;
+    /// <summary>이동 방향이 아니라 조준 방향을 바라보는 중인지. 우클릭 조준 중에만 참
+    /// (쏘기만 할 때는 몸 방향이 바뀌지 않음. CCharacterAnim이 읽음)</summary>
+    public bool Strafing => AimStance;
     /// <summary>스킬 연출(BeamSkill) 중: 이동 · 점프 · 슬라이딩 입력을 받지 않음. 몸 방향도 스킬이 정함</summary>
     [System.NonSerialized] public bool inputLocked;
     /// <summary>체력이 다해 쓰러졌는지 (PlayerVitals). 쓰러지면 조작을 받지 않음</summary>
@@ -214,7 +215,7 @@ public class SimplePlayerMover : MonoBehaviour
         {
             // 달리다 반대쪽으로 꺾음. 키를 바꾸는 짧은 틈에는 속도가 줄어드니, 직전에 달리던 속도로 판단
             float ran = Time.time - _pushedAt < 0.2f ? Mathf.Max(_pushedSpeed, _speed) : _speed;
-            if (!Sliding && Pushing && ran >= reverseMinSpeed && _speed > 1f
+            if (!Sliding && !Aiming && Pushing && ran >= reverseMinSpeed && _speed > 1f
                 && Vector3.Angle(transform.forward, wanted) > reverseAngle)
             {
                 Sliding = true;
@@ -224,6 +225,7 @@ public class SimplePlayerMover : MonoBehaviour
                 ReverseTo = wanted.normalized;
             }
             if (Sliding) Slide(wanted);
+            else if (Aiming) Strafe(wanted);
             else Run(wanted);
         }
 
@@ -426,6 +428,28 @@ public class SimplePlayerMover : MonoBehaviour
         {
             _turnVelocity = 0f;
             _launching = false;
+        }
+        ChangeSpeed(Pushing ? moveSpeed * SpeedScale * Mathf.Min(1f, wanted.magnitude) : 0f);
+    }
+
+    /// <summary>조준 중: 몸은 조준하는 쪽(락온이면 보스, 아니면 카메라가 보는 쪽)으로 돌고, 누른 방향으로 움직임</summary>
+    void Strafe(Vector3 wanted)
+    {
+        Vector3 aim = orbitCamera.PlanarForward;
+        if (Time.deltaTime > 0f && aim.sqrMagnitude > 0.001f)
+        {
+            float aimYaw = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
+            float yaw = Mathf.SmoothDampAngle(transform.eulerAngles.y, aimYaw, ref _turnVelocity,
+                turnSmoothTime, turnSpeed);
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+        _launching = false;
+        if (Pushing)
+        {
+            // 멈춰 있다가는 바로 그쪽으로, 가던 중에는 방향을 돌려 감
+            _moveDir = _speed < 0.1f
+                ? wanted.normalized
+                : Vector3.RotateTowards(_moveDir, wanted.normalized, turnSpeed * Mathf.Deg2Rad * Time.deltaTime, 0f);
         }
         ChangeSpeed(Pushing ? moveSpeed * SpeedScale * Mathf.Min(1f, wanted.magnitude) : 0f);
     }
