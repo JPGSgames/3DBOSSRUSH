@@ -13,33 +13,35 @@ public class CameraEffects
 
     [Header("발사 반동")]
     [Tooltip("쏠 때 시야가 위로 튀는 각도 (도)")]
-    public float recoilPitch = 0.9f;
+    public float recoilPitch = 1.8f;
     [Tooltip("쏠 때 카메라가 뒤로 밀리는 거리 (m)")]
-    public float recoilBack = 0.07f;
+    public float recoilBack = 0.16f;
     [Tooltip("반동이 돌아오는 빠르기 (클수록 빨리)")]
-    public float recoilReturn = 14f;
+    public float recoilReturn = 11f;
 
     [Header("명중 순간 정지")]
     [Tooltip("몸통 명중 때 멈칫하는 시간 (초). 0이면 끔")]
-    public float hitStop = 0.04f;
+    public float hitStop = 0.07f;
     [Tooltip("헤드샷 때 멈칫하는 시간 (초)")]
-    public float headshotStop = 0.09f;
+    public float headshotStop = 0.14f;
     [Tooltip("멈칫하는 동안의 게임 속도")]
     [Range(0.01f, 1f)] public float hitStopScale = 0.05f;
     [Tooltip("헤드샷 때 순간 당겨지는 시야각 (도)")]
-    public float headshotZoom = 2.5f;
+    public float headshotZoom = 5f;
+    [Tooltip("몸통 명중 때 순간 당겨지는 시야각 (도)")]
+    public float hitZoom = 2f;
 
     [Header("피격")]
     [Tooltip("맞은 방향으로 밀리는 거리 (m, 피해 15 기준)")]
-    public float damagePush = 0.3f;
+    public float damagePush = 0.55f;
     [Tooltip("맞은 쪽으로 기우는 각도 (도)")]
-    public float damageRoll = 2.5f;
+    public float damageRoll = 5f;
 
     [Header("보스: 땅 울림")]
     [Tooltip("튀어나오기 직전의 떨림 크기 (m)")]
-    public float rumbleSize = 0.035f;
+    public float rumbleSize = 0.08f;
     [Tooltip("땅을 뚫고 나오는 순간의 흔들림 크기 (m)")]
-    public float quakeSize = 0.16f;
+    public float quakeSize = 0.35f;
     [Tooltip("이 거리 안에서는 울림이 가장 크고")]
     public float quakeNear = 5f;
     [Tooltip("이 거리 밖에서는 느껴지지 않음 (m)")]
@@ -47,21 +49,21 @@ public class CameraEffects
 
     [Header("보스: 돌진")]
     [Tooltip("노려보며 움츠릴 때 좁아지는 시야각 (도)")]
-    public float windupZoom = 5f;
+    public float windupZoom = 9f;
     [Tooltip("달려들 때 넓어지는 시야각 (도)")]
-    public float chargeWiden = 4f;
+    public float chargeWiden = 8f;
     [Tooltip("달려들 때 가까울수록 커지는 떨림 (m)")]
-    public float chargeTremble = 0.03f;
+    public float chargeTremble = 0.07f;
 
     [Header("보스: 처치")]
     [Tooltip("느려진 게임 속도")]
-    [Range(0.05f, 1f)] public float deathScale = 0.25f;
+    [Range(0.05f, 1f)] public float deathScale = 0.2f;
     [Tooltip("느린 화면을 유지하는 시간 (실제 초). 0이면 끔")]
-    public float deathHold = 1.4f;
+    public float deathHold = 1.8f;
     [Tooltip("원래 속도로 돌아오는 시간 (실제 초)")]
     public float deathRecover = 0.7f;
     [Tooltip("느린 화면 동안 당겨지는 시야각 (도)")]
-    public float deathZoom = 6f;
+    public float deathZoom = 10f;
 
     /// <summary>게임 카메라의 효과. 보스 쪽에서 부름</summary>
     public static CameraEffects Current { get; private set; }
@@ -98,7 +100,7 @@ public class CameraEffects
     public void HitConfirm(bool headshot)
     {
         _stopUntil = Time.unscaledTime + (headshot ? headshotStop : hitStop);
-        if (headshot) _punch = headshotZoom;
+        _punch = headshot ? headshotZoom : hitZoom;
     }
 
     /// <summary>direction = 플레이어가 밀려나는 월드 방향</summary>
