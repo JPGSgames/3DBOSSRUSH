@@ -2,7 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// 플레이어의 체력과 스태미나. 피해를 받고(맞은 뒤 잠깐 무적), 슬라이딩이 스태미나를 쓰고, 화면 왼쪽 아래에 막대로 보여 줍니다.
-/// 체력이 0이 되면 쓰러지고, 잠시 뒤 GameMenu가 다시 도전 화면을 띄웁니다.
+/// 큰 공격(돌진 · 땅에서 솟아나기)을 맞으면 날아갔다가 일어나며, 그동안과 일어선 직후에는 피해를 받지 않고 조작도 받지 않습니다.
+/// 작은 공격은 잠깐 움찔할 뿐입니다. 체력이 0이 되면 쓰러지고, 잠시 뒤 GameMenu가 다시 도전 화면을 띄웁니다.
 /// 플레이가 시작되면 플레이어에 자동으로 붙으므로 씬에 배치할 필요가 없습니다. 수치는 모두 임시 값입니다.
 /// </summary>
 public class PlayerVitals : MonoBehaviour
@@ -13,6 +14,8 @@ public class PlayerVitals : MonoBehaviour
     public float hitInvincibleTime = 1f;
     [Tooltip("쓰러진 뒤 다시 도전 화면이 뜰 때까지 (초)")]
     public float downTime = 1.8f;
+    [Tooltip("날아갔다가 일어선 뒤 피해를 받지 않는 시간 (초)")]
+    public float knockSafeAfter = 1f;
 
     [Header("스태미나")]
     public float maxStamina = 90f;
@@ -34,14 +37,28 @@ public class PlayerVitals : MonoBehaviour
     public int Health => maxHealth - _damageTaken;
     public float Stamina => _stamina;
     public bool IsDead => Health <= 0;
-    /// <summary>쓰러진 정도 (0~1). CCharacterAnim이 몸을 눕힘</summary>
-    public float Fallen { get; private set; }
+    // 쓰러짐 동작의 길이 (초). 클립 길이와 같음 (KnockdownClipSetup)
+    public const float KnockTime = 1f;     // 날아가서 눕기까지
+    public const float GetUpTime = 0.8f;
+    public const float DieTime = 1f;       // 서서 맞아 쓰러짐
+    public const float DownDieTime = 0.6f; // 날아간 뒤 그대로 숨짐
+
+    /// <summary>날아가거나 일어나는 중. 조작을 받지 않음. 날아가다 체력이 다하면 쓰러진 채로 계속 참</summary>
+    public bool Knocked => _knockFor >= 0f;
+    /// <summary>큰 공격을 맞은 뒤의 시간 (초). 맞지 않았으면 -1</summary>
+    public float KnockClock => _knockFor;
+    /// <summary>날아가는 방향 (수평)</summary>
+    public Vector3 KnockDirection { get; private set; }
+    /// <summary>쓰러진 뒤의 시간 (초)</summary>
+    public float DownClock => _downFor;
+    /// <summary>움찔할 피해(살아남은 작은 공격)를 받은 횟수. CCharacterAnim이 늘어난 것을 보고 움찔함</summary>
+    public int Flinches { get; private set; }
     /// <summary>쓰러진 모습을 다 보여 줘서 다시 도전 화면을 띄울 때인지</summary>
     public bool DownShown => IsDead && _downFor >= downTime;
     /// <summary>저장용: 지금까지 받은 피해</summary>
     public int DamageTaken => _damageTaken;
 
-    const float FallTime = 0.55f;
+    const float RedTime = 0.55f;
     const float FlashTime = 0.45f;
 
     int _damageTaken;
@@ -49,6 +66,8 @@ public class PlayerVitals : MonoBehaviour
     float _safeFor;       // 맞은 뒤 남은 무적 시간
     float _staminaWait;   // 차오르기까지 남은 시간
     float _downFor;
+    float _red;           // 쓰러지며 화면이 붉어진 정도 (0~1)
+    float _knockFor = -1f;
     float _shownHealth;   // 뒤늦게 따라 줄어드는 막대
     float _shownStamina;
     float _beat;          // 심장 박동의 위상
@@ -80,11 +99,23 @@ public class PlayerVitals : MonoBehaviour
     }
 
     /// <summary>피해를 받음. 무적 시간이거나 쓰러졌거나 메뉴 · 연출 중이면 무시하고 false</summary>
-    public bool TakeHit(int damage, Vector3 pushed = default)
+    /// <param name="pushed">맞고 밀려나는 쪽. 큰 공격이면 이 방향으로 날아감</param>
+    /// <param name="heavy">날아갔다가 일어나는 큰 공격인지</param>
+    public bool TakeHit(int damage, Vector3 pushed = default, bool heavy = false)
     {
-        if (damage <= 0 || IsDead || _safeFor > 0f || GameMenu.IsOpen) return false;
+        if (damage <= 0 || IsDead || Knocked || _safeFor > 0f || GameMenu.IsOpen) return false;
         _damageTaken = Mathf.Min(maxHealth, _damageTaken + damage);
         _safeFor = hitInvincibleTime;
+        if (heavy)
+        {
+            pushed.y = 0f;
+            KnockDirection = pushed.sqrMagnitude > 1e-6f ? pushed.normalized : -transform.forward;
+            _knockFor = 0f;
+            _safeFor = KnockTime + GetUpTime + knockSafeAfter;
+            EnableBeam(false); // 쏘던 빔을 끊음 (아래에서 살아 있으면 다시 켬)
+            EnableBeam(true);
+        }
+        else if (!IsDead) Flinches++;
         _trailWait = 0.5f;
         _hitFlash = 1f;
         if (_camera) _camera.effects.Damaged(pushed, damage);
@@ -112,8 +143,8 @@ public class PlayerVitals : MonoBehaviour
         _stamina = maxStamina;
         _shownHealth = Health;
         _shownStamina = _stamina;
-        _safeFor = _staminaWait = _downFor = _trailWait = _hitFlash = _emptyFlash = 0f;
-        Fallen = 0f;
+        _safeFor = _staminaWait = _downFor = _trailWait = _hitFlash = _emptyFlash = _red = 0f;
+        _knockFor = -1f;
         EnableBeam(!IsDead);
     }
 
@@ -137,10 +168,15 @@ public class PlayerVitals : MonoBehaviour
         _shownStamina = Mathf.Max(_stamina, Mathf.MoveTowards(_shownStamina, _stamina, maxStamina * 0.9f * dt));
         _beat = Mathf.Repeat(_beat + dt * HealthBar.BeatRate((float)Health / maxHealth, dangerShare), 1f);
 
+        if (_knockFor >= 0f)
+        {
+            _knockFor += dt;
+            if (!IsDead && _knockFor >= KnockTime + GetUpTime) _knockFor = -1f;
+        }
         if (IsDead)
         {
             _downFor += dt;
-            Fallen = Mathf.Clamp01(_downFor / FallTime);
+            _red = Mathf.Clamp01(_downFor / RedTime);
             return;
         }
         if (_staminaWait > 0f) _staminaWait -= dt;
@@ -155,7 +191,7 @@ public class PlayerVitals : MonoBehaviour
         float scale = Screen.height / 720f;
 
         // 맞으면 화면 가장자리가 붉게 번쩍이고, 쓰러지면 붉은 채로 남음
-        float red = Mathf.Max(_hitFlash * 0.5f, Fallen * 0.6f);
+        float red = Mathf.Max(_hitFlash * 0.5f, _red * 0.6f);
         if (red > 0f)
         {
             if (!_edge) _edge = MakeEdge();

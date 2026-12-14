@@ -149,12 +149,15 @@ public class CCharacterAnim : MonoBehaviour
     float _airTime, _fallSpeed;
     float _landTime, _landDist, _landDepth;
 
-    const float FallAngle = 86f;  // 쓰러지며 눕는 각도 (도)
-    const float FallLift = 0.16f; // 누웠을 때 등이 바닥에 파묻히지 않게 올리는 높이 (m)
-    PlayerVitals _vitals;         // 쓰러진 정도
+    // 날아감 · 일어나기 · 사망 · 움찔 (KnockdownClipSetup이 컨트롤러에 넣음)
+    static readonly int DownTimeId = Animator.StringToHash("DownTime");
+    const float FlinchLength = 0.4f;
+    PlayerVitals _vitals;         // 맞아 쓰러진 상태
+    int _flinchLayer = -1;
+    int _flinches;                // 지금까지 보여준 움찔
+    float _flinchFor = -1f;
     Transform _visual;            // 모델의 부모. 기울기와 급반전의 남는 각도를 여기에 줌
     Quaternion _visualRest;
-    Vector3 _visualAt;
     Vector3 _lastVelocity;
     float _lean, _yawOffset;
     Vector2 _hop, _hopVelocity;   // 톡 누름의 기우뚱
@@ -196,11 +199,8 @@ public class CCharacterAnim : MonoBehaviour
         _mover = GetComponentInParent<SimplePlayerMover>();
         if (_mover) _vitals = PlayerVitals.Of(_mover);
         _visual = transform.parent;
-        if (_visual)
-        {
-            _visualRest = _visual.localRotation;
-            _visualAt = _visual.localPosition;
-        }
+        if (_visual) _visualRest = _visual.localRotation;
+        _flinchLayer = _animator.GetLayerIndex("Flinch");
         var bones = new System.Collections.Generic.Dictionary<string, Transform>();
         foreach (var t in GetComponentsInChildren<Transform>()) bones[t.name] = t;
         string[] sides = { ".L", ".R" };
@@ -233,9 +233,9 @@ public class CCharacterAnim : MonoBehaviour
         float side = Vector3.Dot((velocity - _lastVelocity) / dt, _mover.transform.right);
         _lastVelocity = velocity;
         bool dodge = _mover.Dodging || _mover.Rising;
-        float target = _mover.Strafing || _mover.Airborne || dodge
+        float target = _mover.Strafing || _mover.Airborne || dodge || _mover.Down
             ? 0f : Mathf.Clamp(-side * leanPerAccel, -maxLean, maxLean);
-        if (_springs) _springs.sliding = dodge || _mover.Dead; // 망토 · 치마가 바닥을 뚫지 않게, 속옷은 치마색으로
+        if (_springs) _springs.sliding = dodge || _mover.Down; // 망토 · 치마가 바닥을 뚫지 않게, 속옷은 치마색으로
         _lean = Mathf.Lerp(_lean, target, 1f - Mathf.Exp(-10f * dt));
 
         // 급반전 클립은 180도를 돕니다. 나갈 방향이 180도가 아니면, 모자라는 각도를 미끄러지는 동안 마저 돌립니다
@@ -260,11 +260,6 @@ public class CCharacterAnim : MonoBehaviour
         _hop += _hopVelocity * step;
 
         _visual.localRotation = Quaternion.Euler(_hop.x, _yawOffset, _lean + _hop.y) * _visualRest;
-        // 쓰러짐: 전용 클립이 없어 몸을 통째로 뒤로 눕힘 (임시)
-        float fall = _vitals ? _vitals.Fallen : 0f;
-        fall *= fall; // 처음엔 천천히, 넘어갈수록 빠르게
-        if (fall > 0f) _visual.localRotation = Quaternion.Euler(-FallAngle * fall, 0f, 0f) * _visual.localRotation;
-        _visual.localPosition = _visualAt + Vector3.up * (FallLift * fall);
         EaseBody(dt);
         KeepFeetUp(dt);
         HoldPinned();
@@ -381,6 +376,13 @@ public class CCharacterAnim : MonoBehaviour
 
         bool pushing = _mover.Pushing;
         _held = pushing ? _held + dt : 0f;
+        Flinching(dt);
+        if (_mover.Down)
+        {
+            Downed();
+            return;
+        }
+        if (IsDown(_shown)) Cut("Idle", 0f); // 다 일어섬 (클립 끝이 대기의 첫 자세) · 다시 도전
         // 앞으로 가는 중인지. 방향 전환 중에는 몸이 아직 돌고 있으므로, 옆걸음일 때만 따짐
         bool forward = !_mover.Strafing || Vector3.Dot(velocity, _mover.transform.forward) > 0.7f * speed;
         bool blocked = pushing && speed < IdleBelow && _mover.Speed >= StartBelow; // 벽에 막혀 제자리
@@ -431,6 +433,54 @@ public class CCharacterAnim : MonoBehaviour
         if (!_mover.AimStance) _aimWarp = Mathf.MoveTowardsAngle(_aimWarp, 0f, 600f * dt);
         _aimWalk.warp = _aimWarp;
         _aimWalk.aiming = IsAim(_shown);
+    }
+
+    // ---------------- 맞음 · 쓰러짐 ----------------
+
+    static bool IsDown(string state) => state == "KnockAway" || state == "GetUp" || state == "Death" || state == "DownDie";
+
+    // 조작이 없는 동안: 맞은 뒤의 시간으로 클립의 재생 위치를 정함 (이동 코드의 거리와 맞음)
+    void Downed()
+    {
+        float clock = _vitals.KnockClock;
+        string state;
+        float at;
+        if (clock >= 0f && clock < PlayerVitals.KnockTime) (state, at) = ("KnockAway", clock / PlayerVitals.KnockTime);
+        else if (clock >= 0f && _vitals.IsDead) (state, at) = ("DownDie", (clock - PlayerVitals.KnockTime) / PlayerVitals.DownDieTime);
+        else if (clock >= 0f) (state, at) = ("GetUp", (clock - PlayerVitals.KnockTime) / PlayerVitals.GetUpTime);
+        else (state, at) = ("Death", _vitals.DownClock / PlayerVitals.DieTime);
+
+        _animator.SetFloat(DownTimeId, Mathf.Clamp01(at));
+        // 이어지는 클립끼리는 자세가 같아 바로, 서 있는 동작에서 들어갈 때는 아주 짧게 섞음
+        if (state != _shown)
+        {
+            if (IsDown(_shown)) Cut(state, 0f);
+            else Cross(state, 0.05f);
+        }
+        _pin = -1;
+        _easeAge = -1f;
+        _footHold = 0f;
+        _aimWarp = 0f;
+        _aimWalk.warp = 0f;
+        _aimWalk.aiming = false;
+    }
+
+    // 작은 공격: 하던 동작은 그대로 두고 허리 위에 움찔을 겹침
+    void Flinching(float dt)
+    {
+        if (!_vitals || _flinchLayer < 0) return;
+        if (_vitals.Flinches != _flinches)
+        {
+            _flinches = _vitals.Flinches;
+            _flinchFor = 0f;
+            _animator.Play("Flinch", _flinchLayer, 0f);
+        }
+        if (_flinchFor >= 0f)
+        {
+            _flinchFor += dt;
+            if (_flinchFor >= FlinchLength || _mover.Down) _flinchFor = -1f;
+        }
+        _animator.SetLayerWeight(_flinchLayer, _flinchFor >= 0f ? 1f : 0f);
     }
 
     // ---------------- 우클릭 조준 ----------------

@@ -179,7 +179,7 @@ public class PlayerGun : MonoBehaviour
         var mouse = Mouse.current;
         if (mouse == null || GameMenu.IsOpen || Time.timeScale <= 0f) return;
         // 빔(BeamSkill)을 쓰는 동안과 쓰러졌을 때는 쏘지 않음. 쏘던 자세도 풂
-        if (BeamSkill.AnyActive || (_mover && _mover.Dead))
+        if (BeamSkill.AnyActive || (_mover && _mover.Down))
         {
             if (_pose != null) { _pose.Aiming = false; _pose.Cancel(); }
             return;

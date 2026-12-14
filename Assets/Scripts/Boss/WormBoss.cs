@@ -47,6 +47,18 @@ public class WormBoss : MonoBehaviour
     /// <summary>몸에 닿았을 때 피해의 배수</summary>
     [System.NonSerialized] public float strike = 1f;
 
+    const float EruptTime = 0.9f;   // 땅에서 솟아난 직후로 치는 시간 (초)
+    const float EruptRadius = 3.5f; // 솟아난 자리에서 이 안에 있으면 솟는 몸에 맞은 것 (m)
+    Vector3 _eruptAt;
+    float _eruptFor;
+
+    /// <summary>머리가 땅을 뚫고 나온 자리. 그 직후 근처에서 닿으면 큰 공격</summary>
+    public void Erupt(Vector3 at)
+    {
+        _eruptAt = at;
+        _eruptFor = EruptTime;
+    }
+
     /// <summary>쫓아다니는 중이면 머리가 가는 길. 서 있으면 null</summary>
     public WormPath Path { get; private set; }
     /// <summary>길 위에서 머리 뼈가 있는 거리</summary>
@@ -200,6 +212,7 @@ public class WormBoss : MonoBehaviour
         _flop = -1f;
         stare = 0f;
         strike = 1f;
+        _eruptFor = 0f;
     }
 
     void OnDamaged(Vector3 direction)
@@ -430,6 +443,7 @@ public class WormBoss : MonoBehaviour
 
     void PlaceColliders()
     {
+        _eruptFor = Mathf.Max(0f, _eruptFor - Time.deltaTime);
         bool solid = !Target.IsDead && model.gameObject.activeSelf;
         float ground = transform.position.y;
         Vector3 shove = Vector3.zero;
@@ -463,7 +477,21 @@ public class WormBoss : MonoBehaviour
         if (!_mover || shove == Vector3.zero || GameMenu.IsOpen || _mover.Dead) return;
         _mover.Shove(Vector3.ClampMagnitude(shove, pushSpeed * Time.deltaTime));
         // 가만히 서 있을 때(싸움 시작 직후)는 닿아도 아프지 않음
-        if (Path != null && _vitals) _vitals.TakeHit(Mathf.RoundToInt(touchDamage * strike), shove);
+        if (Path == null || !_vitals) return;
+        // 큰 공격: 돌진, 또는 땅에서 솟아나는 몸. 나머지 스침은 작은 공격
+        Vector3 fromHole = _player.position - _eruptAt;
+        fromHole.y = 0f;
+        bool erupted = _eruptFor > 0f && fromHole.magnitude <= EruptRadius;
+        bool charged = strike > 1f;
+        Vector3 away = shove.normalized;
+        if (charged)
+        {
+            Vector3 ahead = _headFrame * Vector3.forward; // 달려오는 쪽으로 튕겨 나가되, 옆으로도 비켜남
+            ahead.y = 0f;
+            away += ahead.normalized;
+        }
+        else if (erupted && fromHole.sqrMagnitude > 0.01f) away = fromHole.normalized;
+        _vitals.TakeHit(Mathf.RoundToInt(touchDamage * strike), away, charged || erupted);
     }
 
     /// <summary>플레이어가 마디(a–b)에 파고든 만큼의 수평 방향</summary>
