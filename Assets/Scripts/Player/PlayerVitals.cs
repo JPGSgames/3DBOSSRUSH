@@ -80,14 +80,14 @@ public class PlayerVitals : MonoBehaviour
     }
 
     /// <summary>피해를 받음. 무적 시간이거나 쓰러졌거나 메뉴 · 연출 중이면 무시하고 false</summary>
-    public bool TakeHit(int damage)
+    public bool TakeHit(int damage, Vector3 pushed = default)
     {
         if (damage <= 0 || IsDead || _safeFor > 0f || GameMenu.IsOpen) return false;
         _damageTaken = Mathf.Min(maxHealth, _damageTaken + damage);
         _safeFor = hitInvincibleTime;
         _trailWait = 0.5f;
         _hitFlash = 1f;
-        if (_camera) _camera.HitImpact();
+        if (_camera) _camera.effects.Damaged(pushed, damage);
         if (IsDead) EnableBeam(false); // 쏘던 빔을 끊음
         return true;
     }

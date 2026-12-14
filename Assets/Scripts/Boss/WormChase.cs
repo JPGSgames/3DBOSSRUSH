@@ -130,6 +130,7 @@ public class WormChase : MonoBehaviour
 
         UpdateCrossings(dt);
         TrailDust(dt);
+        if (_act == Act.Charge) CameraEffects.Current?.Charge(_boss.HeadPosition);
         _boss.Path.Forget(_boss.headAt - _boss.BodyLength - 3f);
     }
 
@@ -231,6 +232,7 @@ public class WormChase : MonoBehaviour
         float k = Mathf.Clamp01(_windup / Mathf.Max(0.01f, chargeWindup));
         _boss.headAt = _windupAt - PullBack * Mathf.SmoothStep(0f, 1f, k);
         _boss.roar = Mathf.Min(1f, k * 2f);
+        CameraEffects.Current?.Windup(k);
         _dustTime += dt;
         if (_dustTime >= 0.06f && _crossings.Count > 0)
         {
@@ -409,10 +411,12 @@ public class WormChase : MonoBehaviour
                 {
                     c.ring ??= _hole.Take(c.point);
                     _hole.Rumble(c.ring, 1f - Mathf.Clamp01(left / 16f));
+                    CameraEffects.Current?.Rumble(c.point, 1f - Mathf.Clamp01(left / 16f));
                 }
                 if (left > 0f) continue;
                 c.ring ??= _hole.Take(c.point);
                 _hole.Burst(c.ring, coming ? 1f : 0.45f);
+                CameraEffects.Current?.Quake(c.point, coming ? 1f : 0.45f);
                 c.open = true;
             }
             else if (_boss.headAt - c.at > _boss.BodyLength) // 꼬리까지 지나감

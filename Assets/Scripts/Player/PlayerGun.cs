@@ -385,12 +385,13 @@ public class PlayerGun : MonoBehaviour
                     _headshotUntil = Time.time + headshotMarkTime;
                     Play(_headshotClip);
                 }
-                if (_cam) _cam.HitImpact();
+                if (_cam) _cam.effects.HitConfirm(headshot);
             }
             SpawnHitParticles(hit.point, hit.normal, hitBoss, headshot);
         }
 
         StepCylinder();
+        if (_cam) _cam.effects.Recoil();
         if (_pose != null) _pose.Kick();   // 코드 자세(움직일 때)의 반동. 서 있을 때는 클립이 반동을 가짐
         _audio.PlayOneShot(shotClip, volume * shotVolume);
         ShowTracer(origin, end);
