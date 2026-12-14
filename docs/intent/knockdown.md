@@ -12,9 +12,11 @@
 ## 만드는 방법
 Blender 클립 (`blender-stylized-motion`). 날아가 넘어지는 클립을 먼저 보여 주고 승인받은 뒤 나머지를 만든다.
 `C.fbx`는 c-unity의 `Tools/gunrun/build_aim2.py`에서 이어 내보낸다.
+만들면서 바꿈: `C.fbx`가 GitHub 파일 한도에 가까워져, 새 클립은 `C_down.fbx`로 따로 두었다 (`docs/CHARACTER_C.md`).
 
 ## 완료 기준
 사용자가 게임에서 직접 맞아 보고 괜찮다고 하면 완료.
+- 2026-12-14: 게임에 넣은 결과를 사용자가 승인.
 
 ## 하지 않을 것 (Out of scope)
 재장전 모션.
