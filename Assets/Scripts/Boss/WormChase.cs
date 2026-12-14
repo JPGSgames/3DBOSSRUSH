@@ -90,6 +90,7 @@ public class WormChase : MonoBehaviour
     Act _act;
     int _rested;       // 마지막 돌진 뒤 평소처럼 솟아오른 수
     float _windup, _windupAt;
+    bool _passed;      // 돌진하는 머리가 플레이어를 지나쳤는지
 
     void Awake()
     {
@@ -251,6 +252,8 @@ public class WormChase : MonoBehaviour
         _act = Act.Charge;
         _legSpeed = chargeSpeed;
         _boss.strike = chargeStrike;
+        _passed = false;
+        CameraEffects.Current?.Slam(0.75f); // 튀어나가는 순간
         var path = _boss.Path;
         Vector3 from = Ground(path.EndPoint);
         Vector3 to = _player.position - from;
@@ -451,7 +454,18 @@ public class WormChase : MonoBehaviour
         var fx = CameraEffects.Current;
         if (fx == null) return;
         Vector3 head = _boss.HeadPosition;
-        if (_act == Act.Charge) fx.Charge(head);
+        if (_act == Act.Charge)
+        {
+            fx.Charge(head);
+            // 머리가 플레이어 옆을 지나가는 순간 한 번 더, 가까이 스칠수록 크게
+            Vector3 to = _player.position - head;
+            to.y = 0f;
+            if (!_passed && Vector3.Dot(to, _boss.Path.Direction(_boss.headAt)) <= 0f)
+            {
+                _passed = true;
+                fx.Slam(Mathf.Lerp(0.45f, 1f, Mathf.InverseLerp(9f, 3f, to.magnitude)));
+            }
+        }
 
         float floor = transform.position.y;
         float height = head.y - floor;

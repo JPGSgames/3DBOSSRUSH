@@ -365,6 +365,7 @@ public class PlayerOrbitCamera : MonoBehaviour
     Quaternion _cleanRotation;
     float _cleanFov;
     bool _effectsAdded;
+    Vector3 _lockOnScreen;
 
     // 그리는 동안에만 효과를 더함: 조준(PlayerGun)과 다른 카메라 계산은 흔들리지 않은 값을 씀
     void AddEffects(ScriptableRenderContext context, Camera camera)
@@ -376,9 +377,10 @@ public class PlayerOrbitCamera : MonoBehaviour
         Vector3 position = _cleanPosition;
         Quaternion rotation = _cleanRotation;
         float fov = _cleanFov;
-        effects.Apply(ref position, ref rotation, ref fov);
+        effects.Apply(ref position, ref rotation, ref fov, ZoomAmount);
         transform.SetPositionAndRotation(position, rotation);
         _cam.fieldOfView = fov;
+        if (LockTarget != null) _lockOnScreen = _cam.WorldToScreenPoint(LockTarget.LockPoint);
         _effectsAdded = true;
     }
 
@@ -743,11 +745,8 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     void OnGUI()
     {
-        if (!Application.isPlaying || GameMenu.IsOpen) return;
-        GUI.depth = 10; // 체력바 같은 다른 화면 표시보다 뒤에
-        effects.DrawShade();
-        if (LockTarget == null || _cam == null) return;
-        Vector3 sp = _cam.WorldToScreenPoint(LockTarget.LockPoint);
+        if (!Application.isPlaying || GameMenu.IsOpen || LockTarget == null || _cam == null) return;
+        Vector3 sp = _lockOnScreen; // 흔들린 화면에서의 자리
         if (sp.z <= 0f) return;
 
         float x = sp.x, y = Screen.height - sp.y;
