@@ -18,7 +18,10 @@ using UnityEngine;
 /// - SlideStart, SlideHold: 회피 슬라이딩. 이동 코드의 슬라이딩 진행 비율로 재생
 /// - SlideEnd, SlideEndRun: 일어서기. 이동 키를 놓았으면 대기로, 누르고 있으면 달리기로
 /// 방향을 틀 때는 모델을 도는 안쪽으로 살짝 기울입니다.
-/// 우클릭으로 조준하며 걸을 때는 Idle을 틀고, 그 위에 AimWalkPose가 걸음을 만듭니다(출발 · 정지 클립을 쓰지 않음).
+/// 우클릭 조준(양손) 중에는 몸이 조준하는 쪽을 보고(SimplePlayerMover), 아래 클립을 씁니다(출발 · 정지 클립은 쓰지 않음).
+/// - AimIn: 서 있다가 두 손 자세로 (0.2초), AimHold: 겨눈 채 서 있기
+/// - AimWalkF/B/L/R: 앞 · 뒤 · 왼쪽 · 오른쪽 걸음. 이동한 거리로 재생 위치를 정함. 대각선은 가까운 클립을 고르고,
+///   남는 각도만큼 AimWalkPose가 골반과 다리를 돌려 디딘 발이 가는 방향 그대로 지나가게 함
 /// 계산은 원본 프로젝트(c-unity)의 PlayerAnimBridge에서 가져왔습니다. (docs/CHARACTER_C.md)
 /// </summary>
 [RequireComponent(typeof(Animator))]
@@ -113,10 +116,23 @@ public class CCharacterAnim : MonoBehaviour
     static readonly int LandTimeId = Animator.StringToHash("LandTime");
     static readonly int SlideTimeId = Animator.StringToHash("SlideTime");
 
+    // 조준 걸음 (build_aim2.py의 GAME_SPEED · N · IN_N과 같음. 클립을 다시 만들지 않으면 바꾸지 않음)
+    static readonly int AimPhaseId = Animator.StringToHash("AimPhase");
+    const float AimCycle = 1.74f * 40f / 60f;     // 한 주기(두 걸음)에 가는 거리 (m)
+    const float AimInLength = 12f / 60f;
+    const float AimWalkAbove = 0.25f, AimStandBelow = 0.12f;   // m/s: 걷기 시작 · 서기
+    const float AimStartPhase = 0.75f;            // 서 있다가 걷기 시작하는 지점: 두 발이 스쳐 지나는 때
+    const float AimCatchUp = 2.2f;                // 달리다 들어올 때 걸음이 종종거리지 않게 (m/s)
+    static readonly string[] AimWalks = { "AimWalkF", "AimWalkR", "AimWalkB", "AimWalkL" };
+    static readonly float[] AimYaw = { 0f, 90f, 180f, -90f };   // 위 클립들이 가는 방향 (도, 오른쪽 +)
+    const float AimSideFrom = 60f, AimBackFrom = 115f;          // 옆 · 뒤 클립으로 바뀌는 각도
+    const float AimSectorHold = 8f;               // 경계에서 왔다 갔다 하지 않게 지금 클립을 더 붙드는 각도
+
     Animator _animator;
     CCostumeSprings _springs;
     AimWalkPose _aimWalk;
-    bool _aimWalking;             // 지난 프레임에 조준 걸음이었는지
+    float _aimPhase, _aimInTime, _aimWarp;
+    int _aimDir;                  // 지금 걸음 클립 (AimWalks의 번호)
     CharacterController _body;
     SimplePlayerMover _mover;
 
@@ -290,7 +306,7 @@ public class CCharacterAnim : MonoBehaviour
     {
         if (_easeAge < 0f) return;
         _easeAge += dt;
-        if (_easeAge >= EaseEnd || _mover.Airborne || _mover.Sliding || _mover.Dodging)
+        if (_easeAge >= EaseEnd || _mover.Airborne || _mover.Sliding || _mover.Dodging || _mover.AimStance)
         {
             _easeAge = -1f;
             return;
@@ -384,13 +400,8 @@ public class CCharacterAnim : MonoBehaviour
             if (_mover.JustTurned) Turned(speed, dt);
             else Cross(pushing ? "Run" : "Idle", 0.15f); // 공격 등으로 급반전이 끊김
         }
-        else if (_mover.AimWalking) // 조준 걸음: 대기 자세 위에 AimWalkPose가 걸음을 만듦
-        {
-            if (!_aimWalking && speed > RunAbove && _shown != "Idle") _aimWalk.EnterFrom(PhaseNow());
-            Cross("Idle", 0.15f);
-        }
-        // 조준을 풀고 계속 감: 걷던 발 순서 그대로 달리기로. 자세 차이는 AimWalkPose가 서서히 없앰
-        else if (_aimWalking && pushing && _shown == "Idle") Cut("Run", _aimWalk.Phase);
+        else if (_mover.AimStance) Aim(velocity, speed, dt);
+        else if (IsAim(_shown)) LeaveAim(speed, pushing);
         else if (_shown == "RunReverseGo") Bursting(speed, pushing, forward, dt);
         else if (_shown == "Land") Landing(speed, pushing, dt);
         else if (_shown.StartsWith("LandRun")) LandingRun(speed, pushing, forward, dt);
@@ -417,7 +428,80 @@ public class CCharacterAnim : MonoBehaviour
             if (join) Push(speed, dt, ToRunFade);
             else if (speed > RunAbove && (pushing || speed >= StopAbove)) Cross("Run", 0.17f);
         }
-        _aimWalking = _aimWalk.aimWalking = _mover.AimWalking;
+        if (!_mover.AimStance) _aimWarp = Mathf.MoveTowardsAngle(_aimWarp, 0f, 600f * dt);
+        _aimWalk.warp = _aimWarp;
+        _aimWalk.aiming = IsAim(_shown);
+    }
+
+    // ---------------- 우클릭 조준 ----------------
+
+    static bool IsAim(string state) => state.StartsWith("Aim");
+
+    void Aim(Vector3 velocity, float speed, float dt)
+    {
+        bool stepping = _shown.StartsWith("AimWalk");
+        if (speed <= (stepping ? AimStandBelow : AimWalkAbove))
+        {
+            _aimWarp = Mathf.MoveTowardsAngle(_aimWarp, 0f, 300f * dt);
+            if (_shown == "AimIn")
+            {
+                _aimInTime += dt;
+                if (_aimInTime >= AimInLength) Cross("AimHold", 0.05f);
+            }
+            else if (_shown == "Idle")
+            {
+                _aimInTime = 0f;
+                Cross("AimIn", 0.06f);
+            }
+            else Cross("AimHold", 0.18f);
+            return;
+        }
+
+        Vector3 local = _mover.transform.InverseTransformDirection(velocity);
+        float heading = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;   // 몸 기준 (0 앞, 오른쪽 +)
+        if (!stepping)
+        {
+            _aimDir = AimDirection(heading);
+            // 달리던 중이면 발 순서를 이어받음
+            bool running = _shown == "Run" || _shown == "RunStart" || _shown.StartsWith("RunStop") || _shown.StartsWith("LandRun");
+            _aimPhase = running ? Mathf.Repeat(PhaseNow(), 1f) : AimStartPhase;
+            _animator.SetFloat(AimPhaseId, _aimPhase);
+            Cross(AimWalks[_aimDir], _shown == "AimHold" || _shown == "AimIn" ? 0.14f : 0.2f);
+        }
+        else if (!InSector(_aimDir, heading, AimSectorHold))
+        {
+            _aimDir = AimDirection(heading);
+            Cross(AimWalks[_aimDir], 0.18f);
+        }
+        _aimPhase = Mathf.Repeat(_aimPhase + Mathf.Min(speed, AimCatchUp) * dt / AimCycle, 1f);
+        _animator.SetFloat(AimPhaseId, _aimPhase);
+        _aimWarp = Mathf.MoveTowardsAngle(_aimWarp, Mathf.DeltaAngle(AimYaw[_aimDir], heading), 600f * dt);
+    }
+
+    static bool InSector(int dir, float heading, float margin)
+    {
+        float off = Mathf.Abs(heading);
+        switch (dir)
+        {
+            case 0: return off <= AimSideFrom + margin;
+            case 1: return heading > AimSideFrom - margin && heading < AimBackFrom + margin;
+            case 2: return off >= AimBackFrom - margin;
+            default: return heading < -AimSideFrom + margin && heading > -AimBackFrom - margin;
+        }
+    }
+
+    static int AimDirection(float heading)
+    {
+        for (int i = 0; i < 3; i++)
+            if (InSector(i, heading, 0f)) return i;
+        return 3;
+    }
+
+    // 조준을 풀었음: 계속 가면 걷던 발 순서 그대로 달리기로, 아니면 대기로
+    void LeaveAim(float speed, bool pushing)
+    {
+        if (pushing && speed > RunAbove) Cross("Run", 0.2f, _shown.StartsWith("AimWalk") ? _aimPhase * RunLength : 0f);
+        else Cross("Idle", pushing ? 0.15f : 0.28f);
     }
 
     // ---------------- 출발 ----------------

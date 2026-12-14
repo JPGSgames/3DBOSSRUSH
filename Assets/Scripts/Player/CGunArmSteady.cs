@@ -35,7 +35,7 @@ public class CGunArmSteady : MonoBehaviour
     SimplePlayerMover _mover;
     GunFirePose _fire;
     Transform _otherArm;   // 반대쪽 위팔: 몸의 좌우 방향을 잴 때 씀
-    float _weight, _limitWeight, _freeAt = -10f;
+    float _weight, _limitWeight, _freeAt = -10f, _aimedAt = -10f;
     bool _ready;
 
     void Start()
@@ -70,8 +70,11 @@ public class CGunArmSteady : MonoBehaviour
         // 몸 전체가 크게 움직이는 동작에서는 원래 팔 동작을 보여 줌
         bool free = _mover != null && (_mover.Airborne || _mover.Sliding || _mover.Dodging || _mover.Rising);
         // 우클릭 조준 중에는 팔이 조준점을 바로 따라가야 하므로 늦추지 않음
-        bool aiming = _fire != null && _fire.holdAim;
-        _weight = Mathf.MoveTowards(_weight, free || aiming ? 0f : steady, fade * dt);
+        bool aiming = _fire != null && (_fire.holdAim || _fire.TwoHanded);
+        if (aiming) _aimedAt = Time.time;
+        // 조준을 막 푼 동안에는 평균을 새 자세에 바로 맞춰 둠 (안 그러면 오른팔만 든 자세 쪽에 남아 두 손이 따로 내려옴)
+        bool settling = !aiming && Time.time - _aimedAt < 0.4f;
+        _weight = Mathf.MoveTowards(_weight, free || aiming || settling ? 0f : steady, fade * dt);
         if (free) _freeAt = Time.time;
 
         float k = 1f - Mathf.Exp(-follow * dt);
@@ -79,7 +82,8 @@ public class CGunArmSteady : MonoBehaviour
         {
             Quaternion shown = _bones[i].localRotation; // 이번 프레임 애니메이션 자세
             // 슬라이딩 · 점프 자세는 평균에 섞지 않음 (섞으면 끝난 직후 팔이 그 자세 쪽으로 끌려가 벌어짐)
-            if (!free) _mean[i] = Quaternion.Slerp(_mean[i], shown, k);
+            if (settling) _mean[i] = shown;
+            else if (!free) _mean[i] = Quaternion.Slerp(_mean[i], shown, k);
             _bones[i].localRotation = Quaternion.Slerp(shown, _mean[i], _weight);
         }
 

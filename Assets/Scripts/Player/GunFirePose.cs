@@ -13,8 +13,9 @@ using UnityEngine;
 /// - 허리 위(상체): 조준점이 팔의 범위를 넘으면 그만큼 허리를 비틀어(최대 waistMax) 총구가 그쪽을 향하게 함. 골반 · 다리는 안 돎.
 /// - 머리: 쏘는 동안 조준한 곳을 봅니다(목과 머리를 돌림). 한계는 실제 가슴 뼈 방향 기준이라 달리며 상체가 숙여져도
 ///   목이 그만큼 더 꺾이지 않습니다. 머리가 도는 속도에도 한계가 있어 조준점이 갑자기 바뀌어도 홱 돌지 않습니다.
-/// - 우클릭으로 조준하는 동안(holdAim): 서 있어도 걸어도 코드 자세로 팔을 든 채 겨눕니다. 다리는 AimWalkPose가 맡습니다.
-/// FireTwo(양손 조준 뒤 격발)도 C.fbx에 들어 있지만 아직 쓰지 않습니다. (docs/CHARACTER_C.md)
+/// - 우클릭 조준(AimStance): 두 손 자세 · 걸음은 CCharacterAnim이 트는 Aim 클립이 만듭니다. 여기서는 총구가 조준점을 향하게
+///   상체를 돌리고, 위아래는 상체와 두 팔이 나눠 맡으며, 발사 반동은 AimFire 클립을 더하기 레이어로 겹칩니다. 코드 자세 · 허리 비틀기 · 머리 돌리기는 쓰지 않습니다.
+/// FireTwo(양손 조준 뒤 격발)도 C.fbx에 들어 있지만 쓰지 않습니다. (docs/CHARACTER_C.md)
 /// 코드 자세의 수치는 임시 값입니다.
 /// </summary>
 [DefaultExecutionOrder(60)] // CCharacterAnim(50)이 자세를 다 고친 뒤, CCostumeSprings(100)가 의상을 움직이기 전
@@ -104,6 +105,19 @@ public class GunFirePose : MonoBehaviour
     [Tooltip("클립이 총을 쏘는 순간, 총구가 몸 정면에서 얼마나 벗어나 있는지 (도: 오른쪽 +, 위 +). 처음 한 번은 이 값을 쓰고, 이후에는 쏠 때마다 직접 잰 값으로 고침. 리볼버 프리팹과 클립의 권총 모양이 달라서 생기는 차이")]
     public Vector2 clipBarrelOffset = new Vector2(17f, -1f);
 
+    [Header("우클릭 조준: 두 손 (임시 값)")]
+    public string aimLayerName = "AimFire";
+    [Tooltip("총구를 조준점으로 맞추는 보정이 켜지고 꺼지는 시간 (초). AimIn 클립 길이에 맞춤")]
+    public float aimBlendTime = 0.2f;
+    [Tooltip("위아래로 겨눌 수 있는 최대 각도 (도)")]
+    public float aimPitchLimit = 45f;
+    [Tooltip("위아래 각도 중 상체(허리 · 가슴)가 맡는 비율. 나머지는 두 팔이 듦. 1이면 상체만 젖혀져 높이 겨눌 때 허리가 뒤로 꺾임")]
+    [Range(0f, 1f)] public float aimTorsoShare = 0.35f;
+    [Tooltip("팔이 든 각도 중 머리도 따라 보는 비율")]
+    [Range(0f, 1f)] public float aimHeadShare = 0.4f;
+    [Tooltip("상체가 좌우로 돌 수 있는 최대 각도 (도). 몸이 조준하는 쪽으로 도는 동안 먼저 따라감")]
+    public float aimYawLimit = 50f;
+
     /// <summary>총구로 겨눌 곳 (월드). PlayerGun이 매 프레임 넣어 줌</summary>
     [HideInInspector] public Vector3 aimPoint;
 
@@ -121,8 +135,10 @@ public class GunFirePose : MonoBehaviour
         }
     }
 
-    /// <summary>코드 자세의 팔이 다 올라가 쏠 수 있는지</summary>
-    public bool Ready => _weight >= 0.95f;
+    /// <summary>두 손 조준 자세를 쓰는 중인지</summary>
+    public bool TwoHanded => _aimLayer >= 0 && _mover != null && _mover.AimStance && !_cancelled;
+    /// <summary>팔이 다 올라가 쏠 수 있는지</summary>
+    public bool Ready => TwoHanded ? _aim >= 0.7f : _weight >= 0.95f;
     /// <summary>코드 자세가 얼마나 적용되는지 (0~1)</summary>
     public float Weight => _weight;
     /// <summary>서 있는 정도 (1 서 있음 ~ 0 움직임)</summary>
@@ -134,7 +150,7 @@ public class GunFirePose : MonoBehaviour
     /// <summary>총구가 가리키는 방향과 조준점 방향의 차이 (도). 총알은 조준점으로 나가므로 0에 가까워야 어긋나지 않음</summary>
     public float MuzzleToAim => _muzzle == null ? 0f : Vector3.Angle(_muzzle.forward, aimPoint - _muzzle.position);
     /// <summary>서 있을 때 클립을 시작해서 총이 나가기까지 걸리는 시간 (움직일 때는 0). 정지 포즈에서 이어 쏘면 그만큼 짧음</summary>
-    public float ShotLead => _stand >= 0.5f && _animator != null && _bodyLayer >= 0 ? shotTime - (_held ? chainStart : 0f) : 0f;
+    public float ShotLead => !TwoHanded && _stand >= 0.5f && _animator != null && _bodyLayer >= 0 ? shotTime - (_held ? chainStart : 0f) : 0f;
 
     SimplePlayerMover _mover;
     Animator _animator;
@@ -148,7 +164,12 @@ public class GunFirePose : MonoBehaviour
     bool _headLookValid;
     float _twist, _twistVelocity;   // 허리 위를 비튼 각도 (도, 오른쪽 +)
     int _twistSide;                 // 바로 뒤를 겨눌 때 어느 쪽으로 비틀던 중인지 (-1, 0, 1). 뒤를 지날 때 반대쪽으로 확 돌지 않게
-    int _bodyLayer = -1;
+    int _bodyLayer = -1, _aimLayer = -1;
+    float _aim;                 // 두 손 조준의 총구 맞춤이 적용되는 정도 (0~1)
+    float _shotAt = -10f;       // 두 손으로 마지막으로 쏜 시각
+    Vector3 _aimBarrel;         // 조준 클립에서 총구가 향하는 방향 (몸 기준, 반동 없을 때 잰 값)
+    bool _aimBarrelKnown;
+    const float AimShotLength = 24f / 60f;
     bool _aiming, _cancelled, _heldAim;   // _heldAim: 우클릭 조준을 풀고 아직 팔을 내리는 중
     float _weight, _kick, _stand = 1f;
     float _armLength;
@@ -170,6 +191,8 @@ public class GunFirePose : MonoBehaviour
         if (_animator != null)
         {
             _bodyLayer = _animator.GetLayerIndex(bodyLayerName);
+            _aimLayer = _animator.GetLayerIndex(aimLayerName);
+            if (_aimLayer < 0) Debug.LogWarning("GunFirePose: Animator에 " + aimLayerName + " 레이어가 없어 두 손 조준을 쓰지 않습니다. (Tools ▸ Gun ▸ Set Up Fire Clips)");
             if (_bodyLayer < 0) Debug.LogWarning("GunFirePose: Animator에 " + bodyLayerName + " 레이어가 없어 서 있을 때도 코드 자세를 씁니다. (Tools ▸ Gun ▸ Set Up Fire Clips)");
         }
         // 메시와 이름이 같은 뼈가 있어서 렌더러가 붙은 것은 건너뜀
@@ -242,7 +265,16 @@ public class GunFirePose : MonoBehaviour
     }
 
     /// <summary>발사 순간: 코드 자세는 총구가 튀어 오르고 팔이 밀림 (클립이 도는 중에는 클립이 반동을 가짐)</summary>
-    public void Kick() => _kick = 1f;
+    public void Kick()
+    {
+        if (!TwoHanded)
+        {
+            _kick = 1f;
+            return;
+        }
+        _shotAt = Time.time;
+        _animator.Play("AimFire", _aimLayer, 0f);   // 상태 이름 (GunClipSetup.AimLayer)
+    }
 
     /// <summary>슬라이딩 · 점프가 시작됨: 격발을 끊고 빠르게 내림</summary>
     public void Cancel()
@@ -253,6 +285,7 @@ public class GunFirePose : MonoBehaviour
         _clipActive = false;
         _held = false;
         _blendAge = -1f;
+        _shotAt = -10f;
     }
 
     void LateUpdate()
@@ -262,14 +295,23 @@ public class GunFirePose : MonoBehaviour
 
         if (dt > 0f)
         {
-            float target = _aiming && !_cancelled ? 1f : 0f;
-            _heldAim = holdAim || (_heldAim && _weight > 0f);
+            bool two = TwoHanded;
+            _aim = Mathf.MoveTowards(_aim, two ? 1f : 0f, dt / Mathf.Max(0.01f, aimBlendTime));
+            if (two)
+            {
+                // 두 손 자세는 클립이 만듦: 한 손 코드 자세 · FireOne은 내려 둠 (조준을 풀 때 한 손 자세가 잠깐 나오지 않게)
+                _weight = 0f;
+                _clipActive = _held = false;
+                _heldAim = false;
+            }
+            float target = _aiming && !_cancelled && !two ? 1f : 0f;
+            _heldAim = (holdAim && !two) || (_heldAim && _weight > 0f);
             float time = _cancelled ? cancelTime : target > _weight ? (holdAim ? aimRaiseTime : raiseTime) : _heldAim ? Mathf.Max(lowerTime, aimLowerTime) : lowerTime;
             _weight = Mathf.MoveTowards(_weight, target, dt / Mathf.Max(0.01f, time));
             _kick *= Mathf.Exp(-kickDecay * dt);
             float standTarget = !holdAim && _mover.Speed < moveSpeed && !_mover.Pushing ? 1f : 0f;
             _stand = Mathf.MoveTowards(_stand, standTarget, dt / 0.15f);
-            float headTarget = _aiming && !_cancelled ? 1f : 0f;
+            float headTarget = _aiming && !_cancelled && !two ? 1f : 0f;
             _headWeight = Mathf.MoveTowards(_headWeight, headTarget,
                 dt / Mathf.Max(0.01f, headTarget > _headWeight ? headRaiseTime : headLowerTime));
             UpdateHold();
@@ -282,9 +324,12 @@ public class GunFirePose : MonoBehaviour
         {
             if (dt > 0f)
                 _layerWeight = Mathf.MoveTowards(_layerWeight, _clipActive ? 1f : 0f, dt / Mathf.Max(0.01f, layerFade));
-            clipWeight = _layerWeight * _stand;
+            clipWeight = _layerWeight * _stand * (1f - _aim);
             _animator.SetLayerWeight(_bodyLayer, clipWeight);
         }
+        // 두 손 반동 레이어는 쏜 직후에만 켬
+        if (_aimLayer >= 0)
+            _animator.SetLayerWeight(_aimLayer, Time.time - _shotAt < AimShotLength + 0.05f ? _aim : 0f);
         bool clipPose = clipWeight > 0.001f && _clipActive;
         float since = clipPose ? Time.time - _clipStart : 0f;
         // 격발 직전(반동 전)의 총구 방향을 재 둠: 보정의 기준이 됨. 허리를 비틀기 전(애니메이션 그대로)에 재야 함.
@@ -301,8 +346,9 @@ public class GunFirePose : MonoBehaviour
         if (clipPose) AimClip(clipWeight * ArmRaised(since), aimPoint);
 
         // 코드 자세: 움직이는 만큼
-        float procedural = Mathf.SmoothStep(0f, 1f, _weight) * (_bodyLayer >= 0 ? 1f - _stand : 1f);
+        float procedural = Mathf.SmoothStep(0f, 1f, _weight) * (_bodyLayer >= 0 ? 1f - _stand : 1f) * (1f - _aim);
         if (procedural > 0.001f) Apply(procedural, _kick, aimPoint);
+        if (_aim > 0.001f) AimUpperBody(Mathf.SmoothStep(0f, 1f, _aim), aimPoint);
 
         // 다음 발로 이어 붙인 직후: 이전 프레임의 자세에서 섞어 넘어감
         ChainBlend(dt);
@@ -397,7 +443,7 @@ public class GunFirePose : MonoBehaviour
     /// </summary>
     void UpdateWaist(float dt)
     {
-        bool on = _aiming && !_cancelled && _spine != null;
+        bool on = _aiming && !_cancelled && !TwoHanded && _spine != null;
         float goal = 0f;
         if (!on) _twistSide = 0;
         else
@@ -435,6 +481,59 @@ public class GunFirePose : MonoBehaviour
         float share = _chest != null ? 0.5f : 1f;
         if (_spine) _spine.rotation = Quaternion.AngleAxis(_twist * share, up) * _spine.rotation;
         if (_chest) _chest.rotation = Quaternion.AngleAxis(_twist * share, up) * _chest.rotation;
+    }
+
+    /// <summary>
+    /// 두 손 조준: 조준 클립은 총을 몸 정면 수평으로 들고 있으므로, 그 방향에서 조준점까지의 차이를 맞춤.
+    /// 좌우는 허리 · 가슴이 반씩 돌고, 위아래는 상체(aimTorsoShare)와 두 팔이 나눠 맡음. 팔은 오른팔을 어깨에서 들고
+    /// 왼손은 그만큼 따라가게 해(TwoBone) 두 손이 벌어지지 않게 함.
+    /// 총구 방향은 반동이 없을 때 잰 값을 기준으로 삼아, 클립의 반동은 그대로 남음
+    /// </summary>
+    void AimUpperBody(float weight, Vector3 aim)
+    {
+        if (_spine == null || _chest == null) return;
+        Transform body = _mover.transform;
+        bool calm = _aim >= 0.99f && Time.time - _shotAt > AimShotLength + 0.1f && !_animator.IsInTransition(0);
+        if (calm)
+        {
+            Vector3 measured = body.InverseTransformDirection(_muzzle.forward);
+            _aimBarrel = _aimBarrelKnown ? Vector3.Slerp(_aimBarrel, measured, 0.1f) : measured;
+            _aimBarrelKnown = true;
+        }
+        Vector3 barrel = _aimBarrelKnown ? _aimBarrel : body.InverseTransformDirection(_muzzle.forward);
+        Vector3 to = aim - _muzzle.position;
+        if (to.sqrMagnitude < 0.25f) return;
+        YawPitch(barrel, out float by, out float bp);
+        YawPitch(body.InverseTransformDirection(to), out float wy, out float wp);
+        float yaw = Mathf.Clamp(Mathf.DeltaAngle(by, wy), -aimYawLimit, aimYawLimit);
+        float pitch = Mathf.Clamp(wp - bp, -aimPitchLimit, aimPitchLimit);
+        Vector3 side = body.rotation * (Quaternion.Euler(0f, by + yaw, 0f) * Vector3.right);
+        bool arms = _upperArmL != null && _foreArmL != null && _handL != null;
+        float torso = arms ? aimTorsoShare : 1f;
+        Quaternion turn = Quaternion.AngleAxis(-pitch * torso * weight, side) * Quaternion.AngleAxis(yaw * weight, body.up);
+        Quaternion half = Quaternion.Slerp(Quaternion.identity, turn, 0.5f);
+        _spine.rotation = half * _spine.rotation;
+        _chest.rotation = half * _chest.rotation;
+        if (!arms) return;
+
+        LiftArms(-pitch * (1f - torso) * weight, side);
+        // 상체와 팔이 돌면 총구 자리도 옮겨 가므로, 새 자리에서 본 각도의 차이를 한 번 더 맞춤
+        YawPitch(body.InverseTransformDirection(aim - _muzzle.position), out _, out float wp2);
+        LiftArms(-(Mathf.Clamp(wp2 - bp, -aimPitchLimit, aimPitchLimit) - pitch) * weight, side);
+    }
+
+    // 두 손을 붙인 채 팔을 side 축으로 degrees만큼 돌림 (음수가 위): 오른팔은 어깨에서, 왼손은 오른손을 따라감
+    void LiftArms(float degrees, Vector3 side)
+    {
+        if (Mathf.Abs(degrees) < 0.01f) return;
+        Quaternion lift = Quaternion.AngleAxis(degrees, side);
+        Vector3 grip = _handL.position - _hand.position;          // 오른손에서 왼손까지
+        Vector3 elbow = _foreArmL.position - _upperArmL.position;
+        Quaternion handTurn = _handL.rotation;
+        _upperArm.rotation = lift * _upperArm.rotation;
+        TwoBone(_upperArmL, _foreArmL, _handL, _hand.position + lift * grip, lift * elbow);
+        _handL.rotation = lift * handTurn;
+        if (_neck != null) _neck.rotation = Quaternion.AngleAxis(degrees * aimHeadShare, side) * _neck.rotation;
     }
 
     /// <summary>
