@@ -133,8 +133,12 @@ public class CCharacterAnim : MonoBehaviour
     float _airTime, _fallSpeed;
     float _landTime, _landDist, _landDepth;
 
+    const float FallAngle = 86f;  // 쓰러지며 눕는 각도 (도)
+    const float FallLift = 0.16f; // 누웠을 때 등이 바닥에 파묻히지 않게 올리는 높이 (m)
+    PlayerVitals _vitals;         // 쓰러진 정도
     Transform _visual;            // 모델의 부모. 기울기와 급반전의 남는 각도를 여기에 줌
     Quaternion _visualRest;
+    Vector3 _visualAt;
     Vector3 _lastVelocity;
     float _lean, _yawOffset;
     Vector2 _hop, _hopVelocity;   // 톡 누름의 기우뚱
@@ -174,8 +178,13 @@ public class CCharacterAnim : MonoBehaviour
         if (!TryGetComponent(out _aimWalk)) _aimWalk = gameObject.AddComponent<AimWalkPose>(); // 우클릭 조준 걸음
         _body = GetComponentInParent<CharacterController>();
         _mover = GetComponentInParent<SimplePlayerMover>();
+        if (_mover) _vitals = PlayerVitals.Of(_mover);
         _visual = transform.parent;
-        if (_visual) _visualRest = _visual.localRotation;
+        if (_visual)
+        {
+            _visualRest = _visual.localRotation;
+            _visualAt = _visual.localPosition;
+        }
         var bones = new System.Collections.Generic.Dictionary<string, Transform>();
         foreach (var t in GetComponentsInChildren<Transform>()) bones[t.name] = t;
         string[] sides = { ".L", ".R" };
@@ -210,7 +219,7 @@ public class CCharacterAnim : MonoBehaviour
         bool dodge = _mover.Dodging || _mover.Rising;
         float target = _mover.Strafing || _mover.Airborne || dodge
             ? 0f : Mathf.Clamp(-side * leanPerAccel, -maxLean, maxLean);
-        if (_springs) _springs.sliding = dodge; // 망토 · 치마가 바닥을 뚫지 않게, 속옷은 치마색으로
+        if (_springs) _springs.sliding = dodge || _mover.Dead; // 망토 · 치마가 바닥을 뚫지 않게, 속옷은 치마색으로
         _lean = Mathf.Lerp(_lean, target, 1f - Mathf.Exp(-10f * dt));
 
         // 급반전 클립은 180도를 돕니다. 나갈 방향이 180도가 아니면, 모자라는 각도를 미끄러지는 동안 마저 돌립니다
@@ -235,6 +244,11 @@ public class CCharacterAnim : MonoBehaviour
         _hop += _hopVelocity * step;
 
         _visual.localRotation = Quaternion.Euler(_hop.x, _yawOffset, _lean + _hop.y) * _visualRest;
+        // 쓰러짐: 전용 클립이 없어 몸을 통째로 뒤로 눕힘 (임시)
+        float fall = _vitals ? _vitals.Fallen : 0f;
+        fall *= fall; // 처음엔 천천히, 넘어갈수록 빠르게
+        if (fall > 0f) _visual.localRotation = Quaternion.Euler(-FallAngle * fall, 0f, 0f) * _visual.localRotation;
+        _visual.localPosition = _visualAt + Vector3.up * (FallLift * fall);
         EaseBody(dt);
         KeepFeetUp(dt);
         HoldPinned();

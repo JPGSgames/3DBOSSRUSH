@@ -1,0 +1,203 @@
+// 맵과 보스를 캐릭터 C(Test/Toon)와 같은 그림체로 맞추는 셰이더 (URP).
+// - 명암: C와 같은 2단 명암 + 보랏빛 그림자색. 받는 그림자도 검게 죽지 않고 같은 그림자색이 됩니다.
+// - 텍스처: 실사 텍스처의 자잘한 얼룩은 지우고(밉맵을 흐리게 읽음) 줄눈 같은 굵은 선만 남겨 그림처럼 보이게 합니다.
+// - 높이 그라데이션: 벽 아래는 밝고 위로 갈수록 어두워지는 배경 그림 느낌.
+// - 보스용: 테두리 빛(rim), 딱 떨어지는 반사광(spec, 눈의 하이라이트), 발광, 외곽선.
+// 수치는 모두 눈으로 맞춘 임시 값입니다.
+Shader "Stylized/AnimeSurface"
+{
+    Properties
+    {
+        [MainTexture] _BaseMap ("Texture (회색 무늬)", 2D) = "white" {}
+        [MainColor] _BaseColor ("Color", Color) = (1, 1, 1, 1)
+        _TexBlur ("Texture blur (mip bias)", Range(0, 8)) = 3
+        _ToneVar ("Keep tile-to-tile brightness", Range(0, 1)) = 0.6
+        _LineRatio ("Line: darker than this share of the blurred texture", Range(0, 1)) = 0
+        _LineColor ("Line color (multiplier)", Color) = (0.45, 0.42, 0.5, 1)
+
+        _ShadeColor ("Shade Color", Color) = (0.55, 0.52, 0.68, 1)
+        _ShadeThreshold ("Shade Threshold", Range(0, 1)) = 0.5
+        _ShadeSoftness ("Shade Softness", Range(0.001, 0.5)) = 0.04
+        _Ambient ("Sky light share", Range(0, 1)) = 0.15
+
+        _GradBottom ("Gradient bottom height (m, world)", Float) = 0
+        _GradTop ("Gradient top height (m, world)", Float) = 10
+        _GradLow ("Gradient bottom color", Color) = (1, 1, 1, 1)
+        _GradHigh ("Gradient top color", Color) = (1, 1, 1, 1)
+
+        _RimColor ("Rim Color", Color) = (0, 0, 0, 1)
+        _RimPower ("Rim Width", Range(0.01, 1)) = 0.3
+        _SpecColor ("Highlight Color", Color) = (0, 0, 0, 1)
+        _SpecSize ("Highlight Size", Range(0, 1)) = 0.1
+        _SpecFromView ("Highlight from camera (catchlight)", Range(0, 1)) = 0
+        [HDR] _EmissionColor ("Emission", Color) = (0, 0, 0, 1)
+
+        _OutlineColor ("Outline Color", Color) = (0.08, 0.06, 0.1, 1)
+        _OutlineWidth ("Outline Width (m)", Range(0, 0.2)) = 0
+    }
+
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "Queue" = "Geometry" "RenderPipeline" = "UniversalPipeline" }
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        TEXTURE2D(_BaseMap);
+        SAMPLER(sampler_BaseMap);
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
+            half4 _BaseColor;
+            float _TexBlur, _ToneVar, _LineRatio;
+            half4 _LineColor;
+            half4 _ShadeColor;
+            float _ShadeThreshold, _ShadeSoftness, _Ambient;
+            float _GradBottom, _GradTop;
+            half4 _GradLow, _GradHigh;
+            half4 _RimColor;
+            float _RimPower;
+            half4 _SpecColor;
+            float _SpecSize, _SpecFromView;
+            half4 _EmissionColor;
+            half4 _OutlineColor;
+            float _OutlineWidth;
+            // URP Lit의 그림자 · 깊이 패스가 읽는 값
+            float _Cutoff;
+        CBUFFER_END
+        ENDHLSL
+
+        Pass
+        {
+            Name "AnimeForward"
+            Tags { "LightMode" = "UniversalForward" }
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fog
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                float2 uv : TEXCOORD2;
+                float fog : TEXCOORD3;
+            };
+
+            Varyings vert(Attributes input)
+            {
+                Varyings o;
+                o.positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
+                o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                o.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                o.fog = ComputeFogFactor(o.positionCS.z);
+                return o;
+            }
+
+            half Luma(half3 c) { return dot(c, half3(0.299, 0.587, 0.114)); }
+
+            half4 frag(Varyings input, bool front : SV_IsFrontFace) : SV_Target
+            {
+                // 텍스처: 흐리게 읽은 밝기로 판마다의 밝기 차이만 남기고, 원래보다 확 어두운 곳은 줄눈 선으로
+                half3 sharp = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb;
+                half3 soft = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, input.uv, _TexBlur).rgb;
+                // 텍스처 전체의 평균 밝기 (가장 작은 밉맵) 대비 밝기: 회색 텍스처라도 색은 _BaseColor 그대로
+                half mean = max(0.01h, Luma(SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, input.uv, 12).rgb));
+                half tone = lerp(1.0h, Luma(soft) / mean, _ToneVar);
+                half seam = _LineRatio > 0 ? saturate((Luma(soft) * _LineRatio - Luma(sharp)) / max(0.02h, Luma(soft) * 0.12h)) : 0;
+                half3 albedo = _BaseColor.rgb * tone;
+                albedo = lerp(albedo, albedo * _LineColor.rgb, seam);
+
+                float g = saturate((input.positionWS.y - _GradBottom) / max(0.01, _GradTop - _GradBottom));
+                albedo *= lerp(_GradLow.rgb, _GradHigh.rgb, g);
+
+                float3 n = normalize(front ? input.normalWS : -input.normalWS);
+                float3 v = normalize(GetWorldSpaceViewDir(input.positionWS));
+                Light light = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
+                float ndl = dot(n, light.direction) * 0.5 + 0.5;
+                float lit = smoothstep(_ShadeThreshold - _ShadeSoftness, _ShadeThreshold + _ShadeSoftness, ndl)
+                            * smoothstep(0.3, 0.7, light.shadowAttenuation);
+
+                half3 lightColor = min(light.color, half3(1.1, 1.1, 1.1));
+                half3 tint = lerp(_ShadeColor.rgb, half3(1, 1, 1), lit) * lightColor;
+                half3 sky = SampleSH(n);
+                half3 color = albedo * lerp(tint, tint + sky, _Ambient);
+
+                // 테두리 빛: 그림자 쪽에서도 보이도록 조금은 남김
+                float rim = smoothstep(1 - _RimPower, 1 - _RimPower + 0.08, 1 - saturate(dot(n, v)));
+                color += _RimColor.rgb * rim * lerp(0.45, 1, lit);
+
+                // 딱 떨어지는 하이라이트: 해 방향 또는 카메라 왼쪽 위에서 비추는 눈동자 하이라이트
+                float3 catchDir = normalize(mul((float3x3)UNITY_MATRIX_I_V, float3(-0.22, 0.28, 1)));
+                float3 specDir = normalize(lerp(light.direction, catchDir, _SpecFromView));
+                float3 h = normalize(specDir + v);
+                float spec = smoothstep(1 - _SpecSize * 0.2, 1 - _SpecSize * 0.2 + 0.004, dot(n, h));
+                color += _SpecColor.rgb * spec * lerp(lit, 1, _SpecFromView);
+
+                color += _EmissionColor.rgb;
+                color = MixFog(color, input.fog);
+                return half4(color, 1);
+            }
+            ENDHLSL
+        }
+
+        // 뒤집힌 껍데기 외곽선 (두께 0이면 그리지 않음)
+        Pass
+        {
+            Name "Outline"
+            Tags { "LightMode" = "SRPDefaultUnlit" }
+            Cull Front
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_fog
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float fog : TEXCOORD0;
+            };
+
+            Varyings vert(Attributes input)
+            {
+                Varyings o;
+                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                positionWS += TransformObjectToWorldNormal(input.normalOS) * _OutlineWidth;
+                o.positionCS = _OutlineWidth > 0 ? TransformWorldToHClip(positionWS) : float4(0, 0, -2, 1);
+                o.fog = ComputeFogFactor(o.positionCS.z);
+                return o;
+            }
+
+            half4 frag(Varyings input) : SV_Target
+            {
+                return half4(MixFog(_OutlineColor.rgb, input.fog), 1);
+            }
+            ENDHLSL
+        }
+
+        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        UsePass "Universal Render Pipeline/Lit/DepthOnly"
+        UsePass "Universal Render Pipeline/Lit/DepthNormals"
+    }
+}

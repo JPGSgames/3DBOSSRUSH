@@ -34,7 +34,7 @@ public class PlayerOrbitCamera : MonoBehaviour
     public bool invertY = false;
 
     [Header("Zoom")]
-    public float distance = 6f;
+    public float distance = 4.3f;
     public float minDistance = 2f;
     public float maxDistance = 15f;
     public float zoomSpeed = 0.01f;
@@ -76,13 +76,13 @@ public class PlayerOrbitCamera : MonoBehaviour
     // 아래 값은 모두 임시 값
     [Header("Lock-On 구도 (임시 값)")]
     [Tooltip("카메라가 플레이어 뒤로 물러나는 기본 거리 (m)")]
-    public float lockBackDistance = 4.8f;
+    public float lockBackDistance = 3.7f;
     [Tooltip("보스 키 1 m마다 더 물러나는 거리 (m)")]
     public float lockBackPerBossHeight = 0.45f;
     [Tooltip("보스가 화면에 안 들어와 물러날 때의 최대 거리 (m)")]
-    public float lockMaxBackDistance = 11f;
+    public float lockMaxBackDistance = 9f;
     [Tooltip("바닥에서 카메라까지의 기본 높이 (m)")]
-    public float lockHeight = 2.9f;
+    public float lockHeight = 2.5f;
     [Tooltip("보스 키 1 m마다 더 올라가는 높이 (m)")]
     public float lockHeightPerBossHeight = 0.1f;
     [Tooltip("플레이어 발이 놓이는 화면 높이 (0 = 아래 끝, 1 = 위 끝)")]
@@ -315,7 +315,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             var hit = _hits[i];
-            if (hit.transform.IsChildOf(target)) continue;
+            if (hit.transform.IsChildOf(target) || hit.collider.GetComponentInParent<BossTarget>()) continue;
             if (hit.point.y > best && hit.point.y <= _pivot.y) best = hit.point.y;
         }
         return best > float.NegativeInfinity ? best : fallback;
@@ -662,7 +662,8 @@ public class PlayerOrbitCamera : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             var h = _hits[i];
-            if (h.distance <= 0f || h.normal.y < groundNormalY || h.transform.IsChildOf(target)) continue;
+            if (h.distance <= 0f || h.normal.y < groundNormalY || h.transform.IsChildOf(target)
+                || h.collider.GetComponentInParent<BossTarget>()) continue; // 보스의 등은 바닥이 아님
             nearest = Mathf.Min(nearest, Mathf.Max(h.distance, 0.1f));
         }
         return nearest;

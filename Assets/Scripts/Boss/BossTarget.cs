@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 보스: 락온 대상, 체력, 피격 반응(빨간색 + 뒤로 젖혀짐), 머리 위 체력바.
+/// 보스: 락온 대상, 체력, 피격 반응(빨간색 + 뒤로 젖혀짐), 화면 위쪽 체력바.
 /// 활성화된 보스는 자동으로 목록에 등록됩니다.
 /// </summary>
 public class BossTarget : MonoBehaviour
@@ -16,20 +16,34 @@ public class BossTarget : MonoBehaviour
     [Header("Health")]
     public int maxHealth = 100;
 
-    [Header("Head (임시 값: 보스 모델이 생기면 머리 위치에 맞춰 바꿔야 함)")]
+    [Header("Head (headTest가 없는 보스만. 임시 값)")]
     [Tooltip("키의 위쪽에서 이 비율만큼이 머리 (0.25 = 위 25%)")]
     [Range(0.05f, 0.5f)] public float headRatio = 0.25f;
 
     [Header("Hit Reaction")]
     public Color hitColor = new Color(1f, 0.08f, 0.05f, 1f);
+    [Tooltip("맞았을 때 hitColor로 물드는 정도 (1 = 완전히)")]
+    [Range(0f, 1f)] public float hitTint = 1f;
     public float flashTime = 0.15f;
     [Tooltip("맞았을 때 뒤로 젖혀지는 최대 각도")]
     public float tiltAngle = 14f;
     public float tiltTime = 0.35f;
 
-    public Vector3 LockPoint => transform.position + lockOffset;
+    /// <summary>끄면 오브젝트를 기울이지 않음 (WormBoss처럼 스스로 움직이는 몸)</summary>
+    [System.NonSerialized] public bool useBodyTilt = true;
+    /// <summary>헤드샷 판정(맞은 곳, 총알 방향). 있으면 높이 대신 이것으로 판정 (지렁이는 눈)</summary>
+    [System.NonSerialized] public System.Func<RaycastHit, Vector3, bool> headTest;
+    /// <summary>체력바가 나타난 정도 (등장 연출에서 0 → 1로 차오름)</summary>
+    [System.NonSerialized] public float barReveal = 1f;
+
+    /// <summary>피해를 받음 (공격이 날아간 수평 방향)</summary>
+    public event System.Action<Vector3> Damaged;
+    /// <summary>저장 불러오기 / 새 게임으로 체력이 바뀜</summary>
+    public event System.Action Restored;
+
+    public Vector3 LockPoint => _scripted ? _lockPoint : transform.position + lockOffset;
     // 카메라가 락온 구도를 잡을 때 쓰는 크기. 맞아서 젖혀져도 흔들리지 않게 원래 자세 기준
-    public Vector3 Feet => (_posed ? _basePosition : transform.position) + Vector3.down * _feetOffset;
+    public Vector3 Feet => _scripted ? _feet : (_posed ? _basePosition : transform.position) + Vector3.down * _feetOffset;
     public float Height => _headHeight + _feetOffset;
     public float Radius => _radius;
     public int DamageTaken { get; private set; }
@@ -37,9 +51,12 @@ public class BossTarget : MonoBehaviour
     public bool IsDead => DamageTaken >= maxHealth;
 
     const float FallTime = 0.6f;
+    const float DangerShare = 0.3f; // 체력이 이 비율 이하이면 막대가 뜀
 
     Collider _collider;
     float _headHeight, _feetOffset, _radius;
+    bool _scripted;        // 크기와 락온 지점을 SetBody로 받는 보스
+    Vector3 _lockPoint, _feet;
 
     readonly List<Material> _materials = new List<Material>();
     readonly List<Color> _baseColors = new List<Color>();
@@ -53,6 +70,11 @@ public class BossTarget : MonoBehaviour
     Vector3 _fallDirection;
     float _reactionTime;
     float _shownHealth;   // 체력바의 줄어드는 잔상
+    float _trailWait;     // 잔상이 줄기 시작할 때까지 남은 시간
+    float _barFlash;      // 맞은 직후 막대가 번쩍이는 정도
+    float _beat;          // 위험할 때 박동의 위상
+    float _barFade = 1f;  // 쓰러지면 체력바가 사라짐
+    GUIStyle _nameStyle;
 
     void Awake()
     {
@@ -73,17 +95,36 @@ public class BossTarget : MonoBehaviour
     void OnEnable() { if (!All.Contains(this)) All.Add(this); }
     void OnDisable() => All.Remove(this);
 
-    /// <summary>맞은 점이 머리 높이인지. 젖혀지기 전의 원래 자세 기준</summary>
-    public bool IsHeadHit(Vector3 point) => point.y >= Feet.y + Height * (1f - headRatio);
+    /// <summary>움직이는 몸의 바닥 위치, 크기(바닥부터 높이 · 반지름), 락온 지점을 알려 줌</summary>
+    public void SetBody(Vector3 feet, float height, float radius, Vector3 lockPoint)
+    {
+        _scripted = true;
+        _feet = feet;
+        _headHeight = height;
+        _feetOffset = 0f;
+        _radius = radius;
+        _lockPoint = lockPoint;
+    }
+
+    /// <summary>헤드샷인지. headTest가 없으면 젖혀지기 전의 원래 자세에서 높이로 판정</summary>
+    public bool IsHeadHit(RaycastHit hit, Vector3 direction) => headTest != null
+        ? headTest(hit, direction)
+        : hit.point.y >= Feet.y + Height * (1f - headRatio);
 
     public void TakeHit(int damage, Vector3 hitDirection)
     {
         if (IsDead) return;
         DamageTaken += damage;
         Flash();
+        _trailWait = 0.5f;
+        // 세게 맞을수록 크게: 총 한 발은 절반, 헤드샷은 끝까지, 빔처럼 잘게 이어지는 피해는 약하게
+        _barFlash = Mathf.Max(_barFlash, Mathf.Clamp01(damage / 20f));
+
+        hitDirection.y = 0f;
+        Damaged?.Invoke(hitDirection.normalized);
+        if (!useBodyTilt) return;
 
         BeginPose();
-        hitDirection.y = 0f;
         _fallDirection = hitDirection.sqrMagnitude > 0.001f ? hitDirection.normalized : -transform.forward;
         _reactionTime = 0f;
 
@@ -98,8 +139,11 @@ public class BossTarget : MonoBehaviour
         EndPose();
         DamageTaken = damage;
         _shownHealth = Health;
+        _trailWait = _barFlash = 0f;
+        _barFade = IsDead ? 0f : 1f;
         if (_collider) _collider.enabled = !IsDead;
-        if (IsDead)
+        Restored?.Invoke();
+        if (IsDead && useBodyTilt)
         {
             BeginPose();
             _fallDirection = -(_baseRotation * Vector3.forward);
@@ -111,7 +155,12 @@ public class BossTarget : MonoBehaviour
     void Update()
     {
         if (_flashing && Time.time >= _flashUntil) EndFlash();
-        _shownHealth = Mathf.MoveTowards(_shownHealth, Health, maxHealth * 0.5f * Time.deltaTime);
+        _barFlash = Mathf.MoveTowards(_barFlash, 0f, Time.deltaTime / 0.45f);
+        _beat = Mathf.Repeat(_beat + Time.deltaTime * HealthBar.BeatRate((float)Health / maxHealth, DangerShare), 1f);
+        if (_trailWait > 0f) _trailWait -= Time.deltaTime;
+        else _shownHealth = Mathf.MoveTowards(_shownHealth, Health, maxHealth * 0.5f * Time.deltaTime);
+
+        if (IsDead && _shownHealth <= 0f) _barFade = Mathf.MoveTowards(_barFade, 0f, Time.deltaTime);
 
         if (!_posed) return;
         _reactionTime += Time.deltaTime;
@@ -173,7 +222,7 @@ public class BossTarget : MonoBehaviour
                     if (!m.HasProperty("_BaseColor") && !m.HasProperty("_Color")) continue;
                     _materials.Add(m);
                     _baseColors.Add(m.color);
-                    m.color = hitColor;
+                    m.color = Color.Lerp(m.color, hitColor, hitTint);
                 }
             _flashing = true;
         }
@@ -190,31 +239,40 @@ public class BossTarget : MonoBehaviour
 
     // ───────────────────────── 체력바 ─────────────────────────
 
+    /// <summary>화면 위쪽 가운데의 보스 체력바. 보스는 한 번에 하나라 자리를 나누지 않음</summary>
     void OnGUI()
     {
-        var cam = Camera.main;
-        if (cam == null || GameMenu.IsOpen || IsDead) return;
-
-        Vector3 basePos = _posed ? _basePosition : transform.position;
-        Vector3 sp = cam.WorldToScreenPoint(basePos + Vector3.up * (_headHeight + 0.4f));
-        if (sp.z <= 0f) return;
+        if (GameMenu.IsOpen && !BossEntrance.IsPlaying) return;
+        float alpha = _barFade * Mathf.Clamp01(barReveal * 3f);
+        if (alpha <= 0f) return;
 
         float scale = Screen.height / 720f;
-        float width = 120f * scale, height = 10f * scale, border = 2f * scale;
-        var bar = new Rect(sp.x - width / 2f, Screen.height - sp.y - height, width, height);
+        float width = Mathf.Min(620f * scale, Screen.width * 0.7f), border = 2f * scale;
+        var bar = new Rect((Screen.width - width) / 2f, 50f * scale, width, 24f * scale);
 
-        var old = GUI.color;
-        Draw(new Rect(bar.x - border, bar.y - border, bar.width + border * 2, bar.height + border * 2),
-            new Color(0.05f, 0.05f, 0.07f, 0.9f));
-        Draw(new Rect(bar.x, bar.y, bar.width * (_shownHealth / maxHealth), bar.height), new Color(1f, 0.85f, 0.4f));
-        Draw(new Rect(bar.x, bar.y, bar.width * ((float)Health / maxHealth), bar.height), new Color(0.88f, 0.2f, 0.2f));
-        GUI.color = old;
-    }
+        _nameStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerCenter, fontStyle = FontStyle.Bold, wordWrap = false };
+        _nameStyle.fontSize = Mathf.RoundToInt(21f * scale);
+        var nameRect = new Rect(bar.x, bar.y - 39f * scale, bar.width, 32f * scale);
+        _nameStyle.normal.textColor = _nameStyle.hover.textColor = new Color(0f, 0f, 0f, 0.8f * alpha);
+        GUI.Label(new Rect(nameRect.x + border, nameRect.y + border, nameRect.width, nameRect.height), bossName, _nameStyle);
+        _nameStyle.normal.textColor = _nameStyle.hover.textColor = new Color(0.97f, 0.94f, 0.88f, alpha);
+        GUI.Label(nameRect, bossName, _nameStyle);
 
-    static void Draw(Rect rect, Color color)
-    {
-        GUI.color = color;
-        GUI.DrawTexture(rect, Texture2D.whiteTexture);
+        // 플레이어 막대와 같은 그림. 다만 길이는 늘 실제 체력 그대로
+        float share = (float)Health / maxHealth;
+        bool danger = share <= DangerShare && !IsDead;
+        HealthBar.DrawHealth(bar, scale, HealthBar.Skull, new HealthBar.Look
+        {
+            share = share,
+            shown = share * barReveal,
+            trail = _shownHealth / maxHealth * barReveal,
+            flash = _barFlash,
+            shake = 5f,
+            beat = danger ? HealthBar.Beat(_beat) : 0f,
+            danger = danger,
+            dead = IsDead,
+            alpha = alpha,
+        });
     }
 
     void OnDrawGizmos()

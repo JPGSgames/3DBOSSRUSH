@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class GameMenu : MonoBehaviour
 {
-    enum Screen_ { Main, Cutscene, Playing, Pause }
+    enum Screen_ { Main, Cutscene, Playing, Pause, GameOver }
     enum SlotMode { None, Save, Load }
 
     /// <summary>메뉴가 열려 있으면 게임 조작을 막습니다.</summary>
@@ -21,6 +21,7 @@ public class GameMenu : MonoBehaviour
     readonly string[] _slotLabels = new string[SaveSystem.ManualSlotCount + 1];
 
     SimplePlayerMover _player;
+    PlayerVitals _vitals;
     PlayerOrbitCamera _camera;
     SaveData _initialState;  // 새 게임용 시작 상태
 
@@ -41,6 +42,7 @@ public class GameMenu : MonoBehaviour
     {
         { "W / A / S / D", "이동" },
         { "Space", "점프 (길게 누르면 높이)" },
+        { "C", "슬라이딩 (스태미나 사용)" },
         { "마우스 이동", "시점 회전" },
         { "마우스 휠", "줌 (락온 중: 대상 전환)" },
         { "Tab", "락온 / 해제" },
@@ -59,6 +61,7 @@ public class GameMenu : MonoBehaviour
     void Awake()
     {
         _player = FindFirstObjectByType<SimplePlayerMover>();
+        _vitals = PlayerVitals.Of(_player);
         _camera = FindFirstObjectByType<PlayerOrbitCamera>();
         SaveSystem.MigrateOldSave();
         GameSettings.Load();
@@ -100,7 +103,14 @@ public class GameMenu : MonoBehaviour
 
     void Update()
     {
-        if (_screen == Screen_.Cutscene) return; // 컷신 중 입력(건너뛰기)은 GunIntroCutscene이 처리
+        if (_screen == Screen_.Cutscene) return; // 컷신 중 입력(건너뛰기)은 GunIntroCutscene · BossEntrance가 처리
+
+        if (_screen == Screen_.Playing && _vitals.IsDead)
+        {
+            // 쓰러지는 동안에는 메뉴도 자동 저장도 하지 않음 (쓰러진 채로 저장되지 않게)
+            if (_vitals.DownShown) SetScreen(Screen_.GameOver);
+            return;
+        }
 
         var kb = Keyboard.current;
         if (kb != null && kb.escapeKey.wasPressedThisFrame)
@@ -142,7 +152,7 @@ public class GameMenu : MonoBehaviour
 
     void OnApplicationQuit()
     {
-        if (_screen != Screen_.Main && GameSettings.AutoSave) AutoSaveNow();
+        if (_screen != Screen_.Main && GameSettings.AutoSave && !_vitals.IsDead) AutoSaveNow();
         GameSettings.Save();
     }
 
@@ -154,6 +164,7 @@ public class GameMenu : MonoBehaviour
         {
             playerPosition = _player.transform.position,
             playerRotation = _player.transform.rotation,
+            playerDamage = _vitals.DamageTaken,
         };
         if (_camera)
         {
@@ -173,6 +184,7 @@ public class GameMenu : MonoBehaviour
         cc.enabled = false;
         _player.transform.SetPositionAndRotation(data.playerPosition, data.playerRotation);
         cc.enabled = true;
+        _vitals.SetDamage(data.playerDamage);
 
         foreach (var boss in BossTarget.All)
         {
@@ -185,7 +197,8 @@ public class GameMenu : MonoBehaviour
             _camera.Unlock();
             _camera.yaw = data.cameraYaw;
             _camera.pitch = data.cameraPitch;
-            _camera.distance = data.cameraDistance;
+            // 예전 기본 거리(6 m)로 저장된 값은 새 기본 거리로 (휠로 바꾼 거리는 그대로)
+            if (!Mathf.Approximately(data.cameraDistance, 6f)) _camera.distance = data.cameraDistance;
             _camera.SnapToTarget();
         }
         _autoSaveTimer = 0f;
@@ -244,18 +257,49 @@ public class GameMenu : MonoBehaviour
     {
         Restore(_initialState);
 
-        // 게임 시작 전에 총 애니메이션 컷신 재생 → 끝나면 플레이 시작
-        ReplayIntro();
+        // 게임 시작 전에 총 컷신 → 보스 등장 연출 → 플레이 시작
+        var worm = FindFirstObjectByType<WormBoss>();
+        if (worm) worm.Hide(); // 총 컷신 뒤로 보이지 않게
+        PlayIntro(() => PlayBossEntrance(worm));
+    }
+
+    /// <summary>쓰러진 뒤: 처음 상태로 되돌려 연출 없이 바로 시작</summary>
+    void Retry()
+    {
+        Restore(_initialState);
+        FaceBoss(FindFirstObjectByType<WormBoss>());
+        StartPlaying();
+    }
+
+    /// <summary>보스를 올려다보는 시점으로 맞춤</summary>
+    void FaceBoss(WormBoss worm)
+    {
+        if (!_camera || !worm) return;
+        Vector3 to = worm.transform.position - _player.transform.position;
+        _camera.yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+        _camera.pitch = 4f;
+        _camera.SnapToTarget();
     }
 
     /// <summary>현재 위치에서 컷신만 다시 재생 (카메라 조정 확인용)</summary>
-    public void ReplayIntro()
+    public void ReplayIntro() => PlayIntro(StartPlaying);
+
+    void PlayIntro(System.Action then)
     {
         if (_screen == Screen_.Cutscene || GunIntroCutscene.IsPlaying) return;
         SetScreen(Screen_.Cutscene);
         var cam = _camera ? _camera.GetComponent<Camera>() : Camera.main;
-        if (!GunIntroCutscene.Play(cam, _player.transform, StartPlaying))
-            StartPlaying();
+        if (!GunIntroCutscene.Play(cam, _player.transform, then))
+            then();
+    }
+
+    void PlayBossEntrance(WormBoss worm)
+    {
+        SetScreen(Screen_.Cutscene);
+        FaceBoss(worm); // 연출이 끝나면 이 시점에서 시작
+        var cam = _camera ? _camera.GetComponent<Camera>() : Camera.main;
+        if (BossEntrance.Play(cam, _player.transform, worm, StartPlaying)) Time.timeScale = 1f; // 돌 · 먼지가 움직이게
+        else StartPlaying();
     }
 
     void StartPlaying()
@@ -369,6 +413,7 @@ public class GameMenu : MonoBehaviour
             Fill(new Rect(0, 0, w, h), _screen == Screen_.Main ? Background : new Color(0f, 0f, 0f, 0.6f));
 
             if (_screen == Screen_.Main) DrawMain(w, h);
+            else if (_screen == Screen_.GameOver) DrawGameOver(w, h);
             else DrawPause(w, h);
         }
 
@@ -450,12 +495,30 @@ public class GameMenu : MonoBehaviour
         }
 
         // 왼쪽: 게임 메뉴, 가운데와 오른쪽: 설정
-        GUILayout.BeginArea(TitledPanel(w, h, "일시정지", 1130, 450), _box);
+        GUILayout.BeginArea(TitledPanel(w, h, "일시정지", 1130, 484), _box);
         GUILayout.BeginHorizontal();
         DrawPauseActions();
         VerticalDivider();
         DrawSettingsColumns();
         GUILayout.EndHorizontal();
+        GUILayout.EndArea();
+    }
+
+    void DrawGameOver(float w, float h)
+    {
+        bool slots = _slotMode != SlotMode.None;
+        GUILayout.BeginArea(slots
+            ? TitledPanel(w, h, "쓰러졌습니다", 560, SlotPanelHeight())
+            : TitledPanel(w, h, "쓰러졌습니다", 360, 222), _box);
+        if (slots) DrawSlots();
+        else
+        {
+            if (PrimaryButton("다시 도전", 56f)) Retry();
+            GUI.enabled = SaveSystem.HasAny;
+            if (Button("불러오기", 56f)) OpenSlots(SlotMode.Load);
+            GUI.enabled = true;
+            if (Button("메인메뉴로", 56f)) SetScreen(Screen_.Main);
+        }
         GUILayout.EndArea();
     }
 

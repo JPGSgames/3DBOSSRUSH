@@ -17,6 +17,7 @@ public class SaveData
     public string savedAt;
     public Vector3 playerPosition;
     public Quaternion playerRotation;
+    public int playerDamage; // 받은 피해 (이 값이 없던 저장은 0 = 가득 찬 체력)
     public float cameraYaw, cameraPitch, cameraDistance;
     public List<BossSave> bosses = new List<BossSave>();
 }
