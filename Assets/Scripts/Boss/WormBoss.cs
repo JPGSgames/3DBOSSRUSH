@@ -206,6 +206,7 @@ public class WormBoss : MonoBehaviour
     {
         _recoilVelocity += recoilAngle * 9f;
         _fallClock = 0f;
+        if (Target.IsDead) CameraEffects.Current?.BossDeath(); // 죽은 보스는 더 맞지 않으므로 한 번만 불림
     }
 
     void OnRestored()
@@ -462,7 +463,7 @@ public class WormBoss : MonoBehaviour
         if (!_mover || shove == Vector3.zero || GameMenu.IsOpen || _mover.Dead) return;
         _mover.Shove(Vector3.ClampMagnitude(shove, pushSpeed * Time.deltaTime));
         // 가만히 서 있을 때(싸움 시작 직후)는 닿아도 아프지 않음
-        if (Path != null && _vitals) _vitals.TakeHit(Mathf.RoundToInt(touchDamage * strike));
+        if (Path != null && _vitals) _vitals.TakeHit(Mathf.RoundToInt(touchDamage * strike), shove);
     }
 
     /// <summary>플레이어가 마디(a–b)에 파고든 만큼의 수평 방향</summary>
