@@ -118,7 +118,7 @@ public class PlayerVitals : MonoBehaviour
         else if (!IsDead) Flinches++;
         _trailWait = 0.5f;
         _hitFlash = 1f;
-        if (_camera) _camera.HitImpact();
+        if (_camera) _camera.effects.Damaged(pushed, damage);
         if (IsDead) EnableBeam(false); // 쏘던 빔을 끊음
         return true;
     }

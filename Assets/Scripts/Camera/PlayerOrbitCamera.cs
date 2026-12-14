@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// 플레이어를 중심에 두고 공전(orbit)하는 3D 카메라 + 보스 락온.
@@ -101,8 +102,11 @@ public class PlayerOrbitCamera : MonoBehaviour
     public float lockJumpSmoothTime = 0.3f;
 
     [Header("Attack Camera")]
-    [Tooltip("명중 시 카메라 연출의 세기. 0이면 끔")]
+    [Tooltip("빔 스킬의 순간 흔들림 · 당김 세기. 0이면 끔")]
     public float attackMotion = 1f;
+
+    [Tooltip("발사 반동 · 명중 정지 · 피격 · 보스 연출")]
+    public CameraEffects effects = new CameraEffects();
 
     [Header("Smoothing")]
     public float followSmoothTime = 0.05f;
@@ -170,6 +174,12 @@ public class PlayerOrbitCamera : MonoBehaviour
     {
         _cam = GetComponent<Camera>();
         _baseFov = _cam.fieldOfView;
+        if (Application.isPlaying)
+        {
+            effects.Activate(target);
+            RenderPipelineManager.beginCameraRendering += AddEffects;
+            RenderPipelineManager.endCameraRendering += RemoveEffects;
+        }
         SnapToTarget();
     }
 
@@ -182,6 +192,9 @@ public class PlayerOrbitCamera : MonoBehaviour
     void OnDisable()
     {
         if (!Application.isPlaying) return;
+        RenderPipelineManager.beginCameraRendering -= AddEffects;
+        RenderPipelineManager.endCameraRendering -= RemoveEffects;
+        effects.Clear();
         ShowHidden();
         SetCursorLocked(false);
         _cam.fieldOfView = _baseFov;
@@ -210,6 +223,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         _body = target.GetComponent<CharacterController>();
         ShowHidden();
         _fovKick = _shake = 0f;
+        if (Application.isPlaying) effects.Clear();
         if (Application.isPlaying && _cam) _cam.fieldOfView = _baseFov;
         ApplyTransform(_currentDistance);
     }
@@ -220,6 +234,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         if (!_initialized) SnapToTarget();
 
         bool playing = Application.isPlaying;
+        if (playing) effects.Tick();
         // 메뉴로 일시정지된 동안에는 카메라를 갱신하지 않음
         if (playing && (GameMenu.IsOpen || Time.deltaTime <= 0f)) return;
         if (playing)
@@ -346,7 +361,38 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     float _baseFov, _fovKick, _shake;
 
-    /// <summary>명중 순간: 화면이 흔들리며 순간적으로 당겨짐</summary>
+    Vector3 _cleanPosition;
+    Quaternion _cleanRotation;
+    float _cleanFov;
+    bool _effectsAdded;
+    Vector3 _lockOnScreen;
+
+    // 그리는 동안에만 효과를 더함: 조준(PlayerGun)과 다른 카메라 계산은 흔들리지 않은 값을 씀
+    void AddEffects(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera != _cam || GameMenu.IsOpen) return;
+        _cleanPosition = transform.position;
+        _cleanRotation = transform.rotation;
+        _cleanFov = _cam.fieldOfView;
+        Vector3 position = _cleanPosition;
+        Quaternion rotation = _cleanRotation;
+        float fov = _cleanFov;
+        effects.Apply(ref position, ref rotation, ref fov, ZoomAmount);
+        transform.SetPositionAndRotation(position, rotation);
+        _cam.fieldOfView = fov;
+        if (LockTarget != null) _lockOnScreen = _cam.WorldToScreenPoint(LockTarget.LockPoint);
+        _effectsAdded = true;
+    }
+
+    void RemoveEffects(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera != _cam || !_effectsAdded) return;
+        _effectsAdded = false;
+        transform.SetPositionAndRotation(_cleanPosition, _cleanRotation);
+        _cam.fieldOfView = _cleanFov;
+    }
+
+    /// <summary>빔 스킬의 발사 · 폭발 순간: 화면이 흔들리며 순간적으로 당겨짐</summary>
     public void HitImpact()
     {
         _fovKick = -5f * attackMotion;
@@ -700,7 +746,7 @@ public class PlayerOrbitCamera : MonoBehaviour
     void OnGUI()
     {
         if (!Application.isPlaying || GameMenu.IsOpen || LockTarget == null || _cam == null) return;
-        Vector3 sp = _cam.WorldToScreenPoint(LockTarget.LockPoint);
+        Vector3 sp = _lockOnScreen; // 흔들린 화면에서의 자리
         if (sp.z <= 0f) return;
 
         float x = sp.x, y = Screen.height - sp.y;

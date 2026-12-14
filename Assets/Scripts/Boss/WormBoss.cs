@@ -219,6 +219,7 @@ public class WormBoss : MonoBehaviour
     {
         _recoilVelocity += recoilAngle * 9f;
         _fallClock = 0f;
+        if (Target.IsDead) CameraEffects.Current?.BossDeath(); // 죽은 보스는 더 맞지 않으므로 한 번만 불림
     }
 
     void OnRestored()
