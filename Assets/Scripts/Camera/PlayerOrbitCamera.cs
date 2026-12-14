@@ -743,7 +743,10 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     void OnGUI()
     {
-        if (!Application.isPlaying || GameMenu.IsOpen || LockTarget == null || _cam == null) return;
+        if (!Application.isPlaying || GameMenu.IsOpen) return;
+        GUI.depth = 10; // 체력바 같은 다른 화면 표시보다 뒤에
+        effects.DrawShade();
+        if (LockTarget == null || _cam == null) return;
         Vector3 sp = _cam.WorldToScreenPoint(LockTarget.LockPoint);
         if (sp.z <= 0f) return;
 

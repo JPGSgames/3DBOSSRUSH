@@ -39,21 +39,25 @@ public class CameraEffects
 
     [Header("보스: 땅 울림")]
     [Tooltip("튀어나오기 직전의 떨림 크기 (m)")]
-    public float rumbleSize = 0.08f;
+    public float rumbleSize = 0.14f;
+    [Tooltip("지렁이가 근처에서 움직이는 동안의 흔들림 크기 (m)")]
+    public float moveSize = 0.09f;
     [Tooltip("땅을 뚫고 나오는 순간의 흔들림 크기 (m)")]
-    public float quakeSize = 0.35f;
+    public float quakeSize = 0.45f;
     [Tooltip("이 거리 안에서는 울림이 가장 크고")]
     public float quakeNear = 5f;
     [Tooltip("이 거리 밖에서는 느껴지지 않음 (m)")]
-    public float quakeFar = 30f;
+    public float quakeFar = 40f;
 
     [Header("보스: 돌진")]
     [Tooltip("노려보며 움츠릴 때 좁아지는 시야각 (도)")]
-    public float windupZoom = 9f;
+    public float windupZoom = 12f;
     [Tooltip("달려들 때 넓어지는 시야각 (도)")]
-    public float chargeWiden = 8f;
+    public float chargeWiden = 18f;
     [Tooltip("달려들 때 가까울수록 커지는 떨림 (m)")]
-    public float chargeTremble = 0.07f;
+    public float chargeTremble = 0.13f;
+    [Tooltip("돌진 예고 · 돌진 동안 화면 가장자리가 어두워지는 정도 (0이면 끔)")]
+    [Range(0f, 1f)] public float tensionShade = 0.8f;
 
     [Header("보스: 처치")]
     [Tooltip("느려진 게임 속도")]
@@ -74,8 +78,9 @@ public class CameraEffects
     float _recoil, _punch;
     Vector3 _pushDirection;
     float _pushTime = -1f, _pushScale;
-    float _rumble, _quake;
-    float _zoomWant, _trembleWant, _zoom, _tremble;
+    float _rumble, _quake, _move;
+    float _zoomWant, _trembleWant, _shadeWant, _zoom, _tremble, _shade;
+    Texture2D _edge;
     float _stopUntil;
     float _deathTime = -1f;
     bool _controlsTime;         // timeScale을 이쪽에서 바꿔 둔 상태
@@ -89,7 +94,7 @@ public class CameraEffects
     /// <summary>새 게임 · 불러오기 · 다시 도전: 남은 효과를 모두 지움</summary>
     public void Clear()
     {
-        _recoil = _punch = _rumble = _quake = _zoom = _tremble = _zoomWant = _trembleWant = 0f;
+        _recoil = _punch = _rumble = _quake = _move = _zoom = _tremble = _shade = _zoomWant = _trembleWant = _shadeWant = 0f;
         _pushTime = _deathTime = -1f;
         _stopUntil = 0f;
         ReleaseTime();
@@ -115,16 +120,25 @@ public class CameraEffects
     /// <summary>튀어나오기 전의 울림. 매 프레임 부름 (amount 0~1)</summary>
     public void Rumble(Vector3 at, float amount) => _rumble = Mathf.Max(_rumble, amount * Near(at));
 
+    /// <summary>보스가 땅을 가르며 움직이는 중. 매 프레임 부름 (amount 0~1)</summary>
+    public void Move(Vector3 at, float amount) => _move = Mathf.Max(_move, amount * Near(at));
+
     public void Quake(Vector3 at, float amount) => _quake = Mathf.Max(_quake, amount * Near(at));
 
     /// <summary>돌진 예고 중. 매 프레임 부름 (amount 0~1)</summary>
-    public void Windup(float amount) => _zoomWant = -windupZoom * amount;
+    public void Windup(float amount)
+    {
+        _zoomWant = -windupZoom * amount;
+        _trembleWant = chargeTremble * 0.3f * amount * amount;
+        _shadeWant = amount;
+    }
 
     /// <summary>달려드는 중. 매 프레임 부름</summary>
     public void Charge(Vector3 head)
     {
         _zoomWant = chargeWiden;
-        _trembleWant = chargeTremble * Near(head);
+        _trembleWant = chargeTremble * Mathf.Lerp(0.5f, 1f, Near(head));
+        _shadeWant = 1f;
     }
 
     public void BossDeath()
@@ -150,12 +164,15 @@ public class CameraEffects
         _punch *= Mathf.Exp(-9f * dt);
         _quake *= Mathf.Exp(-4.5f * dt);
         _rumble = Mathf.MoveTowards(_rumble, 0f, dt * 3f);
+        _move = Mathf.MoveTowards(_move, 0f, dt * 2f);
         if (_pushTime >= 0f && (_pushTime += dt) > 0.6f) _pushTime = -1f;
 
         float k = 1f - Mathf.Exp(-6f * dt);
-        _zoom = Mathf.Lerp(_zoom, _zoomWant, k);
+        // 달려드는 순간 시야가 확 벌어지게, 넓어질 때는 더 빠르게
+        _zoom = Mathf.Lerp(_zoom, _zoomWant, _zoomWant > 0f ? 1f - Mathf.Exp(-16f * dt) : k);
+        _shade = Mathf.Lerp(_shade, _shadeWant, k);
         _tremble = Mathf.Lerp(_tremble, _trembleWant, k);
-        _zoomWant = _trembleWant = 0f; // 부르는 쪽이 멈추면 저절로 사라짐
+        _zoomWant = _trembleWant = _shadeWant = 0f; // 부르는 쪽이 멈추면 저절로 사라짐
 
         if (_deathTime >= 0f && (_deathTime += dt) >= deathHold + deathRecover) _deathTime = -1f;
 
@@ -207,9 +224,39 @@ public class CameraEffects
         roll += Noise(3f, t * 14f) * ground * 6f;
         local += new Vector3(Noise(4f, t * 35f), Noise(5f, t * 35f), 0f) * _tremble;
 
+        // 지렁이가 움직일 때는 느리고 묵직하게
+        local += new Vector3(Noise(6f, t * 11f) * 0.5f, Noise(7f, t * 14f), 0f) * (moveSize * _move);
+        roll += Noise(8f, t * 9f) * moveSize * _move * 9f;
+
         position += (rotation * local + world) * strength;
         rotation *= Quaternion.Euler(pitch * strength, 0f, roll * strength);
         fov += (_zoom - _punch - deathZoom * DeathAmount) * strength;
+    }
+
+    /// <summary>돌진 긴장감: 화면 가장자리를 어둡게. OnGUI에서 부름</summary>
+    public void DrawShade()
+    {
+        float alpha = tensionShade * _shade;
+        if (alpha < 0.01f || Event.current.type != EventType.Repaint) return;
+        if (!_edge) _edge = MakeEdge();
+        Color old = GUI.color;
+        GUI.color = new Color(0.04f, 0f, 0.06f, alpha);
+        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _edge);
+        GUI.color = old;
+    }
+
+    static Texture2D MakeEdge()
+    {
+        const int size = 64;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                var p = new Vector2(x + 0.5f, y + 0.5f) / size * 2f - Vector2.one;
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 1.25f, p.magnitude))));
+            }
+        tex.Apply();
+        return tex;
     }
 
     static float Noise(float seed, float t) => Mathf.PerlinNoise(seed * 17.3f, t) * 2f - 1f;

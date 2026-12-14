@@ -130,7 +130,7 @@ public class WormChase : MonoBehaviour
 
         UpdateCrossings(dt);
         TrailDust(dt);
-        if (_act == Act.Charge) CameraEffects.Current?.Charge(_boss.HeadPosition);
+        ShakeCamera();
         _boss.Path.Forget(_boss.headAt - _boss.BodyLength - 3f);
     }
 
@@ -215,6 +215,7 @@ public class WormChase : MonoBehaviour
 
     void RearUp(float dt)
     {
+        CameraEffects.Current?.Windup(0.4f); // 솟아 노려볼 때부터 조여듦
         float left = _boss.Path.End - _boss.headAt;
         _speed = Mathf.Min(_speed, Mathf.Sqrt(2f * 40f * Mathf.Max(0f, left)) + 0.5f); // 다 솟으면 멈춤
         _boss.headAt += Mathf.Min(left, _speed * dt);
@@ -232,7 +233,7 @@ public class WormChase : MonoBehaviour
         float k = Mathf.Clamp01(_windup / Mathf.Max(0.01f, chargeWindup));
         _boss.headAt = _windupAt - PullBack * Mathf.SmoothStep(0f, 1f, k);
         _boss.roar = Mathf.Min(1f, k * 2f);
-        CameraEffects.Current?.Windup(k);
+        CameraEffects.Current?.Windup(Mathf.Lerp(0.4f, 1f, k));
         _dustTime += dt;
         if (_dustTime >= 0.06f && _crossings.Count > 0)
         {
@@ -442,6 +443,22 @@ public class WormChase : MonoBehaviour
         head.y = transform.position.y;
         _hole.Dust(1, 1.5f, 1f, 2.4f, head);
         if (Random.value < 0.35f) _hole.Pebbles(1, head);
+    }
+
+    /// <summary>지렁이가 움직이는 동안 카메라를 흔듦: 땅속이나 바닥 가까이를 지날 때 크게, 몸이 구멍을 드나드는 동안에도</summary>
+    void ShakeCamera()
+    {
+        var fx = CameraEffects.Current;
+        if (fx == null) return;
+        Vector3 head = _boss.HeadPosition;
+        if (_act == Act.Charge) fx.Charge(head);
+
+        float floor = transform.position.y;
+        float height = head.y - floor;
+        if (_speed > 1f) fx.Move(new Vector3(head.x, floor, head.z), height < -8f ? 0.45f : height < 3.5f ? 1f : 0.4f);
+        if (_speed <= 1f) return;
+        foreach (var c in _crossings)
+            if (c.open && _boss.headAt - c.at < _boss.BodyLength) fx.Move(c.point, 0.75f);
     }
 
     void OnDrawGizmos()
