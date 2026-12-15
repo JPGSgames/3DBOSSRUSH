@@ -13,6 +13,7 @@ using UnityEngine.InputSystem;
 /// 움직일 때는 코드로 만든 임시 오른팔 자세가 겹칩니다. 슬라이딩 · 공중에서는 모션 없이(전과 같이) 쏩니다.
 /// 우클릭으로 조준하는 동안은 쏘지 않아도 팔을 들어 겨누고, 걸으면 AimWalkPose가 조준 걸음을 만듭니다.
 /// 쏠 때마다 실린더 뼈(CLYINDER)가 총열 축으로 한 칸(60도) 돕니다.
+/// 재장전 모션(실린더 열기 · 탄피 · 탄 날려 넣기 · 손바닥으로 닫기)은 ReloadAnim이 맡고, 시간과 소리는 여기서 정합니다.
 /// 쏠 때 다리와 골반은 원래 자세 그대로이고(서 있어도 달려도 몸 방향은 안 바뀜), 머리 · 허리 위 · 오른팔(GunFirePose)이
 /// 조준점을 향합니다. 총알은 총구에서 조준점으로 나가고, 뒤쪽 조준도 허리 위를 비틀어 총구가 그쪽을 향하게 합니다.
 /// </summary>
@@ -101,6 +102,7 @@ public class PlayerGun : MonoBehaviour
     Light _flash;
     Transform _cylinder;         // 리볼버의 실린더 뼈 (CLYINDER)
     Quaternion _cylinderRest;
+    Vector3 _cylinderRestAt;
     Vector3 _cylinderAxis;       // 실린더 뼈 기준의 총열 방향
     float _cylinderFrom, _cylinderTo, _cylinderAt = -1f;   // 도는 중인 각도와 시작한 시각
     GunFirePose _pose;
@@ -163,6 +165,8 @@ public class PlayerGun : MonoBehaviour
         if (!anim.TryGetComponent(out _pose)) _pose = anim.gameObject.AddComponent<GunFirePose>();
         _pose.Setup(_mover, _muzzle);
         if (!_pose.enabled) _pose = null;   // 팔 뼈를 못 찾으면 모션 없이 쏨 (모션을 기다리다 영영 못 쏘지 않게)
+        if (!anim.TryGetComponent(out ReloadAnim reload)) reload = anim.gameObject.AddComponent<ReloadAnim>();
+        reload.Setup(_mover, this, _pose, _muzzle);
     }
 
     void Update()
@@ -245,6 +249,7 @@ public class PlayerGun : MonoBehaviour
             return;
         }
         _cylinderRest = _cylinder.localRotation;
+        _cylinderRestAt = _cylinder.localPosition;
         _cylinderAxis = _cylinder.InverseTransformDirection(_muzzle.forward).normalized;
     }
 
@@ -273,12 +278,30 @@ public class PlayerGun : MonoBehaviour
         _cylinderTo = Mathf.Repeat(_cylinderTo, 360f);
     }
 
+    /// <summary>
+    /// 재장전 모션의 실린더: 쏠 때 도는 각도에 spin을 더하고, pivot(총열과 나란한 축이 지나는 점)을 축으로
+    /// swing만큼 왼쪽으로 열어 둠. 둘 다 0이면 평소 자리
+    /// </summary>
+    public void PoseCylinder(float swing, float spin, Vector3 pivot)
+    {
+        if (_cylinder == null) return;
+        _cylinder.localPosition = _cylinderRestAt;
+        _cylinder.localRotation = _cylinderRest * Quaternion.AngleAxis(CylinderAngle() + spin, _cylinderAxis);
+        if (swing <= 0f) return;
+        Quaternion open = Quaternion.AngleAxis(swing, _muzzle.forward);
+        _cylinder.SetPositionAndRotation(pivot + open * (_cylinder.position - pivot), open * _cylinder.rotation);
+    }
+
     // 소리가 비어 있을 때 쓰는 길이 (초)
     const float FallbackStartTime = 0.4f, FallbackEndTime = 0.8f;
 
-    float ReloadStartLength => reloadStartClip ? reloadStartClip.length : FallbackStartTime;
-    float ReloadBulletLength => Mathf.Max(0.05f, bulletInterval);
-    float ReloadEndLength => reloadEndClip ? reloadEndClip.length : FallbackEndTime;
+    public float ReloadStartLength => reloadStartClip ? reloadStartClip.length : FallbackStartTime;
+    public float ReloadBulletLength => Mathf.Max(0.05f, bulletInterval);
+    public float ReloadEndLength => reloadEndClip ? reloadEndClip.length : FallbackEndTime;
+    /// <summary>재장전을 시작하고 지난 시간 (초). 재장전 중이 아니면 -1</summary>
+    public float ReloadElapsed => IsReloading ? Time.time - _reloadStartedAt : -1f;
+    /// <summary>이번 재장전에 넣는 탄 수</summary>
+    public int ReloadRounds => _bulletsToLoad;
 
     /// <summary>시작 → 빈 탄 수만큼 탄 넣기 → 마무리. 걸리는 시간은 넣을 탄 수에 비례해 늘어남</summary>
     void StartReload()
