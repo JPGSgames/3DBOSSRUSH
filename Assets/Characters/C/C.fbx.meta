@@ -385,7 +385,7 @@ ModelImporter:
       takeName: StopSettle
       internalID: 2314864086925597751
       firstFrame: 0
-      lastFrame: 9
+      lastFrame: 8
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -820,7 +820,7 @@ ModelImporter:
       takeName: RunReverseGo
       internalID: 807013366940993710
       firstFrame: 0
-      lastFrame: 18
+      lastFrame: 22
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
