@@ -16,7 +16,7 @@ using UnityEngine.InputSystem;
 public class SimplePlayerMover : MonoBehaviour
 {
     public PlayerOrbitCamera orbitCamera;
-    public float moveSpeed = 5.8f;
+    public float moveSpeed = 7f;   // 임시 값. 달리기가 느긋해 보여 5.8에서 올림. 7은 달리기 · 출발 · 정지 클립을 만든 최고 속도 (docs/CHARACTER_C.md)
     /// <summary>이동 속도 배율. 줌 중 걷기처럼 잠깐 느리게 할 때 다른 스크립트가 바꿈 (1 = 보통)</summary>
     [HideInInspector] public float SpeedScale = 1f;
     [Tooltip("몸이 도는 최대 속도 (도/초)")]

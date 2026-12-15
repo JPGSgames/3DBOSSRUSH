@@ -5,7 +5,7 @@ using UnityEngine;
 /// - Idle: 대기
 /// - Step0/1 (StepShort~StepLong): 짧게 톡 누름(0.2초 이하). 앞발을 내딛고 뒷발이 따라붙는 작은 걸음.
 ///   누른 길이만큼 두 클립을 섞어 보폭을 이동 거리에 맞춤. 계속 누르면 출발 동작으로 이어짐
-/// - Run (GunRun): 달리기. 실제 속도에 맞춰 재생
+/// - Run (GunRunLean, C_run.fbx): 달리기. 실제 속도에 맞춰 재생
 /// - RunStart: 제자리에서 출발. 시계가 아니라 출발 후 이동한 거리로 재생 위치를 정해 디딘 발이 미끄러지지 않음
 /// - RunStop0..7: 달리다 멈추기. 달리기 주기의 어느 지점에서 뗐는지에 맞는 것을 골라, 지금 속도로 재생 위치를 정함
 /// - StopSettle: 멈춘 뒤 대기 자세로 돌아오기. 시계대로
@@ -28,8 +28,8 @@ using UnityEngine;
 [DefaultExecutionOrder(50)] // 이동 코드가 움직인 뒤, Animator가 계산하기 전
 public class CCharacterAnim : MonoBehaviour
 {
-    [Tooltip("GunRun 클립이 만들어진 속도 (m/s, 키 1.8 m 기준)")]
-    public float runClipSpeed = 5.9f;
+    [Tooltip("달리기 클립(GunRunLean)이 만들어진 속도 (m/s, 키 1.8 m 기준). 씬에도 저장돼 있어 값을 바꾸면 씬도 같이 바꿔야 함")]
+    public float runClipSpeed = 7f;
 
     [Header("방향을 틀 때 기울이기")]
     [Tooltip("옆 방향 가속 1 m/s²당 기울기 (도)")]
@@ -81,7 +81,7 @@ public class CCharacterAnim : MonoBehaviour
 
     // 출발 · 정지 클립이 만들어진 값. 클립을 다시 만들지 않으면 바꾸지 않습니다.
     const float ClipTopSpeed = 7f, ClipAccelTime = 1f, ClipStopDecel = 14f;
-    const float RunLength = 36f / 60f, StartLength = 60f / 60f, StopLength = 40f / 60f, SettleLength = 20f / 60f;
+    const float RunLength = 30f / 60f, StartLength = 60f / 60f, StopLength = 40f / 60f, SettleLength = 20f / 60f;
     const int Stops = 8;
 
     // 짧게 눌렀다 뗐을 때: 정지 동작을 속도만큼만 옅게 섞어, 한 번 딛고 느긋하게 일어섬
