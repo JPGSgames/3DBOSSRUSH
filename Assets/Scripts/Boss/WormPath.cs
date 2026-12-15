@@ -75,6 +75,16 @@ public class WormPath
         return i;
     }
 
+    /// <summary>at 뒤로 미리 만들어 둔 길을 버림 (가던 길을 그만두고 새로 이을 때)</summary>
+    public void Cut(float at)
+    {
+        int keep = Mathf.Clamp(Mathf.CeilToInt((at - _start) / Step) + 1, 2, _points.Count);
+        if (keep >= _points.Count) return;
+        _points.RemoveRange(keep, _points.Count - keep);
+        _ups.RemoveRange(keep, _ups.Count - keep);
+        EndDirection = (_points[keep - 1] - _points[keep - 2]).normalized;
+    }
+
     /// <summary>꼬리까지 지나가 더 쓰지 않는 앞부분을 버림</summary>
     public void Forget(float before)
     {

@@ -19,6 +19,11 @@ public class BeamSkill : MonoBehaviour
     public Key key = Key.Q;
     [Tooltip("빛 구슬을 모으는 시간 (블렌드 1~36프레임)")]
     public float chargeTime = 35f / 24f;
+    [Tooltip("컷인(BeamCutscene.play)을 켰을 때 모으는 시간 배율. 1보다 크면 컷인이 그만큼 느려짐 (임시 값)")]
+    public float cutInSlow = 1.3f;
+    /// <summary>실제로 모으는 시간 (컷인을 켜면 조금 길어짐)</summary>
+    public float ChargeDuration => chargeTime * (_cutIn && _cutIn.play ? Mathf.Max(0.1f, cutInSlow) : 1f);
+    BeamCutscene _cutIn;
     [Tooltip("빔이 뻗어 나가는 시간 (블렌드 36~41프레임)")]
     public float extendTime = 3f / 24f;
     [Tooltip("빔이 다 뻗은 뒤 유지되는 시간")]
@@ -125,6 +130,13 @@ public class BeamSkill : MonoBehaviour
     enum Phase { Idle, Charge, Extend, Hold, Fade }
 
     public bool Active => _phase != Phase.Idle;
+    /// <summary>빛 구슬을 모으는 중 (컷신이 읽음)</summary>
+    public bool Charging => _phase == Phase.Charge;
+    /// <summary>모으기 진행 0~1</summary>
+    public float ChargeProgress => _phase == Phase.Charge ? Mathf.Clamp01(_phaseTime / Mathf.Max(0.01f, ChargeDuration)) : 1f;
+    public Vector3 MuzzlePosition => Origin();
+    public Vector3 BeamDirection => _dir;
+    public Transform EffectRoot => _root;
     /// <summary>누군가 빔을 쓰는 중 (총 발사를 막는 데 씀)</summary>
     public static bool AnyActive { get; private set; }
 
@@ -199,6 +211,8 @@ public class BeamSkill : MonoBehaviour
             enabled = false;
             return;
         }
+        if (!TryGetComponent(out _cutIn)) _cutIn = gameObject.AddComponent<BeamCutscene>(); // 모으는 동안 컷신
+        if (!TryGetComponent(out TempleShotPose _)) gameObject.AddComponent<TempleShotPose>(); // 컷인 동안 총을 관자놀이에
     }
 
     void OnDisable()
@@ -300,7 +314,7 @@ public class BeamSkill : MonoBehaviour
         if (_phase != Phase.Idle)
         {
             _phaseTime += dt;
-            if (_phase == Phase.Charge && _phaseTime >= chargeTime) Next(Phase.Extend);
+            if (_phase == Phase.Charge && _phaseTime >= ChargeDuration) Next(Phase.Extend);
             else if (_phase == Phase.Extend && _phaseTime >= extendTime) Next(Phase.Hold);
             else if (_phase == Phase.Hold && _phaseTime >= holdTime) Next(Phase.Fade);
             else if (_phase == Phase.Fade && _phaseTime >= fadeTime) Next(Phase.Idle);
@@ -343,11 +357,11 @@ public class BeamSkill : MonoBehaviour
         }
 
         // 빛 구슬: 모으기 · 뻗기 동안 커짐 (블렌드 1~41프레임, 크기 0.23 → 1)
-        float chargeSpan = chargeTime + extendTime;
+        float chargeSpan = ChargeDuration + extendTime;
         float charged = _phase switch
         {
             Phase.Charge => _phaseTime / chargeSpan,
-            Phase.Extend => (chargeTime + _phaseTime) / chargeSpan,
+            Phase.Extend => (ChargeDuration + _phaseTime) / chargeSpan,
             _ => 1f,
         };
         float grow = _phase switch

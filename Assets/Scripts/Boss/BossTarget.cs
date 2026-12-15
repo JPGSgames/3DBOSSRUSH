@@ -35,9 +35,20 @@ public class BossTarget : MonoBehaviour
     [System.NonSerialized] public System.Func<RaycastHit, Vector3, bool> headTest;
     /// <summary>체력바가 나타난 정도 (등장 연출에서 0 → 1로 차오름)</summary>
     [System.NonSerialized] public float barReveal = 1f;
+    /// <summary>맞은 충돌체(모르면 null)에 따른 피해 배율. 0이면 피해가 막힘. 없으면 모든 공격이 그대로 들어감
+    /// (지렁이: 올라타서 머리를 맞혔을 때만)</summary>
+    [System.NonSerialized] public System.Func<Collider, float> damageGate;
+    /// <summary>기절 게이지 (0~1, 체력바 아래 가는 막대). 음수면 그리지 않음</summary>
+    [System.NonSerialized] public float stunShare = -1f;
+    /// <summary>기절 중 (게이지가 남은 기절 시간을 보여 줌)</summary>
+    [System.NonSerialized] public bool stunned;
+    /// <summary>공격이 막힌 마지막 시각 (안내 문구용)</summary>
+    public float BlockedAt { get; private set; } = -100f;
 
     /// <summary>피해를 받음 (공격이 날아간 수평 방향)</summary>
     public event System.Action<Vector3> Damaged;
+    /// <summary>공격을 맞음 (막힌 공격 포함, 막기 전의 피해)</summary>
+    public event System.Action<int> Struck;
     /// <summary>저장 불러오기 / 새 게임으로 체력이 바뀜</summary>
     public event System.Action Restored;
 
@@ -111,9 +122,21 @@ public class BossTarget : MonoBehaviour
         ? headTest(hit, direction)
         : hit.point.y >= Feet.y + Height * (1f - headRatio);
 
-    public void TakeHit(int damage, Vector3 hitDirection)
+    /// <summary>피해를 받음. part = 맞은 충돌체(모르면 null). damageGate에 막히면 false</summary>
+    public bool TakeHit(int damage, Vector3 hitDirection, Collider part = null)
     {
-        if (IsDead) return;
+        if (IsDead) return false;
+        Struck?.Invoke(damage);
+        if (damageGate != null)
+        {
+            float scale = damageGate(part);
+            if (scale <= 0f)
+            {
+                BlockedAt = Time.time;
+                return false;
+            }
+            damage = Mathf.Max(1, Mathf.RoundToInt(damage * scale));
+        }
         DamageTaken += damage;
         Flash();
         _trailWait = 0.5f;
@@ -122,7 +145,7 @@ public class BossTarget : MonoBehaviour
 
         hitDirection.y = 0f;
         Damaged?.Invoke(hitDirection.normalized);
-        if (!useBodyTilt) return;
+        if (!useBodyTilt) return true;
 
         BeginPose();
         _fallDirection = hitDirection.sqrMagnitude > 0.001f ? hitDirection.normalized : -transform.forward;
@@ -130,6 +153,7 @@ public class BossTarget : MonoBehaviour
 
         // 쓰러진 보스는 맞거나 락온되지 않음
         if (IsDead && _collider) _collider.enabled = false;
+        return true;
     }
 
     /// <summary>저장 불러오기 / 새 게임에서 피해량과 자세 복원</summary>
@@ -242,7 +266,7 @@ public class BossTarget : MonoBehaviour
     /// <summary>화면 위쪽 가운데의 보스 체력바. 보스는 한 번에 하나라 자리를 나누지 않음</summary>
     void OnGUI()
     {
-        if (GameMenu.IsOpen && !BossEntrance.IsPlaying) return;
+        if ((GameMenu.IsOpen && !BossEntrance.IsPlaying) || BeamCutscene.Playing) return;
         float alpha = _barFade * Mathf.Clamp01(barReveal * 3f);
         if (alpha <= 0f) return;
 
@@ -273,6 +297,32 @@ public class BossTarget : MonoBehaviour
             dead = IsDead,
             alpha = alpha,
         });
+        DrawStun(bar, scale, alpha);
+    }
+
+    // 체력바 바로 아래 가는 기절 게이지. 기절하면 남은 시간이 줄어들며 "기절!"
+    void DrawStun(Rect bar, float scale, float alpha)
+    {
+        if (stunShare < 0f || IsDead) return;
+        var rect = new Rect(bar.x + bar.width * 0.15f, bar.yMax + 8f * scale, bar.width * 0.7f, 7f * scale);
+        float edge = 1.5f * scale;
+        var old = GUI.color;
+        GUI.color = new Color(0f, 0f, 0f, 0.6f * alpha);
+        GUI.DrawTexture(new Rect(rect.x - edge, rect.y - edge, rect.width + edge * 2f, rect.height + edge * 2f), Texture2D.whiteTexture);
+        float pulse = stunned ? 0.75f + 0.25f * Mathf.Sin(Time.time * 12f) : 1f;
+        GUI.color = (stunned ? new Color(1f, 0.85f, 0.25f) : new Color(1f, 0.75f, 0.2f, 0.85f)) * pulse;
+        GUI.color = new Color(GUI.color.r, GUI.color.g, GUI.color.b, alpha);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width * Mathf.Clamp01(stunShare), rect.height), Texture2D.whiteTexture);
+        GUI.color = old;
+        if (!stunned) return;
+        _nameStyle.fontSize = Mathf.RoundToInt(17f * scale);
+        var label = new Rect(rect.x, rect.yMax + 2f * scale, rect.width, 24f * scale);
+        _nameStyle.alignment = TextAnchor.UpperCenter;
+        _nameStyle.normal.textColor = new Color(0f, 0f, 0f, 0.8f * alpha);
+        GUI.Label(new Rect(label.x + edge, label.y + edge, label.width, label.height), "기절!", _nameStyle);
+        _nameStyle.normal.textColor = new Color(1f, 0.88f, 0.35f, alpha);
+        GUI.Label(label, "기절!", _nameStyle);
+        _nameStyle.alignment = TextAnchor.LowerCenter;
     }
 
     void OnDrawGizmos()

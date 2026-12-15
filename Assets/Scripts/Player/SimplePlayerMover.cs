@@ -10,6 +10,8 @@ using UnityEngine.InputSystem;
 /// 가던 쪽으로 미끄러져 선 뒤, 새 방향으로 돌아 박차고 나갑니다.
 /// Space로 점프합니다. 길게 누르면 높이 뛰고, 발판을 벗어난 직후와 착지 직전의 입력도 받아 줍니다.
 /// C로 슬라이딩합니다(짧은 회피): 누른 방향으로 돌아 낮게 미끄러진 뒤 일어섭니다. 그동안 충돌 높이가 낮아집니다.
+/// Shift를 누르고 움직이면 달립니다(빠르게, 스태미나를 씀). 스태미나가 떨어지면 Shift를 다시 누를 때까지 보통 속도.
+/// 지렁이에 올라타 있는 동안(riding)은 WormRider가 위치를 정하므로 여기서는 움직이지 않습니다.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class SimplePlayerMover : MonoBehaviour
@@ -18,6 +20,19 @@ public class SimplePlayerMover : MonoBehaviour
     public float moveSpeed = 5.8f;
     /// <summary>이동 속도 배율. 줌 중 걷기처럼 잠깐 느리게 할 때 다른 스크립트가 바꿈 (1 = 보통)</summary>
     [HideInInspector] public float SpeedScale = 1f;
+
+    [Header("달리기 (Shift, 임시 값)")]
+    [Tooltip("달리기 속도 (m/s)")]
+    public float sprintSpeed = 9.5f;
+    [Tooltip("보통 속도에서 달리기 속도까지 붙는 가속 (m/s²)")]
+    public float sprintAccel = 12f;
+    [Tooltip("달리는 동안 1초에 쓰는 스태미나")]
+    public float sprintCost = 15f;
+    /// <summary>지금 Shift로 달리는 중</summary>
+    public bool Sprinting { get; private set; }
+    bool _sprintSpent; // 스태미나가 떨어짐: Shift를 뗐다 다시 눌러야 달림
+    /// <summary>지렁이에 올라타 있음 (WormRider가 켬). 이동 코드는 쉼</summary>
+    [System.NonSerialized] public bool riding;
     [Tooltip("몸이 도는 최대 속도 (도/초)")]
     public float turnSpeed = 720f;
     [Tooltip("돌기 시작하고 끝낼 때의 부드러움 (초). 클수록 느긋하게 돎")]
@@ -126,6 +141,20 @@ public class SimplePlayerMover : MonoBehaviour
     float _verticalVelocity;
     Vector3 _shove;
 
+    /// <summary>지렁이에서 내려올 때: 이 속도로 튀어 나감 (공중에서 시작)</summary>
+    public void Launch(Vector3 velocity)
+    {
+        Vector3 flat = new Vector3(velocity.x, 0f, velocity.z);
+        _speed = flat.magnitude;
+        if (_speed > 0.01f) _moveDir = flat / _speed;
+        _airEntrySpeed = _speed;
+        _verticalVelocity = velocity.y;
+        _jumping = true;
+        _jumpCutDone = true;
+        Airborne = true;
+        _groundedAt = -10f;
+    }
+
     /// <summary>다음 이동에 더해 밀어냄 (m, 수평). 움직이는 보스의 몸이 플레이어를 밀 때 씀</summary>
     public void Shove(Vector3 offset)
     {
@@ -161,6 +190,7 @@ public class SimplePlayerMover : MonoBehaviour
     void Update()
     {
         JustTurned = false;
+        Sprinting = false;
         JustJumped = false;
         JustDodged = false;
         if (GameMenu.IsOpen)
@@ -172,6 +202,18 @@ public class SimplePlayerMover : MonoBehaviour
             Sliding = _launching = false;
             Pushing = false;
             _shove = Vector3.zero;
+            return;
+        }
+
+        if (riding)
+        {
+            EndDodge();
+            _speed = _verticalVelocity = 0f;
+            _turnVelocity = 0f;
+            Sliding = _launching = Airborne = _jumping = Sprinting = false;
+            Pushing = false;
+            _shove = Vector3.zero;
+            _jumpPressedAt = -1f;
             return;
         }
 
@@ -224,7 +266,19 @@ public class SimplePlayerMover : MonoBehaviour
                 ReverseTo = wanted.normalized;
             }
             if (Sliding) Slide(wanted);
-            else Run(wanted);
+            else
+            {
+                // 달리기: Shift를 누르고 움직이는 동안 스태미나를 쓰며 빠르게. 조준 · 느린 걸음 중에는 안 됨
+                bool shift = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+                if (!shift) _sprintSpent = false;
+                Sprinting = shift && !_sprintSpent && Pushing && !Aiming && SpeedScale >= 1f && _vitals != null;
+                if (Sprinting && !_vitals.DrainStamina(sprintCost * Time.deltaTime))
+                {
+                    Sprinting = false;
+                    _sprintSpent = true;
+                }
+                Run(wanted);
+            }
         }
 
         if (Pushing && !Sliding && _dodgeTime < 0f) { _pushedSpeed = _speed; _pushedAt = Time.time; }
@@ -427,7 +481,7 @@ public class SimplePlayerMover : MonoBehaviour
             _turnVelocity = 0f;
             _launching = false;
         }
-        ChangeSpeed(Pushing ? moveSpeed * SpeedScale * Mathf.Min(1f, wanted.magnitude) : 0f);
+        ChangeSpeed(Pushing ? (Sprinting ? sprintSpeed : moveSpeed) * SpeedScale * Mathf.Min(1f, wanted.magnitude) : 0f);
     }
 
     /// <summary>급반전의 앞부분: 가던 쪽으로 미끄러져 서고, 서는 순간 새 방향으로 돌아섬</summary>
@@ -448,7 +502,9 @@ public class SimplePlayerMover : MonoBehaviour
     void ChangeSpeed(float target)
     {
         if (Pushing && _speed < target)
-            _speed = Mathf.Min(target, _launching ? _speed + launchAccel * Time.deltaTime : SpeedUp(_speed, Time.deltaTime));
+            _speed = Mathf.Min(target, _launching ? _speed + launchAccel * Time.deltaTime
+                : _speed >= moveSpeed - 0.01f ? _speed + sprintAccel * Time.deltaTime // 보통 속도 위로는 달리기 가속
+                : SpeedUp(_speed, Time.deltaTime));
         else _speed = Mathf.MoveTowards(_speed, target, stopDecel * Time.deltaTime);
         if (_speed >= target) _launching = false;
     }

@@ -346,6 +346,27 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     float _baseFov, _fovKick, _shake;
 
+    [Header("속도감 (임시 값)")]
+    [Tooltip("평소 걸음(moveSpeed)보다 1 m/s 빠를 때마다 넓어지는 시야각 (도). 달리기(Shift)의 속도감")]
+    public float speedFovPerMs = 1.6f;
+    public float maxSpeedFov = 9f;
+    float _speedFov;
+    SimplePlayerMover _mover;
+
+    // 빠르게 움직일수록 시야가 넓어짐
+    void SpeedFeel(float dt)
+    {
+        if (!_mover && target) _mover = target.GetComponent<SimplePlayerMover>();
+        float fov = 0f;
+        if (_mover && _body)
+        {
+            Vector3 v = _body.velocity;
+            v.y = 0f;
+            fov = Mathf.Clamp((v.magnitude - _mover.moveSpeed) * speedFovPerMs, 0f, maxSpeedFov);
+        }
+        _speedFov = Mathf.Lerp(_speedFov, fov, 1f - Mathf.Exp(-(fov > _speedFov ? 8f : 3f) * dt));
+    }
+
     /// <summary>명중 순간: 화면이 흔들리며 순간적으로 당겨짐</summary>
     public void HitImpact()
     {
@@ -360,9 +381,10 @@ public class PlayerOrbitCamera : MonoBehaviour
         _fovKick *= decay;
         _shake *= decay;
 
+        SpeedFeel(Time.deltaTime);
         Vector2 jitter = Random.insideUnitCircle * _shake;
         transform.position += transform.rotation * new Vector3(jitter.x, jitter.y, 0f);
-        _cam.fieldOfView = Mathf.Lerp(_baseFov, _lockFov, _lockBlend) * Mathf.Lerp(1f, zoomFovScale, Mathf.SmoothStep(0f, 1f, _zoom)) + _fovKick;
+        _cam.fieldOfView = Mathf.Lerp(_baseFov, _lockFov, _lockBlend) * Mathf.Lerp(1f, zoomFovScale, Mathf.SmoothStep(0f, 1f, _zoom)) + _fovKick + _speedFov;
     }
 
     // ───────────────────────── Input ─────────────────────────
@@ -699,7 +721,7 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     void OnGUI()
     {
-        if (!Application.isPlaying || GameMenu.IsOpen || LockTarget == null || _cam == null) return;
+        if (!Application.isPlaying || GameMenu.IsOpen || BeamCutscene.Playing || LockTarget == null || _cam == null) return;
         Vector3 sp = _cam.WorldToScreenPoint(LockTarget.LockPoint);
         if (sp.z <= 0f) return;
 

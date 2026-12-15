@@ -5,17 +5,24 @@ using UnityEngine;
 /// 구멍에서 나온 길이(extension)와 고개를 숙인 정도(curl)로 몸의 곡선을 만들고 뼈를 그 위에 늘어놓습니다.
 /// 쫓아다닐 때(WormChase)는 머리가 지나온 길(WormPath)을 몸통이 그대로 따라갑니다.
 /// 대기 · 피격 · 쓰러짐은 스스로 하고, 등장 연출은 BossEntrance가 값을 움직입니다. 구멍 · 돌 · 먼지는 WormHole이 그립니다.
+/// 쫓아다니는 동안 많이 맞으면(막힌 공격 포함) 쓰러져 잠깐 기절합니다(stunThreshold). 크기는 scale로 키웁니다.
+/// 플레이어가 올라탈 수 있습니다(WormRider). 피해는 올라타서 머리를 맞혔을 때만 들어가고(damageGate), 타고 있으면 가끔 몸부림칩니다.
 /// 수치는 모두 임시 값입니다.
 /// </summary>
 [RequireComponent(typeof(BossTarget), typeof(WormHole))]
+[DefaultExecutionOrder(-10)] // 카메라(0)보다 먼저 몸을 놓아야, 올라탄 플레이어를 카메라가 같은 프레임에 따라감
 public class WormBoss : MonoBehaviour
 {
     [Tooltip("FBX 모델 (뼈: head → body → body.001 … tail)")]
     public Transform model;
+    [Tooltip("크기 배율: 모델과 몸 굵기 · 길이 · 판정 · 구멍이 함께 커짐 (임시 값)")]
+    public float scale = 3f;
 
     [Header("Pose")]
     [Tooltip("땅 위로 나와 있는 몸 길이 (m)")]
     public float standLength = 13f;
+    [Tooltip("크게 키웠을 때 서 있는 길이의 상한: 신전 천장(약 29 m)에 머리가 닿지 않게 (m, 임시 값)")]
+    public float maxStandLength = 32f;
     [Tooltip("플레이어를 따라 도는 속도 (도/초)")]
     public float turnSpeed = 45f;
     [Tooltip("맞았을 때 뒤로 밀리는 정도 (도)")]
@@ -32,8 +39,47 @@ public class WormBoss : MonoBehaviour
     [Tooltip("쫓아다니는 동안 몸에 닿은 플레이어가 받는 피해")]
     public int touchDamage = 15;
 
+    [Header("올라타기 (임시 값)")]
+    [Tooltip("올라타서 머리를 맞혔을 때 피해 배율 (총 한 발 기준)")]
+    public float rideHeadDamage = 2.5f;
+    [Tooltip("머리로 치는 길이: 머리 뼈에서 이 거리 안의 몸 마디를 맞혀도 머리 (m, 임시 값)")]
+    public float headPartLength = 4f;
+    [Tooltip("몸부림칠 때 몸이 옆으로 흔들리는 폭 (m)")]
+    public float thrashWidth = 0.9f;
+
+    [Header("기절 (임시 값)")]
+    [Tooltip("쫓아다니는 동안 맞은 피해(막힌 공격 포함)가 쌓여 이만큼이 되면 쓰러져 기절. 게이지는 줄지 않음")]
+    public float stunThreshold = 150f;
+    [Tooltip("기절해 누워 있는 시간 (초). 기절 클립(8초)을 이 시간에 맞춰 늘이거나 줄여 재생")]
+    public float stunTime = 8f;
+    [Tooltip("기절할 때 땅속 몸이 구멍으로 끌려 나오는 속도 (m/s)")]
+    public float emergeSpeed = 45f;
+    [Tooltip("끌려 나온 마디가 누울 자리로 털썩 날아가 앉는 시간 (초)")]
+    public float flopTime = 0.8f;
+
+    /// <summary>기절해 땅에 누워 있음 (움직이지 않고, 닿아도 아프지 않음)</summary>
+    public bool Stunned { get; private set; }
+    /// <summary>기절 게이지 (0~1). 기절 중에는 남은 기절 시간</summary>
+    public float StunShare => Stunned ? _stunLeft / Mathf.Max(0.01f, stunTime) : _stunGauge / Mathf.Max(1f, stunThreshold);
+
+    /// <summary>몸부림치는 정도 (0~1). 올라탄 플레이어를 떨어뜨리려 함 (WormRider가 움직임)</summary>
+    [System.NonSerialized] public float thrash;
+    /// <summary>플레이어가 올라타 있음: 몸에 닿은 피해 · 밀어내기 없음</summary>
+    [System.NonSerialized] public bool ridden;
+    /// <summary>올라탄 플레이어가 머리 위에 있음: 이때 머리를 맞혀야 피해가 들어감</summary>
+    [System.NonSerialized] public bool riderOnHead;
+    /// <summary>몸을 다 놓은 직후 (올라탄 플레이어가 자리를 잡음)</summary>
+    public event System.Action Posed;
+
+    /// <summary>땅 높이 (구멍이 난 바닥)</summary>
+    public float Ground => transform.position.y;
+    /// <summary>머리 뼈에서 꼬리 뼈까지 몸을 따라 잰 길이</summary>
+    public float SpineLength => _count > 0 ? _offset[_count - 1] : 0f;
+    /// <summary>올라탈 수 있는 상태 (보이고, 살아 있음)</summary>
+    public bool Rideable => _ready && model.gameObject.activeSelf && !Target.IsDead;
+
     /// <summary>완전히 땅속에 숨는 길이</summary>
-    public const float HiddenLength = -4.5f;
+    public float HiddenLength => -4.5f * scale;
 
     // 등장 연출이 움직이는 값
     [System.NonSerialized] public float extension;
@@ -56,18 +102,21 @@ public class WormBoss : MonoBehaviour
 
     public BossTarget Target { get; private set; }
     public Vector3 HeadPosition => _points[0];
+    /// <summary>머리 충돌체</summary>
+    public Collider HeadCollider => _colliders[0];
 
     const int MaxJoints = 18;
     const float SampleStep = 0.25f;
     const float TouchRadius = 0.45f; // 플레이어 몸 반지름
-    const float MouthDepth = 1.9f;   // 모델의 입 가장자리: 머리 뼈에서 앞으로
-    const float MouthRadius = 1.3f;  // 입이 벌어진 반지름
+    float MouthDepth => 1.9f * scale;   // 모델의 입 가장자리: 머리 뼈에서 앞으로
+    float MouthRadius => 1.3f * scale;  // 입이 벌어진 반지름
     const float FlopTime = 4f;       // 쫓아다니다 쓰러질 때 몸이 늘어지는 시간
 
     readonly Transform[] _joints = new Transform[MaxJoints];
     readonly Quaternion[] _rest = new Quaternion[MaxJoints];
     readonly float[] _offset = new float[MaxJoints]; // 머리 뼈에서 몸을 따라 잰 거리
     readonly Vector3[] _points = new Vector3[MaxJoints];
+    readonly Quaternion[] _frames = new Quaternion[MaxJoints]; // 마디의 방향 (앞 = 머리 쪽)
     int _count;
     Transform _eye;
     Quaternion _eyeRest;
@@ -75,7 +124,7 @@ public class WormBoss : MonoBehaviour
 
     Quaternion _headFrame;
 
-    readonly Vector3[] _curve = new Vector3[128];
+    Vector3[] _curve = new Vector3[128]; // 서 있는 몸의 곡선 (크기에 맞춰 Awake에서 다시 잡음)
     readonly CapsuleCollider[] _colliders = new CapsuleCollider[MaxJoints]; // 0 = 머리
 
     WormHole _hole;
@@ -98,6 +147,30 @@ public class WormBoss : MonoBehaviour
     float _fall;       // 0 = 서 있음, 1 = 뒤로 쓰러짐
     float _fallClock;
     bool _ready;
+    float _stunGauge, _stunLeft;
+
+    // 기절 모션: Blender로 만든 클립(Resources/Worm/WormStun)의 똬리 튼 누운 자세를 땅 위에 놓음.
+    // 기절하는 순간 땅속 마디는 지나온 길을 따라 구멍 밖으로 끌려 나오고, 나온 마디부터 누울 자리로 털썩 날아가 앉음
+    AnimationClip _stunClip;
+    Transform[] _modelBones;
+    Vector3[] _modelPos;
+    Quaternion[] _modelRot;
+    readonly Vector3[] _stunPose = new Vector3[MaxJoints]; // 클립 자세 (모델 공간, 키우기 전 단위)
+    readonly Vector3[] _stunFrom = new Vector3[MaxJoints]; // 기절한 순간의 자리 (땅속 마디는 구멍 입구)
+    readonly float[] _stunPath = new float[MaxJoints];     // 땅속 마디가 길 위에서 시작하는 자리 (-1 = 땅 위)
+    readonly float[] _stunExit = new float[MaxJoints];     // 땅속 마디가 구멍 입구에 닿는 길 위의 자리
+    readonly bool[] _stunLanded = new bool[MaxJoints];
+    Vector3 _restHead;          // 쉬는 자세의 머리 (모델 공간)
+    Vector3 _modelUp, _modelFwd, _modelRight; // 모델 공간의 위 · 머리 쪽 · 오른쪽 (쉬는 자세 기준)
+    float _stunUnit = 1f;       // 클립 단위 → 세상 m
+    Vector3 _stunAnchor;        // 누운 머리가 놓일 바닥 자리
+    Quaternion _stunYaw;
+    float _lastStunT;
+    const float StunDropAt = 4.68f / 8f; // 클립에서 일어나려다 털썩 쓰러지는 때 (클립 길이에 대한 비율)
+    Transform[] _stars;
+    Material _starMaterial;
+    Mesh _starMesh;
+    float _starShow;
 
     void Awake()
     {
@@ -115,6 +188,20 @@ public class WormBoss : MonoBehaviour
             _playerBody = player.GetComponent<CharacterController>();
         }
 
+        // 크게: 모델을 키우고 몸 크기에 딸린 값도 같이 (뼈 사이 거리는 키운 모델에서 잼)
+        if (model && scale > 0f && !Mathf.Approximately(scale, 1f))
+        {
+            model.localScale *= scale;
+            bodyRadius *= scale;
+            eyeRadius *= scale;
+            standLength = Mathf.Min(standLength * scale, Mathf.Max(standLength, maxStandLength));
+            headPartLength *= scale;
+            thrashWidth *= scale;
+        }
+
+        // 등장할 때 솟구치는 높이(서 있는 길이의 1.3배)까지 담을 만큼
+        _curve = new Vector3[Mathf.Max(128, Mathf.CeilToInt(standLength * 1.5f / SampleStep) + 4)];
+
         FindJoints();
         _ready = _count > 1;
         if (!_ready)
@@ -123,6 +210,9 @@ public class WormBoss : MonoBehaviour
             return;
         }
         BuildColliders();
+        SetupStunClip();
+        // 올라타서 머리를 맞혔을 때만 피해 (몸 · 흙더미 · 땅에서 쏜 눈 · 빔은 막힘)
+        Target.damageGate = part => riderOnHead && IsHeadPart(part) ? rideHeadDamage : 0f;
         foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>()) r.updateWhenOffscreen = true;
         Stand();
     }
@@ -131,12 +221,14 @@ public class WormBoss : MonoBehaviour
     {
         Target.Damaged += OnDamaged;
         Target.Restored += OnRestored;
+        Target.Struck += OnStruck;
     }
 
     void OnDisable()
     {
         Target.Damaged -= OnDamaged;
         Target.Restored -= OnRestored;
+        Target.Struck -= OnStruck;
     }
 
     // ───────────────────────── 상태 ─────────────────────────
@@ -187,7 +279,7 @@ public class WormBoss : MonoBehaviour
         var path = new WormPath(ground + Vector3.down * below, Vector3.up, Frame(0f) * Vector3.up);
         path.LineTo(ground);
         groundAt = path.End;
-        int n = Mathf.FloorToInt(extension / SampleStep);
+        int n = Mathf.Min(Mathf.FloorToInt(extension / SampleStep), _curve.Length - 1);
         for (int i = 1; i <= n; i++) path.LineTo(_curve[i]);
         path.LineTo(_points[0]);
         Path = path;
@@ -200,6 +292,275 @@ public class WormBoss : MonoBehaviour
         _flop = -1f;
         stare = 0f;
         strike = 1f;
+        Stunned = false;
+        _stunGauge = _stunLeft = 0f;
+        Target.stunShare = -1f;
+    }
+
+    // ───────────────────────── 기절 ─────────────────────────
+
+    // 쫓아다니는 동안 맞은 공격(막힌 것 포함)이 기절 게이지를 채움
+    void OnStruck(int damage)
+    {
+        if (Path == null || Stunned || ridden || Target.IsDead) return;
+        _stunGauge = Mathf.Min(stunThreshold, _stunGauge + damage);
+    }
+
+    void UpdateStun(float dt)
+    {
+        if (Path == null || Target.IsDead) { Target.stunShare = -1f; return; }
+        if (Stunned)
+        {
+            _stunLeft -= dt;
+            roar = Mathf.MoveTowards(roar, 0f, dt * 1.2f);
+            if (_stunLeft <= 0f) Recover();
+        }
+        // 게이지가 차도 머리가 땅 위에 나와 있어야 쓰러짐 (땅속이면 나올 때까지 기다림)
+        // 게이지는 줄지 않고 쌓이기만 함 (기절하면 비워짐)
+        else if (_stunGauge >= stunThreshold && _points[0].y > Ground + bodyRadius) Stun();
+        Target.stunShare = StunShare;
+        Target.stunned = Stunned;
+    }
+
+    /// <summary>힘이 빠져 몸 전체가 땅 위로 끌려 나와 똬리를 틀고 쓰러짐 (WormChase가 멈춤)</summary>
+    void Stun()
+    {
+        Stunned = true;
+        _stunLeft = stunTime;
+        _stunGauge = 0f;
+        _flop = -1f;
+        thrash = stare = 0f;
+        roar = 1f; // 비명: 눈을 부릅뜸
+        _lastStunT = 0f;
+        _hole.Dust(6, 4f, 1.5f, 3f, _points[0]);
+
+        // 누울 자리: 머리가 지금 있는 바닥, 머리는 가던 쪽을 봄. 똬리가 맵 밖으로 나가지 않게 옮김
+        Vector3 go = _points[0] - _points[2];
+        go.y = 0f;
+        if (go.sqrMagnitude < 1e-4f) go = Quaternion.Euler(0f, _yaw, 0f) * Vector3.forward;
+        _stunYaw = Quaternion.LookRotation(go.normalized, Vector3.up);
+        _stunAnchor = new Vector3(_points[0].x, Ground, _points[0].z);
+        if (_stunClip) PickStunPlace();
+
+        // 땅속 마디: 지나온 길을 따라 구멍 입구까지 끌려 나옴
+        for (int i = 0; i < _count; i++)
+        {
+            _stunFrom[i] = _points[i];
+            _stunLanded[i] = false;
+            _stunPath[i] = _stunExit[i] = -1f;
+            if (_points[i].y >= Ground) continue;
+            float at = headAt - _offset[i];
+            _stunPath[i] = at;
+            float exit = at;
+            while (exit < headAt && Path.Position(exit).y < Ground) exit += 0.25f;
+            _stunExit[i] = exit;
+            _stunFrom[i] = Path.Position(exit);
+        }
+    }
+
+    /// <summary>깨어남: 누운 몸을 따라 길을 다시 만들어 이어서 움직임 (WormChase가 다시 쫓음)</summary>
+    void Recover()
+    {
+        // 깨어나며 든 고개 그대로 길을 만듦 (든 고개가 바닥으로 튀지 않게)
+        _stunLeft = 0f;
+        StunPose();
+        Stunned = false;
+        int tail = _count - 1;
+        Vector3 back = _points[tail] - _points[tail - 1];
+        back = back.sqrMagnitude > 1e-4f ? back.normalized : Vector3.down;
+        var path = new WormPath(_points[tail] + back * 4f, -back, Vector3.up);
+        for (int i = tail; i >= 0; i--) path.LineTo(_points[i]);
+        Path = path;
+        headAt = path.End;
+        _flop = -1f;
+    }
+
+    float StunElapsed => stunTime - _stunLeft;
+
+    // 똬리 튼 몸이 벽 · 기둥에 박히거나 바닥 밖으로 나가지 않는 자리와 방향을 고름 (가까운 자리일수록 좋음)
+    void PickStunPlace()
+    {
+        SampleStun(0.25f * _stunClip.length);
+        Vector3 head = _stunAnchor;
+        Quaternion yaw = _stunYaw;
+        float best = float.PositiveInfinity;
+        Vector3 bestAnchor = head;
+        Quaternion bestYaw = yaw;
+        float step = 3f * bodyRadius;
+        for (int ring = 0; ring <= 3 && best >= 1000f; ring++)
+            for (int d = 0; d < (ring == 0 ? 1 : 8); d++)
+            {
+                Vector3 shift = Quaternion.Euler(0f, d * 45f, 0f) * Vector3.forward * (ring * step);
+                for (int y = 0; y < 12; y++)
+                {
+                    float turn = (y % 2 == 0 ? 1 : -1) * ((y + 1) / 2) * 30f;
+                    _stunAnchor = head + shift;
+                    _stunYaw = Quaternion.Euler(0f, turn, 0f) * yaw;
+                    float score = StunBlocked() * 1000f + shift.magnitude + Mathf.Abs(turn) * 0.05f;
+                    if (score < best) { best = score; bestAnchor = _stunAnchor; bestYaw = _stunYaw; }
+                }
+            }
+        _stunAnchor = bestAnchor;
+        _stunYaw = bestYaw;
+    }
+
+    static readonly Collider[] _stunOverlaps = new Collider[16];
+    static readonly RaycastHit[] _stunHits = new RaycastHit[16];
+
+    // 벽 · 기둥과 겹치거나 아래에 바닥이 없는 마디 수
+    int StunBlocked()
+    {
+        int blocked = 0;
+        for (int i = 0; i < _count; i++)
+        {
+            Vector3 p = StunWorld(i, true);
+            bool bad = false;
+            int count = Physics.OverlapSphereNonAlloc(p, bodyRadius * 0.8f, _stunOverlaps, ~0, QueryTriggerInteraction.Ignore);
+            for (int j = 0; j < count && !bad; j++) bad = IsStunObstacle(_stunOverlaps[j]);
+            if (!bad)
+            {
+                bool floor = false;
+                count = Physics.RaycastNonAlloc(p + Vector3.up * 2f, Vector3.down, _stunHits, bodyRadius + 4f, ~0, QueryTriggerInteraction.Ignore);
+                for (int j = 0; j < count && !floor; j++)
+                    floor = IsStunObstacle(_stunHits[j].collider) && Mathf.Abs(_stunHits[j].point.y - Ground) < 1.5f;
+                bad = !floor;
+            }
+            if (bad) blocked++;
+        }
+        return blocked;
+    }
+
+    bool IsStunObstacle(Collider c) => !c.transform.IsChildOf(transform) && !(c is CharacterController) && !c.attachedRigidbody;
+
+    // 클립을 t초에서 찍어 마디 자리(모델 공간)를 읽고, 모델 뼈는 되돌림 (뼈는 Pose가 다시 놓음)
+    void SampleStun(float t)
+    {
+        for (int i = 0; i < _modelBones.Length; i++) { _modelPos[i] = _modelBones[i].localPosition; _modelRot[i] = _modelBones[i].localRotation; }
+        _stunClip.SampleAnimation(model.gameObject, t);
+        for (int i = 0; i < _count; i++) _stunPose[i] = model.InverseTransformPoint(_joints[i].position);
+        for (int i = 0; i < _modelBones.Length; i++) { _modelBones[i].localPosition = _modelPos[i]; _modelBones[i].localRotation = _modelRot[i]; }
+    }
+
+    // 클립 자세의 마디 i를 세상 자리로: 머리를 _stunAnchor에, 머리 쪽을 _stunYaw로, 몸 가운데가 바닥 위 bodyRadius에 오게
+    Vector3 StunWorld(int i, bool flat = false)
+    {
+        Vector3 d = (_stunPose[i] - _restHead) * _stunUnit;
+        Vector3 p = _stunAnchor + _stunYaw * new Vector3(Vector3.Dot(d, _modelRight), 0f, Vector3.Dot(d, _modelFwd));
+        p.y = Ground + bodyRadius * 0.95f + (flat ? 0f : Vector3.Dot(d, _modelUp));
+        return p;
+    }
+
+    /// <summary>기절한 동안의 몸: 끌려 나와 털썩 누운 뒤 클립대로 움직임</summary>
+    void StunPose()
+    {
+        float t = StunElapsed;
+        float clipT = _stunClip ? Mathf.Clamp01(t / Mathf.Max(0.01f, stunTime)) * _stunClip.length : 0f;
+        if (_stunClip) SampleStun(clipT);
+        // 일어나려다 털썩 쓰러지는 순간 먼지
+        float drop = stunTime * StunDropAt;
+        if (_lastStunT < drop && t >= drop) _hole.Dust(6, 4f * scale, 1.5f, 3f, new Vector3(_points[0].x, Ground + 0.3f, _points[0].z));
+        _lastStunT = t;
+
+        float length = Mathf.Max(1f, SpineLength);
+        for (int i = 0; i < _count; i++)
+        {
+            Vector3 target = _stunClip ? StunWorld(i) : _stunFrom[i];
+            // 땅속 마디는 길을 따라 구멍 입구까지 (emergeSpeed)
+            float exitTime = 0f;
+            if (_stunPath[i] >= 0f)
+            {
+                exitTime = (_stunExit[i] - _stunPath[i]) / Mathf.Max(1f, emergeSpeed);
+                if (t < exitTime) { _points[i] = Path.Position(_stunPath[i] + t * emergeSpeed); continue; }
+            }
+            // 입구(또는 쓰러진 자리)에서 누울 자리로 포물선을 그리며 털썩 (머리부터 차례로)
+            float start = Mathf.Max(exitTime, 0.35f * _offset[i] / length);
+            float duration = flopTime * (1f + 0.3f * _offset[i] / length);
+            float u = Mathf.Clamp01((t - start) / duration);
+            if (u <= 0f) { _points[i] = _stunFrom[i]; continue; }
+            if (u >= 1f)
+            {
+                _points[i] = target;
+                if (!_stunLanded[i])
+                {
+                    _stunLanded[i] = true;
+                    if (i % 2 == 0) _hole.Dust(3, 3f * scale, 1.2f, 2.5f, new Vector3(target.x, Ground + 0.3f, target.z));
+                }
+                continue;
+            }
+            Vector3 from = _stunFrom[i];
+            Vector3 mid = (from + target) * 0.5f + Vector3.up * Mathf.Clamp(Vector3.Distance(from, target) * 0.35f, 2f, 5f * scale);
+            float x = u * u * (1.6f - 0.6f * u); // 처음엔 느리게 떠올랐다 빨리 떨어짐
+            _points[i] = Vector3.Lerp(Vector3.Lerp(from, mid, x), Vector3.Lerp(mid, target, x), x);
+        }
+    }
+
+    // 기절한 머리 위를 도는 별
+    void UpdateStars(float dt)
+    {
+        _starShow = Mathf.MoveTowards(_starShow, Stunned && !Target.IsDead && StunElapsed > 0.8f ? 1f : 0f, dt * 3f);
+        if (_stars == null)
+        {
+            if (_starShow <= 0f) return;
+            BuildStars();
+        }
+        Vector3 center = _points[0] + Vector3.up * (bodyRadius + 1.3f * scale);
+        for (int j = 0; j < _stars.Length; j++)
+        {
+            var star = _stars[j];
+            bool on = _starShow > 0f;
+            if (star.gameObject.activeSelf != on) star.gameObject.SetActive(on);
+            if (!on) continue;
+            float angle = Time.time * 160f + j * 360f / _stars.Length;
+            Vector3 dir = Quaternion.Euler(0f, angle, 0f) * Vector3.forward;
+            star.position = center + dir * (1.9f * scale) + Vector3.up * (0.35f * scale * Mathf.Sin(Time.time * 3f + j * 1.7f));
+            star.rotation = Quaternion.LookRotation(dir) * Quaternion.Euler(0f, 0f, Time.time * 240f + j * 40f);
+            star.localScale = Vector3.one * (0.6f * scale * _starShow);
+        }
+    }
+
+    void BuildStars()
+    {
+        // 납작한 오각별. 앞뒤 면은 점을 따로 두어 양쪽 모두 밝게 (같이 쓰면 법선이 상쇄돼 검게 보임)
+        var vertices = new Vector3[22];
+        var normals = new Vector3[22];
+        for (int f = 0; f < 2; f++)
+        {
+            vertices[f * 11] = Vector3.zero;
+            for (int i = 0; i < 10; i++)
+            {
+                float a = i * Mathf.PI / 5f;
+                float r = i % 2 == 0 ? 0.5f : 0.22f;
+                vertices[f * 11 + i + 1] = new Vector3(Mathf.Sin(a) * r, Mathf.Cos(a) * r, 0f);
+            }
+            for (int i = 0; i < 11; i++) normals[f * 11 + i] = f == 0 ? Vector3.back : Vector3.forward;
+        }
+        var triangles = new int[60];
+        for (int i = 0; i < 10; i++)
+        {
+            int a = i + 1, b = (i + 1) % 10 + 1;
+            triangles[i * 6] = 0; triangles[i * 6 + 1] = a; triangles[i * 6 + 2] = b;
+            triangles[i * 6 + 3] = 11; triangles[i * 6 + 4] = 11 + b; triangles[i * 6 + 5] = 11 + a;
+        }
+        _starMesh = new Mesh { name = "StunStar", vertices = vertices, normals = normals, triangles = triangles };
+        _starMaterial = new Material(Resources.Load<Shader>("AnimeSurface") ?? Resources.Load<Shader>("Toon")) { color = new Color(1f, 0.86f, 0.25f) };
+        if (_starMaterial.HasProperty("_OutlineWidth")) _starMaterial.SetFloat("_OutlineWidth", 0f);
+        _stars = new Transform[5];
+        for (int j = 0; j < _stars.Length; j++)
+        {
+            var go = new GameObject("StunStar");
+            go.AddComponent<MeshFilter>().sharedMesh = _starMesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = _starMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _stars[j] = go.transform; // 보스의 자식으로 두지 않음 (맞아서 빨개질 때 같이 물들지 않게)
+        }
+    }
+
+    void OnDestroy()
+    {
+        if (_stars != null) foreach (var s in _stars) if (s) Destroy(s.gameObject);
+        if (_starMaterial) Destroy(_starMaterial);
+        if (_starMesh) Destroy(_starMesh);
     }
 
     void OnDamaged(Vector3 direction)
@@ -221,9 +582,14 @@ public class WormBoss : MonoBehaviour
         float dt = Time.deltaTime;
         if (!_ready || dt <= 0f) return;
 
+        UpdateStun(dt);
         if (Path != null)
         {
-            if (Target.IsDead) Flop(dt);
+            if (Target.IsDead)
+            {
+                Stunned = false; // 기절한 채 쓰러지면 누운 몸 그대로 늘어짐
+                Flop(dt);
+            }
         }
         else if (Target.IsDead)
         {
@@ -239,6 +605,7 @@ public class WormBoss : MonoBehaviour
         _recoilVelocity += (-60f * _recoil - 9f * _recoilVelocity) * dt;
         _recoil = Mathf.Clamp(_recoil + _recoilVelocity * dt, -25f, 25f);
         Pose();
+        UpdateStars(dt);
     }
 
     void FacePlayer(float maxAngle)
@@ -263,6 +630,8 @@ public class WormBoss : MonoBehaviour
                 Vector3 side = Vector3.Cross(Vector3.up, Path.Direction(headAt - _offset[i]));
                 _last[i] = _points[i] - (Path.Direction(headAt - _offset[i]) * 2f + side * Mathf.Sin(i * 1.1f)) * dt;
                 _buried[i] = _points[i].y < transform.position.y;
+                // 기절: 머리가 위로 휙 젖혀졌다가 쓰러짐
+                if (Stunned) _last[i] -= Vector3.up * (5f * scale * Mathf.Clamp01(1f - _offset[i] / (8f * scale)) * dt);
             }
         }
         if (_flop >= FlopTime) return;
@@ -270,12 +639,14 @@ public class WormBoss : MonoBehaviour
         _flop += dt;
         if (was && _flop >= 0.7f) Land();
 
-        float damp = Mathf.Pow(_flop > 1f ? 0.02f : 0.35f, dt);
+        // 기절은 털썩 빨리 쓰러지게 (큰 몸이 천천히 내려앉지 않게): 덜 붙잡고 더 세게 끌어내림
+        float damp = Mathf.Pow(_flop > (Stunned ? 2.2f : 1f) ? 0.02f : Stunned ? 0.6f : 0.35f, dt);
+        float gravity = Stunned ? 16f * Mathf.Max(1f, scale) : 16f;
         for (int i = 0; i < _count; i++)
         {
             Vector3 move = (_points[i] - _last[i]) * damp;
             _last[i] = _points[i];
-            _points[i] += _buried[i] ? Vector3.zero : move + Vector3.down * (16f * dt * dt);
+            _points[i] += _buried[i] ? Vector3.zero : move + Vector3.down * (gravity * dt * dt);
         }
         for (int pass = 0; pass < 12; pass++)
         {
@@ -354,17 +725,19 @@ public class WormBoss : MonoBehaviour
     void Pose()
     {
         if (Path == null) PlaceStanding();
+        else if (Stunned) StunPose();
         else if (_flop < 0f)
             for (int i = 0; i < _count; i++) _points[i] = Path.Position(headAt - _offset[i]);
+        if (thrash > 0.001f && _flop < 0f) Thrash();
 
         // 부모(머리)부터 차례로 놓아야 자식 위치가 어긋나지 않음
         for (int i = 0; i < _count; i++)
         {
-            Vector3 up = Path == null ? Frame(extension - _offset[i]) * Vector3.up : Path.Up(headAt - _offset[i]);
+            Vector3 up = Path == null ? Frame(extension - _offset[i]) * Vector3.up : Stunned ? Vector3.up : Path.Up(headAt - _offset[i]);
             Vector3 along = i + 1 < _count ? _points[i] - _points[i + 1] : _points[i - 1] - _points[i];
             if (i == 0) // 머리 뼈와 첫 몸 뼈는 같은 자리라 길의 방향을 씀
                 along = Path == null ? Frame(extension) * Vector3.forward
-                    : _flop < 0f ? Path.Direction(headAt) : _points[0] - _points[2];
+                    : _flop < 0f && !Stunned ? Path.Direction(headAt) : _points[0] - _points[2];
             Quaternion frame = Quaternion.LookRotation(along, up);
             if (i == 0)
             {
@@ -372,12 +745,78 @@ public class WormBoss : MonoBehaviour
                     frame = Quaternion.RotateTowards(frame, Quaternion.LookRotation(_player.position + Vector3.up - _points[0], up), 40f * stare);
                 _headFrame = frame;
             }
+            _frames[i] = frame;
             _joints[i].SetPositionAndRotation(_points[i], frame * _rest[i]);
         }
 
         PoseEye();
         PlaceColliders();
         ReportBody();
+        Posed?.Invoke();
+    }
+
+    // 몸부림: 땅 위에 나온 마디가 물결치듯 옆으로 흔들림
+    void Thrash()
+    {
+        float time = Time.time * 13f;
+        for (int i = 0; i < _count; i++)
+        {
+            Vector3 along = i + 1 < _count ? _points[i] - _points[i + 1] : _points[i] - _points[i - 1];
+            Vector3 side = Vector3.Cross(Vector3.up, along);
+            side = side.sqrMagnitude > 1e-4f ? side.normalized : transform.right;
+            float above = Mathf.Clamp01((_points[i].y - Ground) / 2f);
+            _points[i] += side * (Mathf.Sin(time - i * 0.8f) * thrashWidth * thrash * above);
+        }
+    }
+
+    // ───────────────────────── 올라타기 ─────────────────────────
+
+    // along이 들어 있는 마디 (머리 뼈와 첫 몸 뼈는 같은 자리라 건너뜀)
+    int Segment(float along, out float k)
+    {
+        along = Mathf.Clamp(along, 0f, SpineLength);
+        for (int i = 0; i + 1 < _count; i++)
+        {
+            float a = _offset[i], b = _offset[i + 1];
+            if (along > b && i + 2 < _count) continue;
+            k = b - a > 1e-4f ? Mathf.Clamp01((along - a) / (b - a)) : 1f;
+            return i;
+        }
+        k = 0f;
+        return 0;
+    }
+
+    /// <summary>머리 뼈에서 몸을 따라 along만큼 간 등뼈 위의 점</summary>
+    public Vector3 SpinePoint(float along)
+    {
+        int i = Segment(along, out float k);
+        return Vector3.Lerp(_points[i], _points[i + 1], k);
+    }
+
+    /// <summary>그 점의 방향 (앞 = 머리 쪽, 위 = 등)</summary>
+    public Quaternion SpineFrame(float along)
+    {
+        int i = Segment(along, out float k);
+        return Quaternion.Slerp(_frames[i], _frames[i + 1], k);
+    }
+
+    /// <summary>p에서 가장 가까운 등뼈 위의 점과 그 거리(along)</summary>
+    public float NearestAlong(Vector3 p, out Vector3 point)
+    {
+        float best = float.MaxValue, bestAlong = 0f;
+        point = _points[0];
+        for (int i = 0; i + 1 < _count; i++)
+        {
+            Vector3 a = _points[i], ab = _points[i + 1] - a;
+            float k = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
+            Vector3 q = a + ab * k;
+            float d = (p - q).sqrMagnitude;
+            if (d >= best) continue;
+            best = d;
+            point = q;
+            bestAlong = Mathf.Lerp(_offset[i], _offset[i + 1], k);
+        }
+        return bestAlong;
     }
 
     /// <summary>구멍에서 솟아 있는 자세</summary>
@@ -423,6 +862,12 @@ public class WormBoss : MonoBehaviour
         if (_player && !Target.IsDead)
             look = Quaternion.RotateTowards(head,
                 Quaternion.LookRotation(_player.position + Vector3.up - _eye.position, head * Vector3.up), 16f);
+        if (Stunned)
+        {
+            // 기절: 눈알이 빙글빙글 돎
+            float a = Time.time * 9f;
+            look = head * Quaternion.Euler(Mathf.Sin(a) * 24f, Mathf.Cos(a) * 24f, 0f);
+        }
         _eye.rotation = look * _eyeRest;
         _eye.localScale = _eyeScale * (1f + 0.12f * roar);
     }
@@ -440,7 +885,7 @@ public class WormBoss : MonoBehaviour
             if (i == 0)
             {
                 Vector3 forward = _headFrame * Vector3.forward;
-                a = _points[0] + forward * 1.2f;
+                a = _points[0] + forward * (1.2f * scale);
                 b = _points[0];
             }
             else
@@ -459,10 +904,11 @@ public class WormBoss : MonoBehaviour
             Vector3 push = PushOut(a, b);
             if (push.sqrMagnitude > shove.sqrMagnitude) shove = push;
         }
-        if (!_mover || shove == Vector3.zero || GameMenu.IsOpen || _mover.Dead) return;
+        if (!_mover || ridden || shove == Vector3.zero || GameMenu.IsOpen || _mover.Dead) return;
         _mover.Shove(Vector3.ClampMagnitude(shove, pushSpeed * Time.deltaTime));
         // 가만히 서 있을 때(싸움 시작 직후)는 닿아도 아프지 않음
-        if (Path != null && _vitals) _vitals.TakeHit(Mathf.RoundToInt(touchDamage * strike));
+        // 기절해 누워 있으면 밀어내기만
+        if (Path != null && !Stunned && _vitals) _vitals.TakeHit(Mathf.RoundToInt(touchDamage * strike));
     }
 
     /// <summary>플레이어가 마디(a–b)에 파고든 만큼의 수평 방향</summary>
@@ -511,11 +957,42 @@ public class WormBoss : MonoBehaviour
         _eyeScale = _eye.localScale;
     }
 
+    // 기절 클립을 불러와 쉬는 자세와 단위를 맞춤 (못 불러오면 기절한 자리에서 그대로 멈춤)
+    void SetupStunClip()
+    {
+        foreach (var clip in Resources.LoadAll<AnimationClip>("Worm/WormStun"))
+            if (!clip.name.StartsWith("__preview")) { _stunClip = clip; break; }
+        if (!_stunClip) { Debug.LogWarning("[WormBoss] 기절 클립(Resources/Worm/WormStun)을 못 불러와 기절 모션이 나오지 않습니다.", this); return; }
+        _modelBones = model.GetComponentsInChildren<Transform>(true);
+        _modelPos = new Vector3[_modelBones.Length];
+        _modelRot = new Quaternion[_modelBones.Length];
+        _restHead = model.InverseTransformPoint(_joints[0].position);
+        _modelUp = model.InverseTransformDirection(Vector3.up).normalized;
+        _modelFwd = Vector3.ProjectOnPlane(_restHead - model.InverseTransformPoint(_joints[_count - 1].position), _modelUp).normalized;
+        _modelRight = Vector3.Cross(_modelUp, _modelFwd);
+        float rest = 0f;
+        for (int i = 1; i < _count; i++) rest += Vector3.Distance(model.InverseTransformPoint(_joints[i - 1].position), model.InverseTransformPoint(_joints[i].position));
+        SampleStun(0f);
+        float sampled = 0f;
+        for (int i = 1; i < _count; i++) sampled += Vector3.Distance(_stunPose[i - 1], _stunPose[i]);
+        // 클립 FBX의 단위가 모델과 다르면 맞춤 (쉬는 자세의 몸 길이 기준)
+        _stunUnit = (sampled > 1e-4f ? rest / sampled : 1f) * model.TransformVector(_modelUp).magnitude;
+    }
+
     static Transform NextBone(Transform bone)
     {
         foreach (Transform child in bone)
             if (child.name.StartsWith("body") || child.name == "tail") return child;
         return null;
+    }
+
+    /// <summary>머리 충돌체이거나, 머리 뼈에서 headPartLength 안의 몸 마디 (머리 위에 서서 쏘면 바로 뒤 마디에 먼저 맞기도 함)</summary>
+    bool IsHeadPart(Collider part)
+    {
+        if (part == null) return false;
+        for (int i = 0; i < _colliders.Length && i < _count; i++)
+            if (_colliders[i] == part) return _offset[i] <= headPartLength;
+        return false;
     }
 
     void BuildColliders()
@@ -529,7 +1006,7 @@ public class WormBoss : MonoBehaviour
             var c = go.AddComponent<CapsuleCollider>();
             c.direction = 2;
             c.radius = i == 0 ? bodyRadius + 0.1f : bodyRadius;
-            c.height = i == 0 ? 4f : _offset[i] - _offset[i - 1] + bodyRadius * 1.6f;
+            c.height = i == 0 ? 4f * scale : _offset[i] - _offset[i - 1] + bodyRadius * 1.6f;
             _colliders[i] = c;
         }
         if (_eye) Target.headTest = HitsEye;
@@ -550,7 +1027,7 @@ public class WormBoss : MonoBehaviour
     }
 
     /// <summary>눈알의 가운데 (뼈는 눈 뒤쪽에 있음)</summary>
-    Vector3 EyeCenter => _eye.position + _eye.rotation * Quaternion.Inverse(_eyeRest) * Vector3.forward * 0.35f;
+    Vector3 EyeCenter => _eye.position + _eye.rotation * Quaternion.Inverse(_eyeRest) * Vector3.forward * (0.35f * scale);
 
     void OnDrawGizmosSelected()
     {

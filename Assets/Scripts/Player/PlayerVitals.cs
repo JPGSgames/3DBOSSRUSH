@@ -105,6 +105,19 @@ public class PlayerVitals : MonoBehaviour
         return true;
     }
 
+    /// <summary>스태미나를 조금씩 씀 (달리기 · 지렁이에 매달리기). 다 떨어졌으면 쓰지 않고 막대를 깜빡이며 false</summary>
+    public bool DrainStamina(float amount)
+    {
+        if (_stamina <= 0.01f)
+        {
+            _emptyFlash = 1f;
+            return false;
+        }
+        _stamina = Mathf.Max(0f, _stamina - amount);
+        _staminaWait = staminaDelay;
+        return true;
+    }
+
     /// <summary>받은 피해를 정함 (새 게임 · 불러오기 · 다시 도전). 스태미나는 가득 채움</summary>
     public void SetDamage(int taken)
     {
@@ -151,7 +164,7 @@ public class PlayerVitals : MonoBehaviour
 
     void OnGUI()
     {
-        if (GameMenu.IsOpen || Event.current.type != EventType.Repaint) return;
+        if (GameMenu.IsOpen || BeamCutscene.Playing || Event.current.type != EventType.Repaint) return;
         float scale = Screen.height / 720f;
 
         // 맞으면 화면 가장자리가 붉게 번쩍이고, 쓰러지면 붉은 채로 남음
