@@ -153,7 +153,7 @@ ModelImporter:
       takeName: RunStop0
       internalID: 2882234557593910879
       firstFrame: 0
-      lastFrame: 28
+      lastFrame: 40
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -182,7 +182,7 @@ ModelImporter:
       takeName: RunStop1
       internalID: -3196942146513588948
       firstFrame: 0
-      lastFrame: 28
+      lastFrame: 40
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -211,7 +211,7 @@ ModelImporter:
       takeName: RunStop2
       internalID: -429173452468180495
       firstFrame: 0
-      lastFrame: 28
+      lastFrame: 40
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -240,7 +240,7 @@ ModelImporter:
       takeName: RunStop3
       internalID: 2133529138531672017
       firstFrame: 0
-      lastFrame: 28
+      lastFrame: 40
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -269,7 +269,7 @@ ModelImporter:
       takeName: RunStop4
       internalID: 810254096157660680
       firstFrame: 0
-      lastFrame: 28
+      lastFrame: 40
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -298,7 +298,7 @@ ModelImporter:
       takeName: RunStop5
       internalID: 8603480883502690584
       firstFrame: 0
-      lastFrame: 28
+      lastFrame: 40
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -327,7 +327,7 @@ ModelImporter:
       takeName: RunStop6
       internalID: -7881185138434635304
       firstFrame: 0
-      lastFrame: 28
+      lastFrame: 40
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -356,7 +356,7 @@ ModelImporter:
       takeName: RunStop7
       internalID: -4532993303863880142
       firstFrame: 0
-      lastFrame: 28
+      lastFrame: 40
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -385,7 +385,7 @@ ModelImporter:
       takeName: StopSettle
       internalID: 2314864086925597751
       firstFrame: 0
-      lastFrame: 8
+      lastFrame: 20
       wrapMode: 0
       orientationOffsetY: 0
       level: 0

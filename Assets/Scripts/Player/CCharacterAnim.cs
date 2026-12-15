@@ -80,12 +80,12 @@ public class CCharacterAnim : MonoBehaviour
     const float LandRunAbove = 3f;       // m/s: 이보다 빠르게 이동 키를 누른 채 닿으면 달려 나감
 
     // 출발 · 정지 클립이 만들어진 값. 클립을 다시 만들지 않으면 바꾸지 않습니다.
-    const float ClipTopSpeed = 7f, ClipAccelTime = 0.6f, ClipStopDecel = 36f, ClipGlideSpeed = 1.6f, ClipGlideDecel = 11f;
-    const float RunLength = 36f / 60f, StartLength = 36f / 60f, StopLength = 28f / 60f, SettleLength = 8f / 60f;
+    const float ClipTopSpeed = 7f, ClipAccelTime = 0.6f, ClipStopDecel = 14f;
+    const float RunLength = 36f / 60f, StartLength = 36f / 60f, StopLength = 40f / 60f, SettleLength = 20f / 60f;
     const int Stops = 8;
 
     // 짧게 눌렀다 뗐을 때: 정지 동작을 속도만큼만 옅게 섞어, 한 번 딛고 느긋하게 일어섬
-    const float TapFrom = 0.28f;          // 정지 클립의 이 시각부터 (거의 다 선 지점: 받친 자세가 오래 멈춰 있지 않게)
+    const float TapFrom = 0.48f;          // 정지 클립의 이 시각부터 (거의 다 선 지점: 받친 자세가 오래 멈춰 있지 않게)
     const float TapLight = 0.35f, TapDeep = 0.7f;  // 섞는 비율: 살짝 눌렀을 때 ~ 달리기에 가까울 때
     const float TapSettlePace = 0.65f;    // 일어서는 동작의 빠르기. 1보다 작으면 느긋하게
 
@@ -628,31 +628,19 @@ public class CCharacterAnim : MonoBehaviour
 
     // ---------------- 정지 ----------------
 
-    // 정지 감속: ClipGlideSpeed까지 ClipStopDecel로 세게 잡고, 그 뒤 ClipGlideDecel로 짧게 미끄러짐 (SimplePlayerMover.SlowDown)
-    const float HardTime = (ClipTopSpeed - ClipGlideSpeed) / ClipStopDecel;
-
     // 줄어든 속도에 해당하는 정지 클립 시각. 반 프레임을 더해 이동 코드와 거리를 맞춤
-    static float BrakeTime(float speed, float dt)
-    {
-        speed = Mathf.Min(speed, ClipTopSpeed);
-        float t = speed > ClipGlideSpeed ? (ClipTopSpeed - speed) / ClipStopDecel
-            : HardTime + (ClipGlideSpeed - Mathf.Max(speed, 0f)) / ClipGlideDecel;
-        return t + 0.5f * dt;
-    }
+    static float BrakeTime(float speed, float dt) =>
+        (ClipTopSpeed - Mathf.Min(speed, ClipTopSpeed)) / ClipStopDecel + 0.5f * dt;
 
     // 정지 클립이 time초까지 이동한 거리
     static float Braked(float time)
     {
-        float s = Mathf.Min(time, HardTime);
-        float d = ClipTopSpeed * s - 0.5f * ClipStopDecel * s * s;
-        float g = Mathf.Clamp(time - HardTime, 0f, ClipGlideSpeed / ClipGlideDecel);
-        return d + ClipGlideSpeed * g - 0.5f * ClipGlideDecel * g * g;
+        float s = Mathf.Min(time, ClipTopSpeed / ClipStopDecel);
+        return ClipTopSpeed * s - 0.5f * ClipStopDecel * s * s;
     }
 
     // speed에서 키를 떼면 더 가는 거리
-    static float BrakeDist(float speed) => speed > ClipGlideSpeed
-        ? (speed * speed - ClipGlideSpeed * ClipGlideSpeed) / (2f * ClipStopDecel) + ClipGlideSpeed * ClipGlideSpeed / (2f * ClipGlideDecel)
-        : speed * speed / (2f * ClipGlideDecel);
+    static float BrakeDist(float speed) => speed * speed / (2f * ClipStopDecel);
 
     // 달리다 키를 뗌: 지금 달리기 자세와 가장 가까운 정지 클립을 고름
     void Brake(float phase, float speed, float dt)

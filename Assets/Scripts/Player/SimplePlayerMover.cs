@@ -46,12 +46,8 @@ public class SimplePlayerMover : MonoBehaviour
     [Tooltip("출발 가속 곡선: 처음엔 세게, 점점 약하게 올라가 accelTime초에 이 속도에 닿는 곡선. moveSpeed에서 멈춤")]
     public float accelCurveSpeed = 7f;
     public float accelTime = 0.6f;     // 임시 값 (이동 리듬, 이전 1)
-    [Tooltip("이동 키를 뗐을 때 세게 잡는 감속 (m/s²). stopGlideSpeed까지")]
-    public float stopDecel = 36f;      // 임시 값 (이동 리듬: 브레이크, 이전 14 → 22)
-    [Tooltip("이 속도(m/s)부터는 짧게 미끄러지며 멈춤")]
-    public float stopGlideSpeed = 1.6f;   // 임시 값 (이동 리듬)
-    [Tooltip("미끄러지며 멈추는 감속 (m/s²)")]
-    public float stopGlideDecel = 11f;    // 임시 값 (이동 리듬)
+    [Tooltip("이동 키를 뗐을 때 감속 (m/s²)")]
+    public float stopDecel = 14f;      // 정지는 이동 리듬 이전 그대로 (2026-12-15 사용자 결정)
 
     // 급반전. 급반전 클립이 아래 감속 · 가속 값에 맞춰 만들어져 있습니다.
     [Header("급반전")]
@@ -547,23 +543,8 @@ public class SimplePlayerMover : MonoBehaviour
         }
         if (Pushing && _speed < target)
             _speed = Mathf.Min(target, _launching ? _speed + launchAccel * dt : SpeedUp(_speed, dt));
-        else _speed = SlowDown(_speed, target, dt);
+        else _speed = Mathf.MoveTowards(_speed, target, stopDecel * dt);
         if (_speed >= target) _launching = false;
-    }
-
-    /// <summary>세게 잡다가(stopDecel) 목표보다 stopGlideSpeed 빠른 데부터 짧게 미끄러지며(stopGlideDecel) 줄어든 속도</summary>
-    float SlowDown(float speed, float target, float dt)
-    {
-        if (speed <= target) return Mathf.MoveTowards(speed, target, stopDecel * dt);
-        float gap = speed - target;
-        if (gap > stopGlideSpeed)
-        {
-            float hard = (gap - stopGlideSpeed) / stopDecel;
-            if (dt <= hard) return speed - stopDecel * dt;
-            speed = target + stopGlideSpeed;
-            dt -= hard;
-        }
-        return Mathf.Max(target, speed - stopGlideDecel * dt);
     }
 
     /// <summary>가속 곡선 위에서 지금 속도로부터 dt초 뒤의 속도</summary>
