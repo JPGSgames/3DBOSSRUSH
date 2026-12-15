@@ -246,7 +246,7 @@ public class BeamSkill : MonoBehaviour
 
     void Update()
     {
-        if (_phase != Phase.Idle || GameMenu.IsOpen || Time.timeScale <= 0f || Time.time < _nextReady) return;
+        if (_phase != Phase.Idle || GameMenu.IsOpen || Time.timeScale <= 0f || Time.time < _nextReady || (_mover && _mover.Down)) return;
         var kb = Keyboard.current;
         if (kb != null && kb[key].wasPressedThisFrame) Begin();
     }

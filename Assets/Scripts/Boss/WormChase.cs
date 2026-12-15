@@ -81,6 +81,7 @@ public class WormChase : MonoBehaviour
         public Vector3 point;
         public WormHole.Ring ring;
         public bool open;
+        public bool emerges; // 머리가 땅속에서 뚫고 나오는 자리
     }
 
     readonly List<Crossing> _crossings = new List<Crossing>();
@@ -96,6 +97,7 @@ public class WormChase : MonoBehaviour
     Act _act;
     int _rested;       // 마지막 돌진 뒤 평소처럼 솟아오른 수
     float _windup, _windupAt;
+    bool _passed;      // 돌진하는 머리가 플레이어를 지나쳤는지
 
     void Awake()
     {
@@ -150,6 +152,7 @@ public class WormChase : MonoBehaviour
 
         UpdateCrossings(dt);
         TrailDust(dt);
+        ShakeCamera();
         _boss.Path.Forget(_boss.headAt - _boss.BodyLength - 3f);
     }
 
@@ -308,6 +311,7 @@ public class WormChase : MonoBehaviour
 
     void RearUp(float dt)
     {
+        CameraEffects.Current?.Windup(0.4f); // 솟아 노려볼 때부터 조여듦
         float left = _boss.Path.End - _boss.headAt;
         _speed = Mathf.Min(_speed, Mathf.Sqrt(2f * 40f * Mathf.Max(0f, left)) + 0.5f); // 다 솟으면 멈춤
         _boss.headAt += Mathf.Min(left, _speed * dt);
@@ -325,6 +329,7 @@ public class WormChase : MonoBehaviour
         float k = Mathf.Clamp01(_windup / Mathf.Max(0.01f, chargeWindup));
         _boss.headAt = _windupAt - PullBack * Mathf.SmoothStep(0f, 1f, k);
         _boss.roar = Mathf.Min(1f, k * 2f);
+        CameraEffects.Current?.Windup(Mathf.Lerp(0.4f, 1f, k));
         _dustTime += dt;
         if (_dustTime >= 0.06f && _crossings.Count > 0)
         {
@@ -342,6 +347,8 @@ public class WormChase : MonoBehaviour
         _act = Act.Charge;
         _legSpeed = chargeSpeed;
         _boss.strike = chargeStrike;
+        _passed = false;
+        CameraEffects.Current?.Slam(0.75f); // 튀어나가는 순간
         var path = _boss.Path;
         Vector3 from = Ground(path.EndPoint);
         Vector3 to = _player.position - from;
@@ -487,7 +494,8 @@ public class WormChase : MonoBehaviour
 
     // ───────────────────────── 구멍 · 먼지 ─────────────────────────
 
-    void AddCrossing() => _crossings.Add(new Crossing { at = _boss.Path.End, point = Marker });
+    // 땅속을 지나 닿는 마커는 뚫고 솟아나는 자리
+    void AddCrossing() => _crossings.Add(new Crossing { at = _boss.Path.End, point = Marker, emerges = _under });
 
     void UpdateCrossings(float dt)
     {
@@ -503,10 +511,13 @@ public class WormChase : MonoBehaviour
                 {
                     c.ring ??= _hole.Take(c.point);
                     _hole.Rumble(c.ring, 1f - Mathf.Clamp01(left / 16f));
+                    CameraEffects.Current?.Rumble(c.point, 1f - Mathf.Clamp01(left / 16f));
                 }
                 if (left > 0f) continue;
                 c.ring ??= _hole.Take(c.point);
                 _hole.Burst(c.ring, coming ? 1f : 0.45f);
+                if (c.emerges) _boss.Erupt(c.point);
+                CameraEffects.Current?.Quake(c.point, coming ? 1f : 0.45f);
                 c.open = true;
             }
             else if (_boss.headAt - c.at > _boss.BodyLength) // 꼬리까지 지나감
@@ -532,6 +543,33 @@ public class WormChase : MonoBehaviour
         head.y = transform.position.y;
         _hole.Dust(1, 1.5f, 1f, 2.4f, head);
         if (Random.value < 0.35f) _hole.Pebbles(1, head);
+    }
+
+    /// <summary>지렁이가 움직이는 동안 카메라를 흔듦: 땅속이나 바닥 가까이를 지날 때 크게, 몸이 구멍을 드나드는 동안에도</summary>
+    void ShakeCamera()
+    {
+        var fx = CameraEffects.Current;
+        if (fx == null) return;
+        Vector3 head = _boss.HeadPosition;
+        if (_act == Act.Charge)
+        {
+            fx.Charge(head);
+            // 머리가 플레이어 옆을 지나가는 순간 한 번 더, 가까이 스칠수록 크게
+            Vector3 to = _player.position - head;
+            to.y = 0f;
+            if (!_passed && Vector3.Dot(to, _boss.Path.Direction(_boss.headAt)) <= 0f)
+            {
+                _passed = true;
+                fx.Slam(Mathf.Lerp(0.45f, 1f, Mathf.InverseLerp(9f, 3f, to.magnitude)));
+            }
+        }
+
+        float floor = transform.position.y;
+        float height = head.y - floor;
+        if (_speed > 1f) fx.Move(new Vector3(head.x, floor, head.z), height < -8f ? 0.45f : height < 3.5f ? 1f : 0.4f);
+        if (_speed <= 1f) return;
+        foreach (var c in _crossings)
+            if (c.open && _boss.headAt - c.at < _boss.BodyLength) fx.Move(c.point, 0.75f);
     }
 
     void OnDrawGizmos()

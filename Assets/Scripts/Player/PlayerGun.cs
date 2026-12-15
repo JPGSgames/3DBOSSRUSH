@@ -57,7 +57,7 @@ public class PlayerGun : MonoBehaviour
 
     [Header("줌 이동 (임시 값)")]
     [Tooltip("줌하는 동안 이동 속도 배율 (작을수록 느림)")]
-    [Range(0.1f, 1f)] public float zoomMoveScale = 0.35f;
+    [Range(0.1f, 1f)] public float zoomMoveScale = 0.30f;   // 임시 값. 조준 걸음 클립이 이 속도(5.8 × 0.30)에 맞춰져 있음
 
     [Header("실린더 (임시 값)")]
     [Tooltip("한 발 쏠 때마다 실린더가 도는 각도 (도). 6발이라 60도면 한 칸")]
@@ -195,7 +195,7 @@ public class PlayerGun : MonoBehaviour
         var mouse = Mouse.current;
         if (mouse == null || GameMenu.IsOpen || Time.timeScale <= 0f) return;
         // 빔(BeamSkill)을 쓰는 동안과 쓰러졌을 때는 쏘지 않음. 쏘던 자세도 풂
-        if (BeamSkill.AnyActive || (_mover && _mover.Dead))
+        if (BeamSkill.AnyActive || (_mover && _mover.Down))
         {
             if (_pose != null) { _pose.Aiming = false; _pose.Cancel(); }
             return;
@@ -430,12 +430,13 @@ public class PlayerGun : MonoBehaviour
                     _headshotUntil = Time.time + headshotMarkTime;
                     Play(_headshotClip);
                 }
-                if (_cam) _cam.HitImpact();
+                if (_cam) _cam.effects.HitConfirm(headshot);
             }
             SpawnHitParticles(hit.point, hit.normal, hitBoss, headshot);
         }
 
         StepCylinder();
+        if (_cam) _cam.effects.Recoil();
         if (_pose != null) _pose.Kick();   // 코드 자세(움직일 때)의 반동. 서 있을 때는 클립이 반동을 가짐
         _audio.PlayOneShot(shotClip, volume * shotVolume);
         ShowTracer(origin, end);
