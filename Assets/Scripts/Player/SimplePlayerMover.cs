@@ -45,9 +45,9 @@ public class SimplePlayerMover : MonoBehaviour
     // 캐릭터 C의 출발 · 정지 클립이 아래 세 값에 맞춰 만들어져 있습니다. (docs/CHARACTER_C.md)
     [Tooltip("출발 가속 곡선: 처음엔 세게, 점점 약하게 올라가 accelTime초에 이 속도에 닿는 곡선. moveSpeed에서 멈춤")]
     public float accelCurveSpeed = 7f;
-    public float accelTime = 1f;
+    public float accelTime = 0.6f;     // 임시 값 (이동 리듬, 이전 1)
     [Tooltip("이동 키를 뗐을 때 감속 (m/s²)")]
-    public float stopDecel = 14f;
+    public float stopDecel = 22f;      // 임시 값 (이동 리듬, 이전 14)
 
     // 급반전. 급반전 클립이 아래 감속 · 가속 값에 맞춰 만들어져 있습니다.
     [Header("급반전")]
@@ -56,9 +56,9 @@ public class SimplePlayerMover : MonoBehaviour
     [Tooltip("급반전 최소 속도 (m/s). 이보다 느리게 달리고 있었으면 급반전 없이 그냥 돎")]
     public float reverseMinSpeed = 3.5f;
     [Tooltip("급반전 때 미끄러지며 서는 감속 (m/s²)")]
-    public float reverseDecel = 21f;
+    public float reverseDecel = 30f;   // 임시 값 (이동 리듬, 이전 21)
     [Tooltip("돌아선 뒤 박차고 나가는 가속 (m/s²)")]
-    public float launchAccel = 15f;
+    public float launchAccel = 24f;    // 임시 값 (이동 리듬, 이전 15)
 
     // 슬라이딩 (모두 임시 값). 슬라이딩 클립은 slideTime · standTime의 진행 비율로 재생하므로 값을 바꿔도 따라옵니다.
     [Header("슬라이딩 (C 키)")]

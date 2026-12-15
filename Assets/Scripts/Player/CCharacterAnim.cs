@@ -40,7 +40,7 @@ public class CCharacterAnim : MonoBehaviour
     const float TapHold = 0.2f;                  // 초
     // 걸음에서 이어 달릴 때: 걸음이 앞에 디딘 발과 같은 발이 막 닿는 출발 클립의 시각으로 합류하고,
     // 그 발은 땅에 붙여 둠. 앞부분부터 이으면 두 발이 바닥에서 자리를 맞바꾸느라 휙 끌림
-    const float JoinLeftAt = 0.55f, JoinRightAt = 0.76f;      // RunStart 안의 시각 (초)
+    const float JoinLeftAt = 0.39f, JoinRightAt = 0.19f;      // RunStart 안의 시각 (초)
     const float PinFor = 0.55f, PinRelease = 0.4f;            // 합류한 뒤 이만큼 갈 때까지 고정, 이만큼 더 가며 놓음 (m)
     // 걸음 클립이 만들어진 값: 두 클립은 이 길이만큼 눌렀을 때의 이동 거리에 발을 맞춤
     const float StepShortHeld = 0.1f, StepLongHeld = 0.2f, StepLength = 27f / 60f;
@@ -59,8 +59,8 @@ public class CCharacterAnim : MonoBehaviour
     const float HopSpring = 190f, HopDamping = 15f;      // 기울기가 따라가는 용수철: 살짝 넘어갔다 돌아옴
 
     // 급반전 클립이 만들어진 값과 길이
-    const float ClipReverseDecel = 21f, ClipLaunchAccel = 15f;
-    const float ReverseLength = 20f / 60f, GoLength = 28f / 60f;
+    const float ClipReverseDecel = 30f, ClipLaunchAccel = 24f;
+    const float ReverseLength = 14f / 60f, GoLength = 18f / 60f;
     const int Reverses = 4;
     const float ReverseEndPhase = 0.12f; // 박차기가 끝날 때의 달리기 주기 위치
 
@@ -70,9 +70,9 @@ public class CCharacterAnim : MonoBehaviour
 
     // 점프 · 착지 클립의 길이와 고르는 기준
     const float AirLength = 72f / 60f, LandRunLength = 18f / 60f;
-    const float AirFallFrom = 0.44f;     // 발판에서 걸어 떨어지면 공중 클립의 이 시각(내려오는 중)부터
+    const float AirFallFrom = 0.41f;     // 발판에서 걸어 떨어지면 공중 클립의 이 시각(내려오는 중)부터
     const float AirCatchUp = 3f;         // 짧게 뛴 점프는 클립을 이 배속까지 당겨 따라감
-    const float AirReady = 0.5f;         // 이 시각부터는 착지 자세와 거의 같음
+    const float AirReady = 0.45f;        // 이 시각부터는 착지 자세와 거의 같음
     const float AirStandBelow = 1.5f, AirRunAbove = 5f;  // m/s: 아래면 제자리 점프, 위면 달리는 점프
     const float LandMin = 3f;            // m/s: 이보다 살살 닿으면 착지 동작 없음
     const float LandLight = 6f, LandHard = 12f;          // m/s: 가장 얕은 ~ 가장 깊은 착지
@@ -80,18 +80,18 @@ public class CCharacterAnim : MonoBehaviour
     const float LandRunAbove = 3f;       // m/s: 이보다 빠르게 이동 키를 누른 채 닿으면 달려 나감
 
     // 출발 · 정지 클립이 만들어진 값. 클립을 다시 만들지 않으면 바꾸지 않습니다.
-    const float ClipTopSpeed = 7f, ClipAccelTime = 1f, ClipStopDecel = 14f;
-    const float RunLength = 36f / 60f, StartLength = 60f / 60f, StopLength = 40f / 60f, SettleLength = 20f / 60f;
+    const float ClipTopSpeed = 7f, ClipAccelTime = 0.6f, ClipStopDecel = 22f;
+    const float RunLength = 36f / 60f, StartLength = 36f / 60f, StopLength = 28f / 60f, SettleLength = 9f / 60f;
     const int Stops = 8;
 
     // 짧게 눌렀다 뗐을 때: 정지 동작을 속도만큼만 옅게 섞어, 한 번 딛고 느긋하게 일어섬
-    const float TapFrom = 0.48f;          // 정지 클립의 이 시각부터 (거의 다 선 지점: 받친 자세가 오래 멈춰 있지 않게)
+    const float TapFrom = 0.30f;          // 정지 클립의 이 시각부터 (거의 다 선 지점: 받친 자세가 오래 멈춰 있지 않게)
     const float TapLight = 0.35f, TapDeep = 0.7f;  // 섞는 비율: 살짝 눌렀을 때 ~ 달리기에 가까울 때
     const float TapSettlePace = 0.65f;    // 일어서는 동작의 빠르기. 1보다 작으면 느긋하게
 
     // (RunStart 안의 시각, 그때의 달리기 주기 위치). 마지막 지점에서 Run으로 이어짐
     static readonly Vector2[] StartKeys =
-        { new(0f, -0.05f), new(0.35f, 0.5f), new(0.567f, 1f), new(0.783f, 1.5f), new(1f, 2f) };
+        { new(0f, -0.05f), new(0.2f, 0.5f), new(0.4f, 1f), new(0.6f, 1.5f) };
 
     // 달리기 / 대기를 가르는 속도 (m/s). 두 값을 다르게 두어 경계에서 깜빡이지 않게 함
     const float RunAbove = 0.6f, IdleBelow = 0.4f;
