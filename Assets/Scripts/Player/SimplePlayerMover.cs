@@ -12,6 +12,7 @@ using UnityEngine.InputSystem;
 /// Space로 점프합니다. 길게 누르면 높이 뛰고, 발판을 벗어난 직후와 착지 직전의 입력도 받아 줍니다.
 /// C로 슬라이딩합니다(짧은 회피): 누른 방향으로 돌아 낮게 미끄러진 뒤 일어섭니다. 그동안 충돌 높이가 낮아집니다.
 /// Shift를 누르고 움직이면 달립니다(빠르게, 스태미나를 씀). 스태미나가 떨어지면 Shift를 다시 누를 때까지 보통 속도.
+/// 총을 쏘면 전력질주가 풀리고, 사격을 마친 뒤에도 Shift를 누르고 있으면 다시 달립니다.
 /// 지렁이에 올라타 있는 동안(riding)은 WormRider가 위치를 정하므로 여기서는 움직이지 않습니다.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
@@ -145,6 +146,7 @@ public class SimplePlayerMover : MonoBehaviour
 
     CharacterController _cc;
     PlayerVitals _vitals;
+    PlayerGun _gun; // 플레이를 시작할 때 PlayerGun이 스스로 붙음
     float _verticalVelocity;
     Vector3 _shove;
 
@@ -287,10 +289,12 @@ public class SimplePlayerMover : MonoBehaviour
             }
             else
             {
-                // 달리기: Shift를 누르고 움직이는 동안 스태미나를 쓰며 빠르게. 조준 · 느린 걸음 중에는 안 됨
+                // 달리기: Shift를 누르고 움직이는 동안 스태미나를 쓰며 빠르게. 조준 · 사격 · 느린 걸음 중에는 안 됨
+                if (!_gun) TryGetComponent(out _gun);
                 bool shift = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
                 if (!shift) _sprintSpent = false;
-                Sprinting = shift && !_sprintSpent && Pushing && !Aiming && SpeedScale >= 1f && _vitals != null;
+                Sprinting = shift && !_sprintSpent && Pushing && !Aiming && !(_gun && _gun.Shooting)
+                    && SpeedScale >= 1f && _vitals != null;
                 if (Sprinting && !_vitals.DrainStamina(sprintCost * Time.deltaTime))
                 {
                     Sprinting = false;

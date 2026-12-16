@@ -142,6 +142,8 @@ public class PlayerGun : MonoBehaviour
     /// <summary>매달린 채 팔을 든 뒤 첫 발까지 기다리는 시간 (팔이 다 올라갈 때까지)</summary>
     const float ArmRaiseTime = 0.1f;
     public bool IsReloading => _reloadEndTime >= 0f;
+    /// <summary>쏘는 중이거나 쏜 뒤 faceTime 동안. 이 동안은 전력질주가 풀림 (SimplePlayerMover)</summary>
+    public bool Shooting => Time.time < _poseUntil;
     float _flashUntil;
     Material _tracerMaterial;
     Material _particleMaterial;
