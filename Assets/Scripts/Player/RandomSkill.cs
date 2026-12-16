@@ -42,7 +42,7 @@ public class RandomSkill : MonoBehaviour
     [Tooltip("폭발이 닿는 반지름 (m)")]
     public float decoyBlastRadius = 7f;
     [Tooltip("폭발로 보스가 받는 피해")]
-    public int decoyDamage = 40;
+    public int decoyDamage = 32;
     [Tooltip("보스 몸이 이 거리 안으로 닿으면 터짐 (m, 보스 몸 반지름에 더함)")]
     public float decoyTouchRadius = 0.7f;
     [Tooltip("분신을 쓴 뒤 다시 쓸 수 있을 때까지 (초)")]
@@ -61,6 +61,8 @@ public class RandomSkill : MonoBehaviour
     float _playerHealCarry;
     SimplePlayerMover _mover;
     float _nextReady;
+    float _cooldownUntil;   // Q 공용 쿨타임 (스킬마다 다른 짧은 대기와 별개)
+    PlayerGun _gun;
     string _message;
     float _messageUntil;
     Color _messageColor = Color.white;
@@ -105,6 +107,21 @@ public class RandomSkill : MonoBehaviour
         if (kb == null || !kb[key].wasPressedThisFrame) return;
         if (_healing || Time.time < _nextReady || (_mover && _mover.Down)) return;
         if (_beam != null && !_beam.CanBegin) return;   // 빔을 쓰는 중이거나 식히는 중
+        if (Time.time < _cooldownUntil) { Announce("쿨타임 " + Mathf.CeilToInt(_cooldownUntil - Time.time) + "초", new Color(1f, 1f, 1f, 0.8f)); return; }
+
+        // 탄환 2발을 바쳐야 씀 (재장전 중이거나 모자라면 못 씀)
+        if (_gun == null) _gun = GetComponent<PlayerGun>();
+        int ammoCost = Difficulty.SkillAmmoCost;   // 난이도: 쉬움 0 · 보통 2 · 어려움 4
+        if (_gun != null && ammoCost > 0)
+        {
+            if (_gun.IsReloading || _gun.Ammo < ammoCost)
+            {
+                Announce("탄환 " + ammoCost + "발이 필요해요", new Color(1f, 0.5f, 0.45f));
+                return;
+            }
+            _gun.AddAmmo(-ammoCost);   // 0발이 되면 자동 재장전
+        }
+        _cooldownUntil = Time.time + Difficulty.SkillCooldown;
 
         float beam = _beam != null ? Mathf.Max(0f, beamWeight) : 0f;
         float bossHeal = Mathf.Max(0f, bossHealWeight);
@@ -193,15 +210,23 @@ public class RandomSkill : MonoBehaviour
             }
         }
 
-        foreach (var boss in BossTarget.All)
-            if (boss != null && boss.isActiveAndEnabled && !boss.IsDead)
+        int revived = 0;
+        foreach (var boss in BossTarget.All.ToArray())
+        {
+            if (boss == null || !boss.isActiveAndEnabled) continue;
+            if (boss.IsDead)
             {
-                _healTargets.Add(boss);
-                _healCarry.Add(0f);
-                _healFx.Add(MakeFx());
+                // 쓰러진 보스: 회복량만큼의 체력으로 되살아남
+                boss.Revive(Mathf.Max(1, Mathf.RoundToInt(boss.maxHealth * healShare)));
+                revived++;
+                continue;
             }
+            _healTargets.Add(boss);
+            _healCarry.Add(0f);
+            _healFx.Add(MakeFx());
+        }
 
-        Announce("스킬: 보스 회복!", new Color(1f, 0.45f, 0.4f));
+        Announce(revived > 0 ? "스킬: 보스 부활!!" : "스킬: 보스 회복!", new Color(1f, 0.45f, 0.4f));
         if (_healTargets.Count == 0) { _nextReady = Time.time + healCooldown; return; }
         _healElapsed = 0f;
         _healing = true;
@@ -345,6 +370,25 @@ public class RandomSkill : MonoBehaviour
 
     // ───────────────────────── 결과 글자 ─────────────────────────
 
+    // 오른쪽 아래(속성 탄환 칸 위)에 Q 상태: 쿨타임이면 남은 초, 아니면 필요한 탄환
+    void DrawCooldown(float scale)
+    {
+        bool cooling = Time.time < _cooldownUntil;
+        int cost = Difficulty.SkillAmmoCost;
+        string text = cooling ? "Q 스킬  " + Mathf.CeilToInt(_cooldownUntil - Time.time) + "초" : cost > 0 ? "Q 스킬 준비 (탄환 " + cost + "발)" : "Q 스킬 준비";
+        var style = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = Mathf.RoundToInt(15 * scale),
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleRight
+        };
+        var rect = new Rect(Screen.width - 330f * scale, Screen.height - 160f * scale, 300f * scale, 24f * scale);
+        style.normal.textColor = new Color(0f, 0f, 0f, 0.7f);
+        GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), text, style);
+        style.normal.textColor = cooling ? new Color(1f, 1f, 1f, 0.6f) : new Color(0.7f, 1f, 0.75f);
+        GUI.Label(rect, text, style);
+    }
+
     void Announce(string text, Color color)
     {
         _message = text;
@@ -354,8 +398,10 @@ public class RandomSkill : MonoBehaviour
 
     void OnGUI()
     {
-        if (GameMenu.IsOpen || Time.time >= _messageUntil) return;
+        if (GameMenu.IsOpen) return;
         float scale = Screen.height / 720f;
+        DrawCooldown(scale);
+        if (Time.time >= _messageUntil) return;
         var style = new GUIStyle(GUI.skin.label)
         {
             fontSize = Mathf.RoundToInt(30 * scale),

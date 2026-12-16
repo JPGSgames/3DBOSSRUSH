@@ -114,7 +114,7 @@ public class WormChase : MonoBehaviour
     // WormBoss.LateUpdate가 몸을 놓기 전에 머리를 움직임
     void Update()
     {
-        float dt = Time.deltaTime * _boss.Target.SpeedScale * TimeStop.WorldScale;   // 둔화면 느리게, 경직이면 멈춤
+        float dt = Time.deltaTime * _boss.Target.SpeedScale * TimeStop.WorldScale * Difficulty.BossSpeed;   // 난이도: 쉬움은 느리게, 어려움은 빠르게   // 둔화면 느리게, 경직이면 멈춤
         if (!_player || dt <= 0f || GameMenu.IsOpen || _boss.Target.IsDead) return;
 
         if (!Chasing)

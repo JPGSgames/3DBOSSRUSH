@@ -469,7 +469,8 @@ public class GameMenu : MonoBehaviour
         }
         else
         {
-            GUILayout.BeginArea(TitledPanel(w, h, "테스트 게임", 360, 286), _box);
+            GUILayout.BeginArea(TitledPanel(w, h, "테스트 게임", 360, 372), _box);
+            DrawDifficulty();
             if (PrimaryButton("새 게임", 56f))
             {
                 if (GameSettings.AutoSave && SaveSystem.Has(SaveSystem.AutoSlot)) _confirmNewGame = true;
@@ -482,6 +483,21 @@ public class GameMenu : MonoBehaviour
             if (Button("나가기", 56f)) Quit();
             GUILayout.EndArea();
         }
+    }
+
+    /// <summary>난이도 고르기 (쉬움 · 보통 · 어려움). 새 게임을 시작하기 전에 정함</summary>
+    void DrawDifficulty()
+    {
+        GUILayout.Label("난이도", _small);
+        GUILayout.BeginHorizontal();
+        foreach (Difficulty.Level level in new[] { Difficulty.Level.Easy, Difficulty.Level.Normal, Difficulty.Level.Hard })
+        {
+            bool on = Difficulty.Current == level;
+            if (GUILayout.Button(Difficulty.Name(level), on ? _tabOn : _button, GUILayout.Height(40f)))
+                Difficulty.Current = level;
+        }
+        GUILayout.EndHorizontal();
+        GUILayout.Space(8);
     }
 
     void DrawPause(float w, float h)

@@ -16,6 +16,10 @@ public class BossTarget : MonoBehaviour
     [Header("Health")]
     public int maxHealth = 100;
 
+    [Header("회복 아이템 (임시 값)")]
+    [Tooltip("체력바를 이 칸 수로 나눠, 한 칸(=최대 체력의 1/칸수)이 깎일 때마다 플레이어 근처에 회복 아이템이 떨어짐. 마지막 칸(쓰러질 때)은 없음. 0이면 안 떨어짐")]
+    public int dropSegments = 4;
+
     [Header("Head (headTest가 없는 보스만. 임시 값)")]
     [Tooltip("키의 위쪽에서 이 비율만큼이 머리 (0.25 = 위 25%)")]
     [Range(0.05f, 0.5f)] public float headRatio = 0.25f;
@@ -38,6 +42,10 @@ public class BossTarget : MonoBehaviour
     /// <summary>맞은 충돌체(모르면 null)에 따른 피해 배율. 0이면 피해가 막힘. 없으면 모든 공격이 그대로 들어감
     /// (지렁이: 올라타서 머리를 맞혔을 때만)</summary>
     [System.NonSerialized] public System.Func<Collider, float> damageGate;
+    /// <summary>헤드샷일 때 체력 피해에 곱하는 배율을 알려 주는 함수 (없으면 1). 올라타 있는지 같은 상태에 따라 달라지게 함수로 받음</summary>
+    [System.NonSerialized] public System.Func<float> headDamageScale;
+    /// <summary>헤드샷일 때 기절 게이지가 차는 양에 곱하는 배율 함수 (없으면 1)</summary>
+    [System.NonSerialized] public System.Func<float> headStunScale;
     /// <summary>기절 게이지 (0~1, 체력바 아래 가는 막대). 음수면 그리지 않음</summary>
     [System.NonSerialized] public float stunShare = -1f;
     /// <summary>기절 중 (게이지가 남은 기절 시간을 보여 줌)</summary>
@@ -103,8 +111,33 @@ public class BossTarget : MonoBehaviour
         _shownHealth = maxHealth;
     }
 
-    void OnEnable() { if (!All.Contains(this)) All.Add(this); }
-    void OnDisable() => All.Remove(this);
+    int _baseMaxHealth;   // 난이도 배율을 곱하기 전의 최대 체력
+
+    void OnEnable()
+    {
+        if (!All.Contains(this)) All.Add(this);
+        Difficulty.Changed += ApplyDifficulty;
+        ApplyDifficulty();
+    }
+
+    void OnDisable()
+    {
+        All.Remove(this);
+        Difficulty.Changed -= ApplyDifficulty;
+    }
+
+    /// <summary>난이도에 맞춰 최대 체력을 정함 (이미 받은 피해는 같은 비율로 유지)</summary>
+    void ApplyDifficulty()
+    {
+        if (_baseMaxHealth <= 0) _baseMaxHealth = maxHealth;
+        int next = Mathf.Max(1, Mathf.RoundToInt(_baseMaxHealth * Difficulty.BossHealth));
+        if (next == maxHealth) return;
+        float ratio = (float)next / Mathf.Max(1, maxHealth);
+        maxHealth = next;
+        DamageTaken = Mathf.Min(maxHealth, Mathf.RoundToInt(DamageTaken * ratio));
+        _dropsGiven = dropSegments > 0 ? Mathf.Min(dropSegments - 1, DamageTaken * dropSegments / maxHealth) : 0;
+        _shownHealth = Health;
+    }
 
     /// <summary>움직이는 몸의 바닥 위치, 크기(바닥부터 높이 · 반지름), 락온 지점을 알려 줌</summary>
     public void SetBody(Vector3 feet, float height, float radius, Vector3 lockPoint)
@@ -136,11 +169,28 @@ public class BossTarget : MonoBehaviour
     }
 
 
+    /// <summary>몸샷: 맞은 반응(번쩍임 · 흔들림)과 기절 게이지는 있고 체력 피해만 없음</summary>
+    public void Graze(int stunDamage, Vector3 hitDirection)
+    {
+        if (IsDead) return;
+        Struck?.Invoke(stunDamage);
+        BlockedAt = Time.time;
+        Flash();
+        hitDirection.y = 0f;
+        Damaged?.Invoke(hitDirection.normalized);
+        if (!useBodyTilt) return;
+        BeginPose();
+        _fallDirection = hitDirection.sqrMagnitude > 0.001f ? hitDirection.normalized : -transform.forward;
+        _reactionTime = 0f;
+    }
+
     /// <summary>피해를 받음. part = 맞은 충돌체(모르면 null). damageGate에 막히면 false</summary>
-    public bool TakeHit(int damage, Vector3 hitDirection, Collider part = null)
+    public bool TakeHit(int damage, Vector3 hitDirection, Collider part = null, bool head = false)
     {
         if (IsDead) return false;
-        Struck?.Invoke(damage);
+        // 기절 게이지에는 헤드샷이 더 많이 쌓임 (체력 피해 배율과 따로)
+        Struck?.Invoke(head && headStunScale != null ? Mathf.Max(1, Mathf.RoundToInt(damage * headStunScale())) : damage);
+        if (head && headDamageScale != null) damage = Mathf.Max(1, Mathf.RoundToInt(damage * headDamageScale()));
         if (damageGate != null)
         {
             float scale = damageGate(part);
@@ -177,12 +227,20 @@ public class BossTarget : MonoBehaviour
         DamageTaken = Mathf.Max(0, DamageTaken - amount);
     }
 
+    /// <summary>쓰러진 보스를 health만큼의 체력으로 되살림 (회복 스킬). 이미 살아 있으면 아무 일도 없음</summary>
+    public void Revive(int health)
+    {
+        if (!IsDead) return;
+        SetDamage(maxHealth - Mathf.Clamp(health, 1, maxHealth));
+    }
+
     /// <summary>저장 불러오기 / 새 게임에서 피해량과 자세 복원</summary>
     public void SetDamage(int damage)
     {
         EndFlash();
         EndPose();
         DamageTaken = damage;
+        _dropsGiven = dropSegments > 0 && maxHealth > 0 ? Mathf.Min(dropSegments - 1, DamageTaken * dropSegments / maxHealth) : 0;
         _shownHealth = Health;
         _trailWait = _barFlash = 0f;
         _barFade = IsDead ? 0f : 1f;
@@ -197,8 +255,26 @@ public class BossTarget : MonoBehaviour
         }
     }
 
+    int _dropsGiven;   // 이미 떨어뜨린 회복 아이템 수 (되찾으면 다시 깎일 때 또 떨어짐)
+
+    /// <summary>체력바 한 칸이 깎일 때마다 회복 아이템을 떨어뜨림</summary>
+    void UpdateDrops()
+    {
+        if (dropSegments <= 0 || maxHealth <= 0) return;
+        int crossed = Mathf.Min(dropSegments - 1, DamageTaken * dropSegments / maxHealth);
+        if (IsDead) { _dropsGiven = Mathf.Min(_dropsGiven, crossed); return; }
+        if (crossed < _dropsGiven) _dropsGiven = crossed;   // 체력을 되찾음
+        while (_dropsGiven < crossed)
+        {
+            _dropsGiven++;
+            var mover = FindFirstObjectByType<SimplePlayerMover>();
+            if (mover) HealPickup.DropNear(mover.transform);
+        }
+    }
+
     void Update()
     {
+        UpdateDrops();
         if (_flashing && Time.time >= _flashUntil) EndFlash();
         _barFlash = Mathf.MoveTowards(_barFlash, 0f, Time.deltaTime / 0.45f);
         _beat = Mathf.Repeat(_beat + Time.deltaTime * HealthBar.BeatRate((float)Health / maxHealth, DangerShare), 1f);

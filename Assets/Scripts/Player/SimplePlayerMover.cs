@@ -165,6 +165,7 @@ public class SimplePlayerMover : MonoBehaviour
     /// <summary>다음 이동에 더해 밀어냄 (m, 수평). 움직이는 보스의 몸이 플레이어를 밀 때 씀</summary>
     public void Shove(Vector3 offset)
     {
+        if (BeamSkill.AnyActive) return;   // 마법 빔을 쓰는 동안은 밀리지 않음
         offset.y = 0f;
         _shove += offset;
     }
