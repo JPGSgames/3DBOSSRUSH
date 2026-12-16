@@ -67,6 +67,8 @@ public class CCostumeSprings : MonoBehaviour
     [Tooltip("모자의 다이아 장식 열한 개가 모자를 한 바퀴씩 도는 속도 (도/초). 0이면 멈추고, 음수면 반대로 돕니다. 임시 값")]
     public float gemSpin = 60f;
     public Style cloak = new() { spring = 1.2f, damping = 1f, gravity = 1.4f, wind = 3f, lift = 0.3f, inertia = 0.06f, flutter = 0.4f, maxAngle = 72f, bend = 30f, maxRise = -16f, together = 14f, thickness = 0.02f, steady = 0.7f, sideSpring = 1.6f, sideDamping = 14f, follow = 0.8f, maxSpeed = 1.2f };
+    // 전력질주 중의 망토: 더 수평으로 날리고 걸음마다 출렁임. 달리기는 위의 cloak 그대로 (임시 값)
+    public Style cloakSprint = new() { spring = 1.4f, damping = 0.45f, gravity = 1.1f, wind = 3f, lift = 1.4f, inertia = 0.22f, flutter = 4f, maxAngle = 80f, bend = 34f, maxRise = -3f, together = 14f, thickness = 0.02f, steady = 0.7f, sideSpring = 1.6f, sideDamping = 14f, follow = 0.45f, maxSpeed = 3f };
     // 치마: 밑단이 퍼지고 오므라들며(narrow · widen) 걸음과 멈춤에 출렁임. 너무 들리지 않게 maxRise로 막음 (임시 값)
     public Style skirt = new() { spring = 1.7f, damping = 0.4f, gravity = 0.4f, wind = 0.5f, lift = 0.45f, inertia = 0.25f, flutter = 1.5f, maxAngle = 50f, bend = 26f, maxRise = -18f, together = 4f, narrow = 0.7f, widen = 1.35f, thickness = 0.007f, follow = 0.5f, maxSpeed = 3f, breeze = 0.5f };
     // 머리카락: 덜 출렁이게(단단하게 · 빨리 잦아들게 · 몸에 더 실려 가게) 줄인 값 (임시 값)
@@ -81,6 +83,8 @@ public class CCostumeSprings : MonoBehaviour
     public bool simulate = true;
     /// <summary>슬라이딩 중: 의상이 발 높이의 바닥 아래로 내려가지 않고, 앞에서 보이는 속옷은 치마와 같은 어두운 색</summary>
     [NonSerialized] public bool sliding;
+    /// <summary>전력질주 중인 정도 (0~1, CCharacterAnim이 정함): 망토를 cloak에서 cloakSprint 쪽으로 바꿈</summary>
+    [NonSerialized] public float sprint;
     /// <summary>게임이 멈춰 있어도(timeScale 0) 실제 시간으로 흔들림 (컷신용)</summary>
     [NonSerialized] public bool useUnscaledTime;
     /// <summary>제자리에서도 부는 바람 (월드, m/s). 바람이 부는 방향으로 의상이 날림 (컷신용)</summary>
@@ -133,6 +137,8 @@ public class CCostumeSprings : MonoBehaviour
 
     readonly List<Group> _groups = new();
     readonly List<Capsule> _capsules = new();
+    Group _cape;
+    readonly Style _capeMixed = new();   // cloak와 cloakSprint를 sprint만큼 섞은 값
     Group _gems;                         // 모자의 다이아 장식 (뼈 열한 개가 모자 둘레에 원으로 놓임)
     Vector3 _ringCenter, _ringAxis;      // 그 원의 중심과 회전축 (모자 뿌리 뼈 기준, 부모 좌표)
     float _spin;                         // 지금까지 돈 각도 (도)
@@ -281,7 +287,7 @@ public class CCostumeSprings : MonoBehaviour
             PrepareSpin(gems);
         }
 
-        var cape = NewGroup(cloak);
+        var cape = _cape = NewGroup(cloak);
         cape.behindBack = true;
         var capeRoot = Bone("cloak-root");
         if (capeRoot)
@@ -524,6 +530,8 @@ public class CCostumeSprings : MonoBehaviour
                     j.vel = lag * j.vel;
                 }
 
+        if (_cape != null) _cape.style = sprint > 0f ? CapeFor(sprint) : cloak;
+
         // 걸음의 들썩임 · 몸의 젖힘으로 만든 모양이 옮겨 간 만큼, 끝점도 함께 옮김 (남는 몫만 흔들림이 됨)
         Quaternion intoBody = Quaternion.Inverse(heading);
         foreach (var group in _groups)
@@ -557,6 +565,20 @@ public class CCostumeSprings : MonoBehaviour
                     j.shown = j.bone.localRotation;
                     j.shownAt = j.bone.localPosition;
                 }
+    }
+
+    Style CapeFor(float t)
+    {
+        Style a = cloak, b = cloakSprint, m = _capeMixed;
+        float Mix(float x, float y) => Mathf.Lerp(x, y, t);
+        m.spring = Mix(a.spring, b.spring); m.damping = Mix(a.damping, b.damping); m.gravity = Mix(a.gravity, b.gravity);
+        m.wind = Mix(a.wind, b.wind); m.lift = Mix(a.lift, b.lift); m.inertia = Mix(a.inertia, b.inertia);
+        m.flutter = Mix(a.flutter, b.flutter); m.maxAngle = Mix(a.maxAngle, b.maxAngle); m.bend = Mix(a.bend, b.bend);
+        m.maxRise = Mix(a.maxRise, b.maxRise); m.together = Mix(a.together, b.together); m.narrow = Mix(a.narrow, b.narrow);
+        m.widen = Mix(a.widen, b.widen); m.thickness = Mix(a.thickness, b.thickness); m.steady = Mix(a.steady, b.steady);
+        m.sideSpring = Mix(a.sideSpring, b.sideSpring); m.sideDamping = Mix(a.sideDamping, b.sideDamping);
+        m.follow = Mix(a.follow, b.follow); m.maxSpeed = Mix(a.maxSpeed, b.maxSpeed); m.breeze = Mix(a.breeze, b.breeze);
+        return m;
     }
 
     void Step(Group group, float h, Vector3 origin, Quaternion heading, float scale, Vector3 back, Vector3 backAt)

@@ -8,7 +8,7 @@ using UnityEngine;
 public class WormHole : MonoBehaviour
 {
     public float radius = 2.5f;
-    public Color rockColor = new Color(0.5f, 0.45f, 0.47f);
+    public Color rockColor = new Color(0.58f, 0.49f, 0.45f);
     public Color dustColor = new Color(0.4f, 0.37f, 0.35f, 0.5f);
 
     const int RockCount = 26;

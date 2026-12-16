@@ -34,6 +34,10 @@ Shader "Stylized/AnimeSurface"
 
         _OutlineColor ("Outline Color", Color) = (0.08, 0.06, 0.1, 1)
         _OutlineWidth ("Outline Width (m)", Range(0, 0.2)) = 0
+        // 화면에서의 외곽선 두께 범위 (1080p 기준 픽셀, 임시 값). 두께가 0이면 적용하지 않음
+        _OutlineMinPx ("Outline Min (px at 1080p)", Range(0, 4)) = 1
+        _OutlineMaxPx ("Outline Max (px at 1080p)", Range(0, 12)) = 5
+        [Toggle] _OutlineSmooth ("Outline uses smoothed normals", Float) = 1
     }
 
     SubShader
@@ -62,6 +66,7 @@ Shader "Stylized/AnimeSurface"
             half4 _EmissionColor;
             half4 _OutlineColor;
             float _OutlineWidth;
+            float _OutlineMinPx, _OutlineMaxPx, _OutlineSmooth;
             // URP Lit의 그림자 · 깊이 패스가 읽는 값
             float _Cutoff;
         CBUFFER_END
@@ -167,10 +172,14 @@ Shader "Stylized/AnimeSurface"
             #pragma fragment frag
             #pragma multi_compile_fog
 
+            #include "OutlineCommon.hlsl"
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float4 tangentOS : TANGENT;
+                float3 smoothNormalTS : TEXCOORD3;
             };
 
             struct Varyings
@@ -182,9 +191,10 @@ Shader "Stylized/AnimeSurface"
             Varyings vert(Attributes input)
             {
                 Varyings o;
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                positionWS += TransformObjectToWorldNormal(input.normalOS) * _OutlineWidth;
-                o.positionCS = _OutlineWidth > 0 ? TransformWorldToHClip(positionWS) : float4(0, 0, -2, 1);
+                float3 normalOS = OutlineNormalOS(input.normalOS, input.tangentOS, input.smoothNormalTS, _OutlineSmooth);
+                o.positionCS = _OutlineWidth > 0
+                    ? OutlinePositionCS(input.positionOS.xyz, normalOS, _OutlineWidth, 1.0, _OutlineMinPx, _OutlineMaxPx)
+                    : float4(0, 0, -2, 1);
                 o.fog = ComputeFogFactor(o.positionCS.z);
                 return o;
             }

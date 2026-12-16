@@ -12,6 +12,10 @@ Shader "Test/Toon"
         _OutlineWidth ("Outline Width (m)", Range(0, 0.1)) = 0.02
         // 흰 부분은 외곽선 없음, 검은 부분은 외곽선 그대로 (_BaseMap과 같은 UV)
         _OutlineMask ("Outline Mask (white = no outline)", 2D) = "black" {}
+        // 화면에서의 외곽선 두께 범위 (1080p 기준 픽셀, 임시 값). 두께가 0이면 적용하지 않음
+        _OutlineMinPx ("Outline Min (px at 1080p)", Range(0, 4)) = 1
+        _OutlineMaxPx ("Outline Max (px at 1080p)", Range(0, 12)) = 3
+        [Toggle] _OutlineSmooth ("Outline uses smoothed normals", Float) = 1
     }
 
     SubShader
@@ -34,6 +38,7 @@ Shader "Test/Toon"
             float _ShadeThreshold;
             float _ShadeSoftness;
             float _OutlineWidth;
+            float _OutlineMinPx, _OutlineMaxPx, _OutlineSmooth;
         CBUFFER_END
         ENDHLSL
 
@@ -104,11 +109,15 @@ Shader "Test/Toon"
             #pragma vertex vert
             #pragma fragment frag
 
+            #include "OutlineCommon.hlsl"
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float4 tangentOS : TANGENT;
                 float2 uv : TEXCOORD0;
+                float3 smoothNormalTS : TEXCOORD3;
             };
 
             float4 vert(Attributes input) : SV_POSITION
@@ -116,11 +125,8 @@ Shader "Test/Toon"
                 // 마스크가 흰 곳(얼굴)은 외곽선 두께 0
                 float2 uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 float mask = SAMPLE_TEXTURE2D_LOD(_OutlineMask, sampler_OutlineMask, uv, 0).r;
-                float width = _OutlineWidth * (1.0 - mask);
-
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                positionWS += TransformObjectToWorldNormal(input.normalOS) * width;
-                return TransformWorldToHClip(positionWS);
+                float3 normalOS = OutlineNormalOS(input.normalOS, input.tangentOS, input.smoothNormalTS, _OutlineSmooth);
+                return OutlinePositionCS(input.positionOS.xyz, normalOS, _OutlineWidth, 1.0 - mask, _OutlineMinPx, _OutlineMaxPx);
             }
 
             half4 frag() : SV_Target
