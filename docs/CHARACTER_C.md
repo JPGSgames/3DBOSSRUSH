@@ -40,7 +40,8 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 | 클립 | 프레임 | 반복 | 재생 방법 |
 |---|---|---|---|
 | `Idle` | 216 (3.6초) | 예 | 시계대로. 느긋하게 선 자세(오른다리에 체중, 왼 무릎은 안으로 모으고 뒤꿈치를 듦, 왼손은 허리, 총 손은 몸 옆) |
-| `GunRun` | 36 (0.6초, 두 걸음) | 예 | 달리기. 원본 속도 5.9 m/s(1.8 m 기준)에 맞춰 만듦. 재생 속도 = 실제 속도 / 5.9 |
+| `GunRun` | 36 (0.6초, 두 걸음) | 예 | 이전 달리기. 원본 속도 5.9 m/s(1.8 m 기준)에 맞춰 만듦. 지금 `Run` 상태는 쓰지 않고 `C.fbx`에 남아 있음. 아래 클립들의 위상 기준이 이 클립이었음 |
+| `GunRunLean` (`C_run.fbx`) | 30 (0.5초, 두 걸음) | 예 | 달리기. 7 m/s(1.8 m 기준)에 맞춰 만듦. 재생 속도 = 실제 속도 / 7(`runClipSpeed`). 이전 클립보다 몸을 더 숙이고(가슴 기울기 31° → 36.5°), 두 팔을 몸에 붙이고, 뒤로 차는 다리와 앞으로 뻗는 다리를 크게 했음. 모양 수치는 임시 값 |
 | `RunStart` | 60 (1.0초) | 아니오 | 대기 → 달리기 출발. 출발 후 이동한 거리로 시각을 정함. 끝 프레임이 `GunRun`의 왼발 착지(위상 0)와 이어짐 |
 | `StepShort`, `StepLong` | 27 (0.45초) | 아니오 | 짧게 톡 눌렀을 때의 작은 걸음(앞발 딛고 뒷발이 따라붙음). 0.1초·0.2초 누름의 이동 거리(약 13 cm·49 cm)에 발을 맞춤. 시작과 끝이 `Idle` 첫 프레임 |
 | `RunStop0`..`RunStop7` | 40 (0.67초) | 아니오 | 달리다 멈추기. 숫자 k는 달리기 주기의 k/8 지점에서 시작. 멈출 때 지금 달리기 위상에 가장 가까운 것을 고름. 감속 중 속도로 시각을 정함 |
@@ -61,6 +62,10 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 - 원본에서 클립을 만들 때 쓴 이동 수치(1.8 m 기준): 최고 속도 7 m/s, 가속 시간 1.0초, 정지 감속 14 m/s², 급반전 감속 21 m/s², 박차기 가속 15 m/s².
   이동 수치가 이와 많이 다르면 출발·정지·급반전 클립에서 발이 미끄러질 수 있습니다.
 - 원본의 연결 코드(`PlayerAnimBridge`)는 가져오지 않았습니다.
+- `GunRunLean`은 `C.fbx`가 아니라 뼈대만 든 `C_run.fbx`에 따로 둡니다(`C_down.fbx` · `C_reload.fbx`와 같은 이유: `C.fbx`가 100 MB 한도에 가깝고 다른 PR도 고치는 이진 파일).
+  c-unity의 `Tools/gunrun/build_gunrun.py`를 `newmodel src=source/C_new.fbx nogun runonly runname=GunRunLean runcycle=30 runspeed=7 runform=lean fbx=<경로>`로 돌려 만들고, `Tools ▸ Player ▸ Set Up Run Clip`(`RunClipSetup`)이 가져오기 설정을 하고 `C.controller`의 `Run` 상태에 연결합니다. 길이(30프레임)나 뼈 경로가 `C.fbx`와 맞지 않으면 도구가 알려 줍니다.
+- 30프레임은 7 m/s에서 주기 0.5초, 초당 4걸음, 한 걸음 1.75 m입니다. 이전 클립(0.51초, 3.95걸음, 1.77 m)과 거의 같아서 발이 땅에 닿는 위상이 어긋나지 않습니다. 더 빠른 박자(28 · 26 · 24프레임) 후보도 만들어 봤지만 고르지 않았습니다. 바꾸려면 `runcycle`로 다시 만들고 `CCharacterAnim.RunLength`(지금 30/60)와 `runClipSpeed`도 같이 맞춰야 합니다.
+- `RunStart`의 끝, `LandRun`, `RunReverseGo`, `SlideEndRun`은 이전 `GunRun`의 자세(몸 기울기 31°)로 만들어서 새 클립(36.5°)과 이을 때 크로스페이드로 메웁니다. 어색한지는 게임에서 눈으로 봐야 합니다.
 
 ## 맞음 · 쓰러짐 클립 (`C_down.fbx`)
 
@@ -115,7 +120,7 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 
 `SampleScene`의 `Player > C_Visual > C`에 모델이 있습니다.
 
-- `C.controller`: `Idle`, `Run`(`GunRun`, 재생 속도는 `RunSpeed`), `Step0`·`Step1`(`StepShort`와 `StepLong`을 `StepSize0/1`로 섞음, `StepTime0/1`), `RunStart`(`StartTime`), `RunStop0`..`RunStop7`(`StopTime`), `StopSettle`, `TapStop0`..`TapStop7`·`TapSettle`(`Idle`과 정지 동작을 `TapWeight`로 섞음, `StopTime`·`TapTime`), `RunReverse0`..`RunReverse3`(`ReverseTime`), `RunReverseGo`(`GoTime`), `AirL0`·`AirR0`·`AirL1`·`AirR1`(`JumpAir`와 `JumpAirL/R`을 `AirBlend`로 섞음, `AirTime0/1`), `Land`(`Land`·`LandMid`·`LandDeep`을 `LandDepth`로 섞음, `LandTime`), `LandRunL`·`LandRunR`(`LandDepth`, `LandTime`), `SlideStart`·`SlideHold`·`SlideEnd`·`SlideEndRun`(`SlideTime`).
+- `C.controller`: `Idle`, `Run`(`GunRunLean`, 재생 속도는 `RunSpeed`), `Step0`·`Step1`(`StepShort`와 `StepLong`을 `StepSize0/1`로 섞음, `StepTime0/1`), `RunStart`(`StartTime`), `RunStop0`..`RunStop7`(`StopTime`), `StopSettle`, `TapStop0`..`TapStop7`·`TapSettle`(`Idle`과 정지 동작을 `TapWeight`로 섞음, `StopTime`·`TapTime`), `RunReverse0`..`RunReverse3`(`ReverseTime`), `RunReverseGo`(`GoTime`), `AirL0`·`AirR0`·`AirL1`·`AirR1`(`JumpAir`와 `JumpAirL/R`을 `AirBlend`로 섞음, `AirTime0/1`), `Land`(`Land`·`LandMid`·`LandDeep`을 `LandDepth`로 섞음, `LandTime`), `LandRunL`·`LandRunR`(`LandDepth`, `LandTime`), `SlideStart`·`SlideHold`·`SlideEnd`·`SlideEndRun`(`SlideTime`).
 - `Assets/Scripts/Player/CCharacterAnim.cs`: 이동 코드의 입력과 속도를 읽어 동작을 고릅니다. 출발은 이동한 거리로, 정지는 지금 속도로, 점프의 공중 동작은 수직 속도로 재생 위치를 정합니다(원본의 `PlayerAnimBridge`에서 해당 부분을 옮김).
 - 이동 키를 누른 길이에 따라 다릅니다(모두 임시 값).
   - 0.2초 이하(톡): 누르는 순간 작은 걸음을 딛습니다. 누른 길이만큼 보폭이 커집니다(`TapHold`, `Step...`).
@@ -123,9 +128,9 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
   - 그보다 길면 출발 → 정지입니다. 계속 누를 때는 걸음에서 0.2초 뒤에 출발 동작으로 이어집니다. 걸음이 앞에 디딘 발과 같은 발이 막 닿는 지점(`RunStart`의 0.55초, 오른발이면 0.76초)으로 합류하고, 그 발은 약 0.55 m를 갈 때까지 땅에 붙여 둡니다(`Join...`, `Pin...`, 임시 값). 앞부분부터 이으면 두 발이 바닥에서 자리를 맞바꾸느라 휙 끌립니다. 이때(멈추는 중에 다시 눌러 달리기로 돌아갈 때도) 다리는 0.16초에 섞어 제대로 딛게 하고(`ToRunFade`, 길게 하면 발이 떠서 주춤거립니다), 골반·상체·팔은 약 0.7초 동안 천천히 따라가게 해 몸이 확 숙여지지 않게 합니다(`EaseBody`, `Ease...` 상수, 임시 값).
   - 쏠 때도 몸이 이동 방향을 따라 돌고(조준은 머리 · 허리 위 · 오른팔이 맡음) 락온만 한 상태에서도 그렇습니다. 옆 · 뒤로 톡 눌러 대기 자세로 옮겨 가는 동안의 기우뚱(`HopLean...`)은 누른 방향 그대로입니다.
 - 동작을 섞는 동안 발이 바닥 아래로 가지 않게 그 구간에서만 무릎을 접어 보정합니다(`CCharacterAnim.KeepFeetUp`, 뼈 이름 `tight`·`leg`·`foot`·`toe`).
-- `SimplePlayerMover`: 출발 가속과 정지 감속이 있습니다. 최고 속도(`moveSpeed`)는 5.8 m/s입니다(임시 값).
-  - 가속: 7 m/s까지 1초에 오르는 곡선을 타다가 5.8 m/s에서 멈춤(약 0.59초). `Accel Curve Speed`, `Accel Time`.
-  - 감속: 14 m/s²(5.8 m/s에서 약 0.41초, 1.2 m). `Stop Decel`. **이 값을 바꾸면 정지 동작에서 발이 미끄러집니다.**
+- `SimplePlayerMover`: 출발 가속과 정지 감속이 있습니다. 최고 속도(`moveSpeed`)는 7 m/s입니다(임시 값. 달리기가 느긋해 보여 5.8에서 올렸고, 7은 달리기 · 출발 · 정지 클립을 만든 최고 속도입니다).
+  - 가속: 7 m/s까지 1초에 오르는 곡선을 타다가 최고 속도(7 m/s)에서 멈춤(1초. 5.8 m/s일 때는 약 0.59초). `Accel Curve Speed`, `Accel Time`.
+  - 감속: 14 m/s²(7 m/s에서 0.5초, 1.75 m. 5.8 m/s일 때는 약 0.41초, 1.2 m). `Stop Decel`. **이 값을 바꾸면 정지 동작에서 발이 미끄러집니다.**
   - 방향 전환: 몸이 최대 초당 720°로 빠르게 돌고 향한 쪽으로 움직임(`Turn Speed`, `Turn Smooth Time`). 도는 동안 모델을 안쪽으로 최대 14° 기울임.
   - 급반전: 3.5 m/s 이상으로 달리다가 130°보다 크게 꺾으면 21 m/s²로 미끄러져 선 뒤 돌아서서 15 m/s²로 박차고 나감. 키를 바꿔 누르는 사이(0.2초 안)에 줄어든 속도는 치지 않습니다. 3.5 m/s보다 느리면 그냥 돕니다(`Reverse Min Speed`, `Reverse Angle`). **감속·가속 값을 바꾸면 급반전 동작에서 발이 미끄러집니다.** 각도와 속도 기준은 임시 값입니다.
   - 점프: Space. 길게 누르면 1.5 m, 짧게 누르면 약 0.7 m. 꼭대기까지 0.35초, 내려올 때 중력 1.6배. 발판을 벗어난 뒤 0.12초와 착지 전 0.15초의 입력도 받습니다. Inspector의 "점프" 항목에서 바꾸며 모두 임시 값입니다. 착지는 떨어진 속도와 이동 키에 따라 제자리 착지, 달리며 착지, 정지 동작 중 하나가 나옵니다.
@@ -152,7 +157,7 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
   - 동작(`CCharacterAnim.Aim`): 서 있다가 `AimIn` → `AimHold`, 걸으면 `AimWalkF/B/L/R`. 몸 기준 가는 각도가 ±60° 안이면 앞, 60~115°면 옆, 115° 밖이면 뒤를 씁니다(경계에서 8° 더 붙듦, 임시 값). 남는 각도만큼 `AimWalkPose`가 골반과 다리를 몸의 세로축으로 돌리고 허리 · 가슴이 되돌립니다. 그래서 대각선에서도 디딘 발의 궤적이 가는 방향 그대로입니다. 서서 걷기 시작하면 두 발이 스쳐 지나는 지점(0.75)부터, 달리던 중이면 발 순서를 이어받습니다.
   - 조준 맞춤(`GunFirePose.AimUpperBody`): 클립은 총을 몸 정면 수평으로 들고 있어, 조준점까지의 차이를 맞춥니다. 좌우는 허리 · 가슴이 반씩 돌고(50°까지), 위아래(45°까지)는 상체가 35%, 두 팔이 65%를 맡습니다(`aimTorsoShare`, 상체만 젖히면 보스를 올려다볼 때 허리가 뒤로 꺾여 보였음). 왼손은 오른손을 따라가 두 손이 붙어 있고, 머리도 조금 따라 봅니다. 모두 임시 값입니다. 한 손 코드 자세 · 허리 비틀기 · `AimHead`는 쓰지 않습니다.
   - 발사: 클립을 기다리지 않고 바로 나가고, `AimFire`를 Animator의 `AimFire` 레이어(더하기, `FireBodyMask`)로 겹칩니다. 걸으면서 쏴도 다리는 그대로입니다.
-  - 속도: `PlayerGun.zoomMoveScale` 0.30(1.74 m/s, 임시 값). **이 값을 바꾸면 조준 걸음에서 발이 미끄러집니다.**
+  - 속도: `PlayerGun.zoomMoveScale` 0.25(7 × 0.25 = 1.75 m/s, 임시 값. 달리기 속도를 올리기 전에는 5.8 × 0.30 = 1.74 m/s). **이 값을 바꾸면 조준 걸음에서 발이 미끄러집니다.**
   - 조준을 풀면 0.15~0.28초에 섞어 대기나 달리기로 돌아갑니다.
 - 알려진 한계(의상): 달리기 출발 · 착지처럼 허벅지를 높이 들 때 앞에서 보면 치마를 조금 뚫는 프레임이 있습니다. 급반전에서 약 0.1초 동안 팔이 어깨 근처의 망토를 뚫습니다.
 - 알려진 한계: 약 11.5 m보다 높이서 떨어지면 최대 낙하 속도(30 m/s)에 닿아 공중 자세가 멈춰 보일 수 있습니다(계산값, 지금 맵에서는 확인하지 않음).
