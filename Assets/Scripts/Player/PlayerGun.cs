@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -66,6 +67,16 @@ public class PlayerGun : MonoBehaviour
     [Tooltip("한 칸 도는 데 걸리는 시간 (초). 발사 간격보다 짧아야 함")]
     public float cylinderTime = 0.14f;
 
+    [Header("머리만 피해 (나중에 쓸 스위치)")]
+    [Tooltip("켜면 머리를 맞혔을 때만 피해가 들어감. 물 속성(관통탄)은 몸통도 피해가 들어가는 예외. 지금은 꺼 둠(몸통도 피해)")]
+    public bool headshotOnly = false;
+
+    [Header("속성 탄환 (임시 값)")]
+    [Tooltip("물 속성: 피해 배수 (관통하면서 더 아프게)")]
+    public float waterDamageMultiplier = 2.5f;
+    [Tooltip("물 속성 줄기의 굵기")]
+    public float waterWidth = 0.18f;
+
     [Header("이펙트")]
     public Color tracerColor = new Color(1f, 0.85f, 0.4f, 1f);
     public float tracerWidth = 0.04f;
@@ -92,6 +103,9 @@ public class PlayerGun : MonoBehaviour
     Camera _camera;
     public float CurrentSpread => _spread * Mathf.Lerp(1f, zoomSpreadScale, _cam ? _cam.ZoomAmount : 0f);
 
+    ElementalAmmo _elemental;
+    readonly RaycastHit[] _pierceHits = new RaycastHit[32];
+    readonly HashSet<BossTarget> _pierced = new HashSet<BossTarget>();
     AudioSource _audio;
     float _reloadStartedAt;
     int _bulletsToLoad, _bulletsPlayed;
@@ -110,6 +124,7 @@ public class PlayerGun : MonoBehaviour
     float _poseUntil;      // 마지막 격발 요청 뒤 코드 자세의 팔을 들고 있는 시각
     float _queuedUntil;    // 팔이 올라가기 전에 뗀 짧은 클릭도 한 발은 나가게 기억해 둠
     int _ammo;
+    int _pendingAmmo;   // 재장전 중에 받은 탄환 증감 (재장전이 끝나면 적용)
     float _reloadEndTime = -1f;   // 재장전이 끝나는 시각 (-1이면 재장전 중이 아님)
     public int Ammo => _ammo;
     /// <summary>총구를 pressPoint에 대고 있음 (지렁이 머리 위, WormRider): 팔이 그 점을 겨누고 보통 사격은 멈춤</summary>
@@ -142,6 +157,7 @@ public class PlayerGun : MonoBehaviour
     void Awake()
     {
         _ammo = magazineSize;
+        _elemental = ElementalAmmo.Of(gameObject);
         _spread = maxSpread;
         _audio = gameObject.AddComponent<AudioSource>();
         _audio.playOnAwake = false;
@@ -267,8 +283,11 @@ public class PlayerGun : MonoBehaviour
         {
             _queuedUntil = 0f;
             _nextFireTime = Time.time + fireInterval;
+            // 속성 탄환이 있으면 그것부터 나가고, 일반 탄도 똑같이 한 발씩 줄어듦
+            Element? special = null;
+            if (_elemental != null && _elemental.TryTake(out Element taken)) special = taken;
             _ammo--;
-            Fire();
+            Fire(special);
             // 마지막 탄을 쏘면 바로 재장전
             if (_ammo <= 0) StartReload();
         }
@@ -346,6 +365,14 @@ public class PlayerGun : MonoBehaviour
     /// <summary>이번 재장전에 넣는 탄 수</summary>
     public int ReloadRounds => _bulletsToLoad;
 
+    /// <summary>탄환을 늘리거나 줄임 (스킬). 탄창 크기(최대)를 넘지 않고 0 아래로도 내려가지 않으며, 0이 되면 재장전. 재장전 중이면 끝난 뒤 적용</summary>
+    public void AddAmmo(int delta)
+    {
+        if (IsReloading) { _pendingAmmo += delta; return; }
+        _ammo = Mathf.Clamp(_ammo + delta, 0, magazineSize);
+        if (_ammo <= 0) StartReload();
+    }
+
     /// <summary>시작 → 빈 탄 수만큼 탄 넣기 → 마무리. 걸리는 시간은 넣을 탄 수에 비례해 늘어남</summary>
     void StartReload()
     {
@@ -376,6 +403,12 @@ public class PlayerGun : MonoBehaviour
         {
             _ammo = magazineSize;
             _reloadEndTime = -1f;
+            if (_pendingAmmo != 0)
+            {
+                _ammo = Mathf.Clamp(_ammo + _pendingAmmo, 0, magazineSize);
+                _pendingAmmo = 0;
+                if (_ammo <= 0) StartReload();
+            }
         }
     }
 
@@ -423,7 +456,7 @@ public class PlayerGun : MonoBehaviour
             : start + view.direction * range;
     }
 
-    void Fire()
+    void Fire(Element? element = null)
     {
         Camera camera = _cam ? _cam.GetComponent<Camera>() : Camera.main;
         if (camera == null) return;
@@ -437,32 +470,23 @@ public class PlayerGun : MonoBehaviour
         Vector3 direction = ApplySpread((aimPoint - origin).normalized, CurrentSpread);
         _spread = Mathf.Min(Mathf.Max(maxSpread * 1.5f, jumpSpread), _spread + fireKick);
         Vector3 end = origin + direction * range;
-        if (TryHit(origin, direction, range, out RaycastHit hit))
+        bool frozen = TimeStop.Active;
+        if (frozen) SpawnFrozenBullet(origin, direction, element);   // 시간 정지 중: 그 자리에 멈춰 있다가 풀리면 날아감
+        else if (element == Element.Water) end = FirePierce(origin, direction);
+        else if (TryHit(origin, direction, range, out RaycastHit hit))
         {
             end = hit.point;
-            var boss = hit.collider.GetComponentInParent<BossTarget>();
-            bool hitBoss = boss != null && !boss.IsDead;
-            bool headshot = hitBoss && boss.IsHeadHit(hit, direction);
-            // 막힌 공격(지렁이 몸 등)은 보스를 맞힌 것으로 치지 않음: 피격 효과 · 헤드샷 표시 없이 불꽃만
-            if (hitBoss && !boss.TakeHit(headshot ? Mathf.RoundToInt(damage * headshotMultiplier) : damage, direction, hit.collider))
-                hitBoss = headshot = false;
-            if (hitBoss)
-            {
-                if (headshot)
-                {
-                    _headshotUntil = Time.time + headshotMarkTime;
-                    Play(_headshotClip);
-                }
-                if (_cam) _cam.effects.HitConfirm(headshot);
-            }
-            SpawnHitParticles(hit.point, hit.normal, hitBoss, headshot);
+            HitAt(hit, direction, element);
         }
 
         StepCylinder();
         if (_cam) _cam.effects.Recoil();
         if (_pose != null) _pose.Kick();   // 코드 자세(움직일 때)의 반동. 서 있을 때는 클립이 반동을 가짐
         _audio.PlayOneShot(shotClip, volume * shotVolume);
-        ShowTracer(origin, end);
+        if (frozen) { }
+        else if (element.HasValue)
+            ShowTracer(origin, end, ElementalAmmo.ColorOf(element.Value), element == Element.Water ? waterWidth : tracerWidth * 1.5f);
+        else ShowTracer(origin, end);
         _flash.enabled = true;
         _flashUntil = Time.time + flashTime;
     }
@@ -491,6 +515,149 @@ public class PlayerGun : MonoBehaviour
         _flashUntil = Time.time + flashTime;
         if (_ammo <= 0) StartReload();
         return hit;
+    }
+
+    /// <summary>맞은 곳 하나의 처리: 보스면 피해 · 헤드샷 · 속성 효과, 어디든 파편</summary>
+    void HitAt(RaycastHit hit, Vector3 direction, Element? element)
+    {
+        var boss = hit.collider.GetComponentInParent<BossTarget>();
+        bool hitBoss = boss != null && !boss.IsDead;
+        bool headshot = hitBoss && boss.IsHeadHit(hit, direction);
+        // 머리만 피해 모드: 물 속성(관통탄)만 몸통에도 피해가 들어감
+        bool noDamage = headshotOnly && !headshot && element != Element.Water;
+        if (hitBoss && noDamage)
+        {
+            if (_cam) _cam.effects.HitConfirm(false);
+        }
+        else if (hitBoss)
+        {
+            float amount = damage;
+            if (element == Element.Water) amount *= waterDamageMultiplier;
+            if (headshot) amount *= headshotMultiplier;
+            // 막힌 공격(지렁이 몸 등)은 보스를 맞힌 것으로 치지 않음: 피격 효과 · 헤드샷 표시 · 속성 효과 없이 불꽃만
+            if (!boss.TakeHit(Mathf.RoundToInt(amount), direction, hit.collider)) hitBoss = headshot = false;
+            else if (element.HasValue && element != Element.Water) BossStatus.Of(boss).Apply(element.Value);
+            if (headshot)
+            {
+                _headshotUntil = Time.time + headshotMarkTime;
+                Play(_headshotClip);
+            }
+            if (hitBoss && _cam) _cam.effects.HitConfirm(headshot);
+        }
+        SpawnHitParticles(hit.point, hit.normal, hitBoss, headshot, element);
+        HitEffects.Spawn(hit.point, hit.normal, hitBoss, element);   // 맞은 자리의 번쩍임 · 고리 · 속성별 파편
+    }
+
+    // ───────────────────────── 시간 정지 중에 쏜 탄환 ─────────────────────────
+
+    [Header("시간 정지 탄환 (임시 값)")]
+    [Tooltip("정지가 풀린 뒤 탄환이 날아가는 속도 (m/s)")]
+    public float frozenBulletSpeed = 90f;
+
+    void SpawnFrozenBullet(Vector3 origin, Vector3 direction, Element? element)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        go.name = "FrozenBullet";
+        Destroy(go.GetComponent<Collider>());
+        go.transform.position = origin + direction * 0.4f;
+        go.transform.localScale = Vector3.one * 0.14f;
+        Color color = element.HasValue ? ElementalAmmo.ColorOf(element.Value) : tracerColor;
+        var renderer = go.GetComponent<Renderer>();
+        var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+        renderer.sharedMaterial = new Material(shader) { color = color };
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        var bullet = go.AddComponent<FrozenBullet>();
+        bullet.gun = this;
+        bullet.direction = direction;
+        bullet.element = element;
+        bullet.color = color;
+    }
+
+    /// <summary>시간 정지 중에 쏜 탄환: 정지가 끝나면 진행 방향으로 날아가 그때 닿는 것에 피해</summary>
+    sealed class FrozenBullet : MonoBehaviour
+    {
+        public PlayerGun gun;
+        public Vector3 direction;
+        public Element? element;
+        public Color color;
+        readonly HashSet<BossTarget> _pierced = new HashSet<BossTarget>();
+        float _traveled;
+
+        void Update()
+        {
+            if (gun == null) { Destroy(gameObject); return; }
+            if (TimeStop.Active || GameMenu.IsOpen || Time.deltaTime <= 0f) return;
+
+            float step = gun.frozenBulletSpeed * Time.deltaTime;
+            Vector3 from = transform.position;
+            bool done = gun.AdvanceBullet(this, from, step, out Vector3 end);
+            transform.position = end;
+            _traveled += step;
+            if (element.HasValue) gun.ShowTracer(from, end, color, element == Element.Water ? gun.waterWidth : gun.tracerWidth * 1.5f);
+            else gun.ShowTracer(from, end);
+            if (done || _traveled >= gun.range)
+            {
+                if (renderer_Material() != null) Destroy(renderer_Material());
+                Destroy(gameObject);
+            }
+        }
+
+        Material renderer_Material() => GetComponent<Renderer>() != null ? GetComponent<Renderer>().sharedMaterial : null;
+
+        /// <summary>한 걸음 날아가며 닿은 것 처리. 끝났으면(막힘) true</summary>
+        public bool Pierced(BossTarget boss) => _pierced.Add(boss);
+    }
+
+    bool AdvanceBullet(FrozenBullet bullet, Vector3 from, float step, out Vector3 end)
+    {
+        end = from + bullet.direction * step;
+        if (bullet.element == Element.Water)
+        {
+            int count = Physics.RaycastNonAlloc(from, bullet.direction, _pierceHits, step, ~0, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(_pierceHits, 0, count, Comparer<RaycastHit>.Create((x, y) => x.distance.CompareTo(y.distance)));
+            for (int i = 0; i < count; i++)
+            {
+                var hit = _pierceHits[i];
+                if (hit.transform.IsChildOf(transform)) continue;
+                var boss = hit.collider.GetComponentInParent<BossTarget>();
+                if (boss == null) { end = hit.point; HitAt(hit, bullet.direction, Element.Water); return true; }
+                if (boss.IsDead || !bullet.Pierced(boss)) continue;
+                HitAt(hit, bullet.direction, Element.Water);
+            }
+            return false;
+        }
+        if (TryHit(from, bullet.direction, step, out RaycastHit first))
+        {
+            end = first.point;
+            HitAt(first, bullet.direction, bullet.element);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>물 속성: 줄기가 보스를 뚫고 지나가며 닿은 보스마다 한 번씩 피해. 벽 · 바닥에서는 멈춤</summary>
+    Vector3 FirePierce(Vector3 origin, Vector3 direction)
+    {
+        int count = Physics.RaycastNonAlloc(origin, direction, _pierceHits, range, ~0, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(_pierceHits, 0, count, Comparer<RaycastHit>.Create((x, y) => x.distance.CompareTo(y.distance)));
+        _pierced.Clear();
+        Vector3 end = origin + direction * range;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = _pierceHits[i];
+            if (hit.transform.IsChildOf(transform)) continue;
+            var boss = hit.collider.GetComponentInParent<BossTarget>();
+            if (boss == null)
+            {
+                end = hit.point;
+                HitAt(hit, direction, Element.Water);
+                break;
+            }
+            if (boss.IsDead || !_pierced.Add(boss)) continue;
+            HitAt(hit, direction, Element.Water);
+        }
+        return end;
     }
 
     void DrawCrosshair(float scale)
@@ -570,7 +737,7 @@ public class PlayerGun : MonoBehaviour
     }
 
     /// <summary>맞은 자리에서 파편이 튀어 오름. 보스는 빨간 · 주황, 벽 · 바닥은 노란 불꽃 (임시 값)</summary>
-    void SpawnHitParticles(Vector3 point, Vector3 normal, bool onBoss, bool headshot)
+    void SpawnHitParticles(Vector3 point, Vector3 normal, bool onBoss, bool headshot, Element? element = null)
     {
         if (_particleMaterial == null)
         {
@@ -601,9 +768,16 @@ public class PlayerGun : MonoBehaviour
         if (headshot)
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.05f, 0.03f), new Color(0.7f, 0f, 0.02f));
 
+        // 속성 탄환은 속성 색 파편
+        if (element.HasValue)
+        {
+            Color c = ElementalAmmo.ColorOf(element.Value);
+            main.startColor = new ParticleSystem.MinMaxGradient(c, Color.Lerp(c, Color.white, 0.6f));
+        }
+
         var emission = ps.emission;
         emission.rateOverTime = 0f;
-        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)(onBoss ? 22 : 12)) });
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)(element.HasValue ? 30 : onBoss ? 22 : 12)) });
 
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Cone;
@@ -645,7 +819,7 @@ public class PlayerGun : MonoBehaviour
         return texture;
     }
 
-    void ShowTracer(Vector3 from, Vector3 to)
+    void ShowTracer(Vector3 from, Vector3 to, Color? color = null, float width = -1f)
     {
         if (_tracerMaterial == null)
         {
@@ -655,13 +829,20 @@ public class PlayerGun : MonoBehaviour
 
         var go = new GameObject("Tracer");
         var line = go.AddComponent<LineRenderer>();
-        line.sharedMaterial = _tracerMaterial;
+        if (color.HasValue)
+        {
+            // 속성 탄환: 색마다 자기 재질로, 조금 더 오래 보임
+            var tinted = new Material(_tracerMaterial) { color = color.Value };
+            line.sharedMaterial = tinted;
+            Destroy(tinted, tracerTime * 2f);
+        }
+        else line.sharedMaterial = _tracerMaterial;
         line.positionCount = 2;
         line.SetPosition(0, from);
         line.SetPosition(1, to);
-        line.startWidth = line.endWidth = tracerWidth;
+        line.startWidth = line.endWidth = width > 0f ? width : tracerWidth;
         line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         line.receiveShadows = false;
-        Destroy(go, tracerTime);
+        Destroy(go, color.HasValue ? tracerTime * 2f : tracerTime);
     }
 }
