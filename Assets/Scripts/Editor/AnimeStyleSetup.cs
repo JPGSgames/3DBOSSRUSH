@@ -17,6 +17,8 @@ public static class AnimeStyleSetup
 
     // 캐릭터 C(Test/Toon)의 그림자색과 같은 계열
     static readonly Color Shade = new(0.6f, 0.56f, 0.74f);
+    // 맵 전용 그림자색: 따뜻한 맵에서 남색 기운을 줄인 보라 (보스는 위의 Shade 계열 그대로)
+    static readonly Color MapShade = new(0.58f, 0.52f, 0.74f);
 
     [MenuItem("Tools/3D Boss Rush/Apply Anime Style")]
     public static void Apply() => Apply(true);
@@ -45,35 +47,46 @@ public static class AnimeStyleSetup
 
     static void Map(Shader shader)
     {
-        // 바닥: 장밋빛이 도는 중간 회색 돌판 (흰 망토가 묻히지 않게). 줄눈은 보랏빛 선
+        // 바닥: 금빛이 도는 살구색 돌판 (흰 망토가 묻히지 않게). 줄눈은 보랏빛 선
         Style("Assets/Arena/FloorTile.mat", shader, m =>
         {
-            m.SetColor("_BaseColor", new Color(0.58f, 0.54f, 0.56f));
+            m.SetColor("_BaseColor", new Color(0.67f, 0.575f, 0.525f));
+            m.SetColor("_ShadeColor", MapShade);
             m.SetFloat("_TexBlur", 4f);
             m.SetFloat("_ToneVar", 0.35f);
             m.SetFloat("_LineRatio", 0.8f);
-            m.SetColor("_LineColor", new Color(0.5f, 0.47f, 0.6f));
+            m.SetColor("_LineColor", new Color(0.52f, 0.44f, 0.56f));
             m.SetFloat("_ShadeThreshold", 0.42f);
         });
-        // 벽: 따뜻한 상아색 돌. 아래는 밝고 위로 갈수록 푸른 그늘
+        // 벽: 금빛 상아색 돌. 아래는 밝고 위로 갈수록 보랏빛 그늘
         Style("Assets/Arena/WallStone.mat", shader, m =>
         {
-            m.SetColor("_BaseColor", new Color(0.72f, 0.66f, 0.64f));
+            m.SetColor("_BaseColor", new Color(0.81f, 0.71f, 0.61f));
+            m.SetColor("_ShadeColor", MapShade);
             m.SetFloat("_ToneVar", 0.4f);
             m.SetFloat("_LineRatio", 0.82f);
-            m.SetColor("_LineColor", new Color(0.55f, 0.5f, 0.62f));
-            Gradient(m, new Color(1.02f, 0.98f, 0.92f), new Color(0.56f, 0.58f, 0.78f));
+            m.SetColor("_LineColor", new Color(0.57f, 0.48f, 0.6f));
+            Gradient(m, new Color(1.02f, 0.98f, 0.92f), new Color(0.58f, 0.53f, 0.76f));
         });
-        // 기둥: 짙은 남색 돌 (벽과 구분되게)
+        // 기둥: 짙은 자주빛 돌 (벽과 구분되게)
         Style("Assets/Arena/Pillar.mat", shader, m =>
         {
-            m.SetColor("_BaseColor", new Color(0.42f, 0.43f, 0.56f));
-            Gradient(m, new Color(1.08f, 1.04f, 1f), new Color(0.62f, 0.62f, 0.8f));
+            m.SetColor("_BaseColor", new Color(0.5f, 0.42f, 0.52f));
+            m.SetColor("_ShadeColor", MapShade);
+            Gradient(m, new Color(1.08f, 1.04f, 1f), new Color(0.64f, 0.58f, 0.79f));
         });
-        // 테두리 · 바닥 장식: 더 짙은 남색
-        Style("Assets/Arena/Trim.mat", shader, m => m.SetColor("_BaseColor", new Color(0.3f, 0.31f, 0.44f)));
-        // 천장: 위쪽이라 어둡고 푸르게
-        Style("Assets/Arena/Ceiling.mat", shader, m => m.SetColor("_BaseColor", new Color(0.42f, 0.42f, 0.56f)));
+        // 테두리 · 바닥 장식: 더 짙은 자주빛
+        Style("Assets/Arena/Trim.mat", shader, m =>
+        {
+            m.SetColor("_BaseColor", new Color(0.36f, 0.31f, 0.41f));
+            m.SetColor("_ShadeColor", MapShade);
+        });
+        // 천장: 위쪽이라 어두운 보라
+        Style("Assets/Arena/Ceiling.mat", shader, m =>
+        {
+            m.SetColor("_BaseColor", new Color(0.5f, 0.42f, 0.52f));
+            m.SetColor("_ShadeColor", MapShade);
+        });
     }
 
     static void Gradient(Material m, Color low, Color high)
@@ -238,10 +251,10 @@ public static class AnimeStyleSetup
         }
         // 아치 문 밖으로 보이는 하늘: 기본 하늘 대신 애니메이션 배경 같은 하늘
         if (sky) RenderSettings.skybox = sky;
-        // 멀리 있는 벽이 푸르스름하게 옅어지는 공기 원근
+        // 멀리 있는 벽이 따뜻한 보랏빛으로 옅어지는 공기 원근
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
-        RenderSettings.fogColor = new Color(0.6f, 0.62f, 0.76f);
+        RenderSettings.fogColor = new Color(0.68f, 0.6f, 0.68f);
         RenderSettings.fogStartDistance = 40f;
         RenderSettings.fogEndDistance = 260f;
         EditorSceneManager.MarkSceneDirty(scene);
