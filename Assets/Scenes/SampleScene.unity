@@ -1229,7 +1229,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   orbitCamera: {fileID: 330585548}
-  moveSpeed: 5.8
+  moveSpeed: 7
   turnSpeed: 720
   gravity: -20
 --- !u!143 &1578941500
@@ -1628,7 +1628,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 44c03cfd192b22c4ba155c5824ab7fb4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CCharacterAnim
-  runClipSpeed: 5.901639
+  runClipSpeed: 7
 --- !u!95 &1916312375
 Animator:
   serializedVersion: 7

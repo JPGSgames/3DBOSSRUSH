@@ -124,7 +124,7 @@ ModelImporter:
       takeName: RunStart
       internalID: 3111322158732119714
       firstFrame: 0
-      lastFrame: 60
+      lastFrame: 36
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -704,7 +704,7 @@ ModelImporter:
       takeName: RunReverse0
       internalID: -6153944148935231962
       firstFrame: 0
-      lastFrame: 20
+      lastFrame: 14
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -733,7 +733,7 @@ ModelImporter:
       takeName: RunReverse1
       internalID: -3457437610200223848
       firstFrame: 0
-      lastFrame: 20
+      lastFrame: 14
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -762,7 +762,7 @@ ModelImporter:
       takeName: RunReverse2
       internalID: 8320418248997994471
       firstFrame: 0
-      lastFrame: 20
+      lastFrame: 14
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -791,7 +791,7 @@ ModelImporter:
       takeName: RunReverse3
       internalID: -2491580582720934547
       firstFrame: 0
-      lastFrame: 20
+      lastFrame: 14
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -820,7 +820,7 @@ ModelImporter:
       takeName: RunReverseGo
       internalID: 807013366940993710
       firstFrame: 0
-      lastFrame: 28
+      lastFrame: 22
       wrapMode: 0
       orientationOffsetY: 0
       level: 0

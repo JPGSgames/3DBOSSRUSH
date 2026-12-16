@@ -121,6 +121,9 @@ public class GunFirePose : MonoBehaviour
     /// <summary>총구로 겨눌 곳 (월드). PlayerGun이 매 프레임 넣어 줌</summary>
     [HideInInspector] public Vector3 aimPoint;
 
+    /// <summary>재장전 모션(ReloadAnim)이 덮는 정도 (0~1). 그만큼 조준 보정 · 허리 비틀기 · 머리 돌리기를 거둠</summary>
+    [System.NonSerialized] public float suppress;
+
     /// <summary>우클릭으로 조준하는 중: 서 있어도 클립 대신 코드 자세로 팔을 든 채 겨눔 (PlayerGun이 정함)</summary>
     [System.NonSerialized] public bool holdAim;
 
@@ -331,10 +334,11 @@ public class GunFirePose : MonoBehaviour
         if (_aimLayer >= 0)
             _animator.SetLayerWeight(_aimLayer, Time.time - _shotAt < AimShotLength + 0.05f ? _aim : 0f);
         bool clipPose = clipWeight > 0.001f && _clipActive;
+        float free = 1f - suppress;   // 재장전 자세 위에는 조준 보정을 얹지 않음
         float since = clipPose ? Time.time - _clipStart : 0f;
         // 격발 직전(반동 전)의 총구 방향을 재 둠: 보정의 기준이 됨. 허리를 비틀기 전(애니메이션 그대로)에 재야 함.
         // 이어 붙이며 섞는 중에는 자세가 클립 그대로가 아니니 재지 않음. 잰 값은 조금씩 따라가 기준이 한 번에 튀지 않게
-        if (clipPose && _blendAge < 0f && since >= shotTime - 0.03f && since < shotTime && _stand >= 0.99f && _layerWeight >= 0.99f)
+        if (clipPose && suppress <= 0f && _blendAge < 0f && since >= shotTime - 0.03f && since < shotTime && _stand >= 0.99f && _layerWeight >= 0.99f)
         {
             Vector3 measured = _mover.transform.InverseTransformDirection(_muzzle.forward);
             _barrelLocal = _barrelKnown ? Vector3.Slerp(_barrelLocal, measured, 0.5f) : measured;
@@ -343,12 +347,12 @@ public class GunFirePose : MonoBehaviour
 
         // 허리 위: 팔이 혼자 닿지 못하게 벌어진 만큼 비틀어, 아래 팔 보정 · 코드 자세가 그 위에서 총구를 맞춤
         UpdateWaist(dt);
-        if (clipPose) AimClip(clipWeight * ArmRaised(since), aimPoint);
+        if (clipPose && free > 0.001f) AimClip(clipWeight * ArmRaised(since) * free, aimPoint);
 
         // 코드 자세: 움직이는 만큼
-        float procedural = Mathf.SmoothStep(0f, 1f, _weight) * (_bodyLayer >= 0 ? 1f - _stand : 1f) * (1f - _aim);
+        float procedural = Mathf.SmoothStep(0f, 1f, _weight) * (_bodyLayer >= 0 ? 1f - _stand : 1f) * (1f - _aim) * free;
         if (procedural > 0.001f) Apply(procedural, _kick, aimPoint);
-        if (_aim > 0.001f) AimUpperBody(Mathf.SmoothStep(0f, 1f, _aim), aimPoint);
+        if (_aim * free > 0.001f) AimUpperBody(Mathf.SmoothStep(0f, 1f, _aim) * free, aimPoint);
 
         // 다음 발로 이어 붙인 직후: 이전 프레임의 자세에서 섞어 넘어감
         ChainBlend(dt);
@@ -356,7 +360,7 @@ public class GunFirePose : MonoBehaviour
         // 머리: 몸이 어떻게 움직이든(클립 · 코드 자세) 마지막에 조준한 곳을 보게 함. 발사하면 뒤로 젖혀짐(서 있으면 클립의 표, 움직이면 코드 반동)
         float clipLift = clipPose ? HeadLift(since) : 0f;
         float lift = Mathf.Lerp(headKick * _kick, clipLift, _stand * _layerWeight);
-        AimHead(Mathf.SmoothStep(0f, 1f, _headWeight) * headShare, aimPoint, lift, dt);
+        AimHead(Mathf.SmoothStep(0f, 1f, _headWeight) * headShare * free, aimPoint, lift, dt);
     }
 
     /// <summary>
@@ -443,7 +447,7 @@ public class GunFirePose : MonoBehaviour
     /// </summary>
     void UpdateWaist(float dt)
     {
-        bool on = _aiming && !_cancelled && !TwoHanded && _spine != null;
+        bool on = _aiming && !_cancelled && !TwoHanded && _spine != null && suppress < 0.5f;
         float goal = 0f;
         if (!on) _twistSide = 0;
         else
@@ -493,7 +497,7 @@ public class GunFirePose : MonoBehaviour
     {
         if (_spine == null || _chest == null) return;
         Transform body = _mover.transform;
-        bool calm = _aim >= 0.99f && Time.time - _shotAt > AimShotLength + 0.1f && !_animator.IsInTransition(0);
+        bool calm = suppress <= 0f && _aim >= 0.99f && Time.time - _shotAt > AimShotLength + 0.1f && !_animator.IsInTransition(0);
         if (calm)
         {
             Vector3 measured = body.InverseTransformDirection(_muzzle.forward);
