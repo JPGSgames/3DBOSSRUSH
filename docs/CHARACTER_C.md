@@ -42,6 +42,7 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 | `Idle` | 216 (3.6초) | 예 | 시계대로. 느긋하게 선 자세(오른다리에 체중, 왼 무릎은 안으로 모으고 뒤꿈치를 듦, 왼손은 허리, 총 손은 몸 옆) |
 | `GunRun` | 36 (0.6초, 두 걸음) | 예 | 이전 달리기. 원본 속도 5.9 m/s(1.8 m 기준)에 맞춰 만듦. 지금 `Run` 상태는 쓰지 않고 `C.fbx`에 남아 있음. 아래 클립들의 위상 기준이 이 클립이었음 |
 | `GunRunLean` (`C_run.fbx`) | 30 (0.5초, 두 걸음) | 예 | 달리기. 7 m/s(1.8 m 기준)에 맞춰 만듦. 재생 속도 = 실제 속도 / 7(`runClipSpeed`). 이전 클립보다 몸을 더 숙이고(가슴 기울기 31° → 36.5°), 두 팔을 몸에 붙이고, 뒤로 차는 다리와 앞으로 뻗는 다리를 크게 했음. 모양 수치는 임시 값 |
+| `GunSprint` (`C_sprint.fbx`) | 28 (0.47초, 두 걸음) | 예 | 전력질주. 9.5 m/s(1.8 m 기준)에 맞춰 만듦. 아래 "전력질주" |
 | `RunStart` | 36 (0.6초) | 아니오 | 대기 → 달리기 출발. 출발 후 이동한 거리로 시각을 정함. 끝 프레임이 `GunRun`의 왼발 착지(위상 0)와 이어짐 |
 | `StepShort`, `StepLong` | 27 (0.45초) | 아니오 | 짧게 톡 눌렀을 때의 작은 걸음(앞발 딛고 뒷발이 따라붙음). 0.1초·0.2초 누름의 이동 거리(약 27 cm·96 cm)에 발을 맞춤. 시작과 끝이 `Idle` 첫 프레임 |
 | `RunStop0`..`RunStop7` | 40 (0.67초) | 아니오 | 달리다 멈추기. 숫자 k는 달리기 주기의 k/8 지점에서 시작. 멈출 때 지금 달리기 위상에 가장 가까운 것을 고름. 감속 중 속도로 시각을 정함 |
@@ -80,6 +81,21 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
   c-unity의 `Tools/gunrun/build_gunrun.py`를 `newmodel src=source/C_new.fbx nogun runonly runname=GunRunLean runcycle=30 runspeed=7 runform=lean fbx=<경로>`로 돌려 만들고, `Tools ▸ Player ▸ Set Up Run Clip`(`RunClipSetup`)이 가져오기 설정을 하고 `C.controller`의 `Run` 상태에 연결합니다. 길이(30프레임)나 뼈 경로가 `C.fbx`와 맞지 않으면 도구가 알려 줍니다.
 - 30프레임은 7 m/s에서 주기 0.5초, 초당 4걸음, 한 걸음 1.75 m입니다. 이전 클립(0.51초, 3.95걸음, 1.77 m)과 거의 같아서 발이 땅에 닿는 위상이 어긋나지 않습니다. 더 빠른 박자(28 · 26 · 24프레임) 후보도 만들어 봤지만 고르지 않았습니다. 바꾸려면 `runcycle`로 다시 만들고 `CCharacterAnim.RunLength`(지금 30/60)와 `runClipSpeed`도 같이 맞춰야 합니다.
 - `RunStart`의 끝, `LandRun`, `RunReverseGo`, `SlideEndRun`은 이전 `GunRun`의 자세(몸 기울기 31°)로 만들어서 새 클립(36.5°)과 이을 때 크로스페이드로 메웁니다. 어색한지는 게임에서 눈으로 봐야 합니다.
+
+### 전력질주 (2026-12-16)
+
+Shift 달리기가 달리기 클립의 배속으로만 보여 만든 전용 클립입니다(의도 `docs/intent/sprint-clip.md`). 달리기와 발놀림 횟수는 비슷하고(초당 4.29걸음) 한 걸음이 길어(2.22 m), 땅을 3프레임 차고 11프레임을 날아갑니다. 상체를 숙이고(가슴 46°), 뒤로 쭉 편 다리와 높이 든 앞 무릎을 잠깐 붙잡았다가 접은 다리를 4~5프레임에 앞으로 넘깁니다. 골반은 걸음마다 약 9 cm 오르내리고 어깨와 골반이 반대로 비틀립니다. 양팔을 크게 흔들고 총 든 팔은 조금 작게, 총구는 앞 · 아래를 향합니다. 자세는 곡선 식이 아니라 `build_sprint.py`의 프레임별 표(다리 · 골반 · 가슴 · 팔)로 정합니다. 모양 수치는 모두 임시 값입니다.
+
+처음 만든 22프레임 클립(한 걸음 1.74 m, 초당 5.45걸음)은 접지와 체공이 반반이라 달리기와 같은 박자로 읽혀 바꿨습니다(2026-12-16).
+
+- **만들기**: `blender -b --factory-startup --python Tools/Blender/build_sprint.py -- <c-unity 폴더> fbx=<저장소>/Assets/Characters/C/C_sprint.fbx` (Blender 5.3). 리그 · 손 모양 · 발 접지 계산은 c-unity의 `build_gunrun.py`를 고치지 않고 불러다 씁니다. `C.fbx`는 100 MB 한도 때문에 건드리지 않았습니다. `render=<폴더>`로 미리보기를, `before`로 비교용(달리기 클립 1.36배속)을 찍습니다.
+- **연결**: `Tools ▸ Player ▸ Set Up Run Clip`(`RunClipSetup`)이 `Run` 상태를 블렌드 트리(`SprintBlend` 0 = `GunRunLean`, 1 = `GunSprint`)로 만듭니다. 블렌드 트리라 두 클립의 발 위상이 늘 같고, 출발 · 착지 · 급반전 뒤 `Run`으로 이어지는 기존 코드는 그대로입니다. 두 클립은 보폭이 달라 발이 땅에 있을 때 섞으면 미끄러지므로, `CCharacterAnim`은 두 클립 모두 공중인 위상 구간(반 주기의 0.25~0.47)에서만 `SprintBlend`를 바꿉니다(`FlightFrom` · `FlightTo` · `SwapShare`). 그래서 Shift를 누르거나 뗀 뒤 모습이 바뀌기까지 최대 한 걸음이 걸립니다.
+- **위상**: 0프레임이 왼발 착지, 14프레임이 오른발 착지입니다(달리기와 같은 위상 0 · 0.5). 한 주기에 가는 거리는 4.43 m(달리기 3.5 m)이고 배속 코드가 맞춥니다.
+- **망토**: 전력질주 중에만 `CCostumeSprings.cloakSprint`로 바뀝니다(더 수평으로 날리고 걸음마다 출렁임). 달리기의 `cloak` 값은 그대로입니다.
+- **총 든 팔**: 전력질주 중에는 `CGunArmSteady`의 흔들림 줄이기와 뒤로 가는 한계를 풉니다.
+- **멈춤 · 급반전**: 7 m/s보다 빠르면 달리는 동작을 유지하고, 7 m/s부터 기존 `RunStop*` · `RunReverse*`를 씁니다.
+- **확인한 것** (에디터 플레이 모드, 가상 키보드 · 마우스, 보스 끔, 60 fps): 접지 위상에서 발끝이 땅 위를 움직인 거리의 중앙값은 9.5 m/s에서 프레임당 5.9 mm(달리기 3.1 mm, 그동안 몸은 158 mm). 섞는 동안 디딘 발이 있는 프레임 0. 한 걸음 접지 3 · 체공 11프레임, 골반 오르내림 8.2 cm(달리기 5.0), 머리 7.0 cm. 콘솔 예외 0. 발을 떼는 한 프레임에 발끝이 바닥 아래 1.7 cm로 내려갑니다.
+- **확인 못 함**: 사람 손으로 해 본 조작감. 전력질주 ↔ 정지 · 착지 클립(이전 달리기 자세)이 이어지는 자리의 눈 검수. 게임 카메라에서는 망토에 가려 팔 동작이 거의 안 보입니다.
 
 ## 맞음 · 쓰러짐 클립 (`C_down.fbx`)
 
@@ -134,7 +150,7 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 
 `SampleScene`의 `Player > C_Visual > C`에 모델이 있습니다.
 
-- `C.controller`: `Idle`, `Run`(`GunRunLean`, 재생 속도는 `RunSpeed`), `Step0`·`Step1`(`StepShort`와 `StepLong`을 `StepSize0/1`로 섞음, `StepTime0/1`), `RunStart`(`StartTime`), `RunStop0`..`RunStop7`(`StopTime`), `StopSettle`, `TapStop0`..`TapStop7`·`TapSettle`(`Idle`과 정지 동작을 `TapWeight`로 섞음, `StopTime`·`TapTime`), `RunReverse0`..`RunReverse3`(`ReverseTime`), `RunReverseGo`(`GoTime`), `AirL0`·`AirR0`·`AirL1`·`AirR1`(`JumpAir`와 `JumpAirL/R`을 `AirBlend`로 섞음, `AirTime0/1`), `Land`(`Land`·`LandMid`·`LandDeep`을 `LandDepth`로 섞음, `LandTime`), `LandRunL`·`LandRunR`(`LandDepth`, `LandTime`), `SlideStart`·`SlideHold`·`SlideEnd`·`SlideEndRun`(`SlideTime`).
+- `C.controller`: `Idle`, `Run`(`GunRunLean`과 `GunSprint`를 `SprintBlend`로 섞음, 재생 속도는 `RunSpeed`), `Step0`·`Step1`(`StepShort`와 `StepLong`을 `StepSize0/1`로 섞음, `StepTime0/1`), `RunStart`(`StartTime`), `RunStop0`..`RunStop7`(`StopTime`), `StopSettle`, `TapStop0`..`TapStop7`·`TapSettle`(`Idle`과 정지 동작을 `TapWeight`로 섞음, `StopTime`·`TapTime`), `RunReverse0`..`RunReverse3`(`ReverseTime`), `RunReverseGo`(`GoTime`), `AirL0`·`AirR0`·`AirL1`·`AirR1`(`JumpAir`와 `JumpAirL/R`을 `AirBlend`로 섞음, `AirTime0/1`), `Land`(`Land`·`LandMid`·`LandDeep`을 `LandDepth`로 섞음, `LandTime`), `LandRunL`·`LandRunR`(`LandDepth`, `LandTime`), `SlideStart`·`SlideHold`·`SlideEnd`·`SlideEndRun`(`SlideTime`).
 - `Assets/Scripts/Player/CCharacterAnim.cs`: 이동 코드의 입력과 속도를 읽어 동작을 고릅니다. 출발은 이동한 거리로, 정지는 지금 속도로, 점프의 공중 동작은 수직 속도로 재생 위치를 정합니다(원본의 `PlayerAnimBridge`에서 해당 부분을 옮김).
 - 이동 키를 누른 길이에 따라 다릅니다(모두 임시 값).
   - 0.2초 이하(톡): 누르는 순간 작은 걸음을 딛습니다. 누른 길이만큼 보폭이 커집니다(`TapHold`, `Step...`).

@@ -5,7 +5,8 @@ using UnityEngine;
 /// - Idle: 대기
 /// - Step0/1 (StepShort~StepLong): 짧게 톡 누름(0.2초 이하). 앞발을 내딛고 뒷발이 따라붙는 작은 걸음.
 ///   누른 길이만큼 두 클립을 섞어 보폭을 이동 거리에 맞춤. 계속 누르면 출발 동작으로 이어짐
-/// - Run (GunRunLean, C_run.fbx): 달리기. 실제 속도에 맞춰 재생
+/// - Run (GunRunLean, C_run.fbx + GunSprint, C_sprint.fbx): 달리기. 실제 속도에 맞춰 재생. 전력질주 중에는 SprintBlend로
+///   전력질주 클립에 섞음 (블렌드 트리라 두 클립의 발 위상이 늘 같음)
 /// - RunStart: 제자리에서 출발. 시계가 아니라 출발 후 이동한 거리로 재생 위치를 정해 디딘 발이 미끄러지지 않음
 /// - RunStop0..7: 달리다 멈추기. 달리기 주기의 어느 지점에서 뗐는지에 맞는 것을 골라, 지금 속도로 재생 위치를 정함
 /// - StopSettle: 멈춘 뒤 대기 자세로 돌아오기. 시계대로
@@ -30,6 +31,9 @@ public class CCharacterAnim : MonoBehaviour
 {
     [Tooltip("달리기 클립(GunRunLean)이 만들어진 속도 (m/s, 키 1.8 m 기준). 씬에도 저장돼 있어 값을 바꾸면 씬도 같이 바꿔야 함")]
     public float runClipSpeed = 7f;
+
+    [Tooltip("전력질주 클립(GunSprint)이 만들어진 속도 (m/s, 키 1.8 m 기준)")]
+    public float sprintClipSpeed = 9.5f;
 
     [Header("방향을 틀 때 기울이기")]
     [Tooltip("옆 방향 가속 1 m/s²당 기울기 (도)")]
@@ -81,6 +85,14 @@ public class CCharacterAnim : MonoBehaviour
 
     // 출발 · 정지 클립이 만들어진 값. 클립을 다시 만들지 않으면 바꾸지 않습니다.
     const float ClipTopSpeed = 7f, ClipAccelTime = 0.6f, ClipStopDecel = 14f;
+    const float SprintLength = 28f / 60f;
+    const float SprintFrom = 6f;          // 이 속도(m/s)부터 전력질주 클립
+    // 달리기 ↔ 전력질주는 두 클립의 발이 모두 공중에 있는 구간(반 주기 안의 위상)에서만 섞음: 보폭이 달라
+    // 발이 땅에 있을 때 섞으면 디딘 발이 미끄러짐. 위상이 SwapShare만큼 가는 동안 다 바뀜
+    const float FlightFrom = 0.25f, FlightTo = 0.47f, SwapShare = 0.16f;
+    const float SprintFade = 0.15f;       // 달리는 상태가 아닐 때(점프 · 정지 등) 섞은 것을 거두는 시간 (초)
+    // 정지 · 급반전 클립은 ClipTopSpeed까지만 맞음. 이보다 빠르면 달리는 동작을 유지함
+    const float FasterThanClips = ClipTopSpeed + 0.1f;
     const float RunLength = 30f / 60f, StartLength = 36f / 60f, StopLength = 40f / 60f, SettleLength = 20f / 60f;
     const int Stops = 8;
 
@@ -99,6 +111,7 @@ public class CCharacterAnim : MonoBehaviour
     const float StopShare = 0.7f;    // 최고 속도의 이 비율보다 빠를 때 떼면 정지 동작
 
     static readonly int RunSpeedId = Animator.StringToHash("RunSpeed");
+    static readonly int SprintBlendId = Animator.StringToHash("SprintBlend");
     static readonly int StartTimeId = Animator.StringToHash("StartTime");
     static readonly int StopTimeId = Animator.StringToHash("StopTime");
     static readonly string[] StopStates =
@@ -137,6 +150,7 @@ public class CCharacterAnim : MonoBehaviour
     SimplePlayerMover _mover;
 
     string _shown = "Idle";
+    float _sprint;                // 전력질주 클립을 섞는 정도 (0~1)
     float _startDist;             // 출발 후 이동한 거리 (m)
     float _stepTime, _stepSize;   // 작은 걸음: 클립 안의 시각, 보폭 (0 짧게 ~ 1 길게)
     int _stepSlot;                // 걸음 중에 또 톡 누르면 섞을 수 있게 상태를 두 벌 번갈아 씀
@@ -184,6 +198,8 @@ public class CCharacterAnim : MonoBehaviour
 
     /// <summary>지금 보여주는 동작 이름</summary>
     public string Shown => _shown;
+    /// <summary>전력질주 클립을 섞는 정도 (0~1). CGunArmSteady가 읽음</summary>
+    public float SprintBlend => _sprint;
 
     float RunCycle => runClipSpeed * RunLength;   // 달리기 한 주기에 이동하는 거리 (m)
     float StopAbove => StopShare * _mover.moveSpeed;
@@ -371,8 +387,23 @@ public class CCharacterAnim : MonoBehaviour
         Vector3 velocity = _body.velocity;
         velocity.y = 0f;
         float speed = velocity.magnitude;
+        float travel = Mathf.Lerp(RunCycle, sprintClipSpeed * SprintLength, _sprint);
+        if (_shown == "Run" && speed >= SprintFrom)
+        {
+            float step = Mathf.Repeat(RunPhase(), 0.5f);
+            float target = _mover.Sprinting ? 1f : 0f;
+            // 이번 공중 구간 안에 다 바꿀 수 있을 때만 (반만 섞인 채 발이 닿지 않게)
+            if (step >= FlightFrom && step + Mathf.Abs(target - _sprint) * SwapShare <= FlightTo)
+                _sprint = Mathf.MoveTowards(_sprint, target, speed * dt / (travel * SwapShare));
+        }
+        else _sprint = Mathf.MoveTowards(_sprint, 0f, dt / SprintFade);
+        _animator.SetFloat(SprintBlendId, _sprint);
+        if (_springs) _springs.sprint = _sprint;
+        // 블렌드 트리의 한 주기 길이와 가는 거리가 섞는 정도를 따라 바뀌므로, 배속 = 속도 × 길이 ÷ 거리
+        float cycle = Mathf.Lerp(RunLength, SprintLength, _sprint);
+        travel = Mathf.Lerp(RunCycle, sprintClipSpeed * SprintLength, _sprint);
         // 너무 느리게 재생하면 슬로 모션처럼 보여서 하한을 둠
-        _animator.SetFloat(RunSpeedId, Mathf.Clamp(speed / runClipSpeed, 0.5f, 2f));
+        _animator.SetFloat(RunSpeedId, Mathf.Clamp(speed * cycle / travel, 0.5f, 2f));
 
         bool pushing = _mover.Pushing;
         _held = pushing ? _held + dt : 0f;
@@ -396,6 +427,11 @@ public class CCharacterAnim : MonoBehaviour
         else if (_mover.Dodging) SlidingDown();
         else if (_mover.Rising) Standing(pushing);
         else if (IsDodge(_shown)) Stood(pushing);
+        else if (_mover.Sliding && speed > FasterThanClips && !IsSlide(_shown))
+        {
+            _reverseTime = 0f; // 급반전 클립이 시작하는 속도까지는 달리는 동작
+            Cross("Run", 0.1f, Mathf.Repeat(PhaseNow(), 1f) * RunLength);
+        }
         else if (_mover.Sliding) Reversing(speed, dt);
         else if (IsSlide(_shown))
         {
@@ -645,6 +681,11 @@ public class CCharacterAnim : MonoBehaviour
     // 달리다 키를 뗌: 지금 달리기 자세와 가장 가까운 정지 클립을 고름
     void Brake(float phase, float speed, float dt)
     {
+        if (speed > FasterThanClips) // 전력질주에서 뗌: 정지 클립이 시작하는 속도까지는 달리는 동작
+        {
+            Cross("Run", 0.1f, Mathf.Repeat(phase, 1f) * RunLength);
+            return;
+        }
         _stopTime = BrakeTime(speed, dt);
         float leaves = Mathf.Repeat(phase + (speed * dt - Braked(_stopTime)) / RunCycle, 1f);
         int k = Mathf.RoundToInt(leaves * Stops) % Stops;

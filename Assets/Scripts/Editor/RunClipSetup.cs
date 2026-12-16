@@ -10,6 +10,8 @@ using UnityEngine;
 ///   runonly runname=GunRunLean runcycle=30 runspeed=7 runform=lean fbx=&lt;경로&gt;로 만듦
 /// - C.controller의 Run 상태가 C.fbx의 GunRun 대신 이 클립을 쓰게 함. 출발 · 정지 · 급반전 · 착지 클립은 C.fbx의 것을 그대로 씀
 /// - 클립 길이(30프레임)와 만든 속도(7 m/s)는 CCharacterAnim의 RunLength · runClipSpeed와 같아야 함 (모자라면 이 도구가 알려 줌)
+/// - 전력질주 클립 GunSprint(C_sprint.fbx, 28프레임, 9.5 m/s, Tools/Blender/build_sprint.py)가 있으면 Run 상태를
+///   SprintBlend(0 = 달리기, 1 = 전력질주) 블렌드 트리로 만듦. 블렌드 트리라 두 클립의 발 위상이 늘 같음
 /// 메뉴: Tools ▸ Player ▸ Set Up Run Clip. 명령줄: -executeMethod RunClipSetup.Run
 /// </summary>
 public static class RunClipSetup
@@ -23,30 +25,62 @@ public static class RunClipSetup
     public const string ClipName = "GunRunLean";
     const int Frames = 30;
 
+    const string SprintPath = "Assets/Characters/C/C_sprint.fbx";
+    const string SprintClipName = "GunSprint";
+    const int SprintFrames = 28;          // CCharacterAnim.SprintLength (프레임 / 60)
+    const string BlendName = "SprintBlend";
+
     [MenuItem("Tools/Player/Set Up Run Clip")]
     public static void Run()
     {
-        Import();
-        var clip = AssetDatabase.LoadAllAssetsAtPath(FbxPath).OfType<AnimationClip>()
-            .FirstOrDefault(c => c.name == ClipName);
-        if (clip == null) { Debug.LogError("RunClipSetup: 클립이 없습니다: " + ClipName); return; }
-        if (!Check(clip)) return;
+        var clip = Load(FbxPath, ClipName, Frames);
+        var sprint = Load(SprintPath, SprintClipName, SprintFrames);
+        if (clip == null || sprint == null) return;
 
         var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
         if (controller == null) { Debug.LogError("RunClipSetup: 컨트롤러가 없습니다."); return; }
         var state = controller.layers[0].stateMachine.states.Select(s => s.state).FirstOrDefault(s => s.name == RunState);
         if (state == null) { Debug.LogError("RunClipSetup: 기본 레이어에 " + RunState + " 상태가 없습니다."); return; }
-        state.motion = clip;
+        state.motion = Blend(controller, clip, sprint);
         EditorUtility.SetDirty(state);
         EditorUtility.SetDirty(controller);
         AssetDatabase.SaveAssets();
-        Debug.Log("RunClipSetup: 완료 (" + RunState + " 상태 → " + clip.name + ", " + clip.length.ToString("0.###") + "초)");
+        Debug.Log("RunClipSetup: 완료 (" + RunState + " 상태 → " + clip.name + " ~ " + sprint.name + ")");
     }
 
-    static void Import()
+    // 컨트롤러 안의 블렌드 트리를 다시 씀 (다시 실행해도 하나만 남음)
+    static BlendTree Blend(AnimatorController controller, AnimationClip run, AnimationClip sprint)
     {
-        AssetDatabase.ImportAsset(FbxPath);
-        var importer = (ModelImporter)AssetImporter.GetAtPath(FbxPath);
+        if (controller.parameters.All(p => p.name != BlendName))
+            controller.AddParameter(BlendName, AnimatorControllerParameterType.Float);
+        var tree = AssetDatabase.LoadAllAssetsAtPath(ControllerPath).OfType<BlendTree>().FirstOrDefault(t => t.name == RunState);
+        if (tree == null)
+        {
+            tree = new BlendTree { name = RunState, hideFlags = HideFlags.HideInHierarchy };
+            AssetDatabase.AddObjectToAsset(tree, controller);
+        }
+        tree.blendType = BlendTreeType.Simple1D;
+        tree.blendParameter = BlendName;
+        tree.useAutomaticThresholds = false;
+        tree.children = new ChildMotion[0];
+        tree.AddChild(run, 0f);
+        tree.AddChild(sprint, 1f);
+        EditorUtility.SetDirty(tree);
+        return tree;
+    }
+
+    static AnimationClip Load(string path, string name, int frames)
+    {
+        Import(path, name, frames);
+        var clip = AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().FirstOrDefault(c => c.name == name);
+        if (clip == null) { Debug.LogError("RunClipSetup: 클립이 없습니다: " + name); return null; }
+        return Check(clip, frames) ? clip : null;
+    }
+
+    static void Import(string path, string name, int frames)
+    {
+        AssetDatabase.ImportAsset(path);
+        var importer = (ModelImporter)AssetImporter.GetAtPath(path);
         importer.animationType = ModelImporterAnimationType.Generic;
         importer.avatarSetup = ModelImporterAvatarSetup.NoAvatar;
         importer.materialImportMode = ModelImporterMaterialImportMode.None;
@@ -61,11 +95,11 @@ public static class RunClipSetup
         {
             new ModelImporterClipAnimation
             {
-                name = ClipName,
+                name = name,
                 takeName = importer.importedTakeInfos.Select(t => t.name)
-                    .FirstOrDefault(n => n == ClipName || n.EndsWith("|" + ClipName)) ?? ClipName,
+                    .FirstOrDefault(n => n == name || n.EndsWith("|" + name)) ?? name,
                 firstFrame = 0f,
-                lastFrame = Frames,
+                lastFrame = frames,
                 loopTime = true,
                 keepOriginalPositionY = true,
             },
@@ -75,13 +109,13 @@ public static class RunClipSetup
 
     // 길이가 CCharacterAnim.RunLength와 같은지, 클립이 움직이는 뼈 경로가 C.fbx에 모두 있는지
     // (어긋나면 게임에서 달리기가 어긋나거나 그 뼈가 조용히 안 움직임)
-    static bool Check(AnimationClip clip)
+    static bool Check(AnimationClip clip, int frames)
     {
-        float seconds = Frames / 60f;
+        float seconds = frames / 60f;
         if (Mathf.Abs(clip.length - seconds) > 0.005f)
         {
             Debug.LogError("RunClipSetup: " + clip.name + "의 길이가 " + clip.length.ToString("0.####") + "초입니다. "
-                + seconds.ToString("0.####") + "초(" + Frames + "프레임)여야 CCharacterAnim.RunLength와 맞습니다.");
+                + seconds.ToString("0.####") + "초(" + frames + "프레임)여야 CCharacterAnim의 클립 길이와 맞습니다.");
             return false;
         }
         var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath).transform;

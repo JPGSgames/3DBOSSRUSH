@@ -5,6 +5,7 @@ using UnityEngine;
 /// 애니메이션이 정한 팔 각도를 그대로 쓰지 않고, 천천히 따라가는 "평균 자세"와 섞어 흔들리는 폭만 줄입니다.
 /// 자세가 바뀌는 것(대기 → 달리기 등)은 그대로 따라가고, 한 걸음마다 앞뒤로 휘두르는 움직임만 작아집니다.
 /// 점프 · 슬라이딩 · 회피 · 급반전 중에는 원래 동작을 그대로 보여 줍니다.
+/// 전력질주 중에도 풀어서 양팔을 힘차게 흔듭니다(섞는 정도는 CCharacterAnim.SprintBlend).
 /// CCharacterAnim이 Start에서 자동으로 붙이므로 씬을 고칠 필요가 없습니다.
 /// </summary>
 [DefaultExecutionOrder(75)] // CCharacterAnim(50)이 자세를 고친 뒤, CCostumeSprings(100)가 망토를 팔에 맞추기 전
@@ -34,6 +35,7 @@ public class CGunArmSteady : MonoBehaviour
     Quaternion[] _mean;
     SimplePlayerMover _mover;
     GunFirePose _fire;
+    CCharacterAnim _anim;
     Transform _otherArm;   // 반대쪽 위팔: 몸의 좌우 방향을 잴 때 씀
     float _weight, _limitWeight, _freeAt = -10f, _aimedAt = -10f;
     bool _ready;
@@ -41,6 +43,7 @@ public class CGunArmSteady : MonoBehaviour
     void Start()
     {
         _mover = GetComponentInParent<SimplePlayerMover>();
+        TryGetComponent(out _anim);
         var found = new System.Collections.Generic.Dictionary<string, Transform>();
         foreach (var t in GetComponentsInChildren<Transform>()) found[t.name] = t;
         if (!System.Array.TrueForAll(Bones, found.ContainsKey))
@@ -74,7 +77,8 @@ public class CGunArmSteady : MonoBehaviour
         if (aiming) _aimedAt = Time.time;
         // 조준을 막 푼 동안에는 평균을 새 자세에 바로 맞춰 둠 (안 그러면 오른팔만 든 자세 쪽에 남아 두 손이 따로 내려옴)
         bool settling = !aiming && Time.time - _aimedAt < 0.4f;
-        _weight = Mathf.MoveTowards(_weight, free || aiming || settling ? 0f : steady, fade * dt);
+        float sprint = _anim ? _anim.SprintBlend : 0f;
+        _weight = Mathf.MoveTowards(_weight, free || aiming || settling ? 0f : steady * (1f - sprint), fade * dt);
         if (free) _freeAt = Time.time;
 
         float k = 1f - Mathf.Exp(-follow * dt);
@@ -83,7 +87,7 @@ public class CGunArmSteady : MonoBehaviour
             Quaternion shown = _bones[i].localRotation; // 이번 프레임 애니메이션 자세
             // 슬라이딩 · 점프 자세는 평균에 섞지 않음 (섞으면 끝난 직후 팔이 그 자세 쪽으로 끌려가 벌어짐)
             if (settling) _mean[i] = shown;
-            else if (!free) _mean[i] = Quaternion.Slerp(_mean[i], shown, k);
+            else if (!free && sprint <= 0f) _mean[i] = Quaternion.Slerp(_mean[i], shown, k);
             _bones[i].localRotation = Quaternion.Slerp(shown, _mean[i], _weight);
         }
 
@@ -104,7 +108,8 @@ public class CGunArmSteady : MonoBehaviour
         // 슬라이딩 · 급반전 · 착지 직후에는 속도가 덜 붙었어도 달리는 중이면 한계를 다 적용
         bool justFreed = Time.time - _freeAt < 0.5f;
         if (!free && justFreed && _mover != null && _mover.Pushing) moving = 1f;
-        _limitWeight = Mathf.MoveTowards(_limitWeight, moving * (1f - firing), (justFreed ? 12f : 6f) * dt);
+        float sprinting = _anim ? _anim.SprintBlend : 0f; // 전력질주의 팔 흔들기는 뒤로 넘어가는 것까지 클립 그대로
+        _limitWeight = Mathf.MoveTowards(_limitWeight, moving * (1f - firing) * (1f - sprinting), (justFreed ? 12f : 6f) * dt);
         if (_limitWeight <= 0f || _otherArm == null) return;
 
         Transform upper = _bones[1], lower = _bones[2];
