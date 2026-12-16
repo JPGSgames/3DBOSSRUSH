@@ -44,6 +44,12 @@ public class WormBoss : MonoBehaviour
     public float rideHeadDamage = 2.5f;
     [Tooltip("머리로 치는 길이: 머리 뼈에서 이 거리 안의 몸 마디를 맞혀도 머리 (m, 임시 값)")]
     public float headPartLength = 4f;
+    [Tooltip("올라타지 않았을 때 몸을 맞혀도 피해가 들어가는 배율 (총 한 발 기준, 임시 값)")]
+    public float groundBodyDamage = 1f;
+    [Tooltip("올라타지 않았을 때 헤드샷의 체력 피해 배율. 헤드샷 배율(2배)에 더 곱해져 조금 약하게 들어감 (임시 값)")]
+    public float groundHeadDamage = 0.4f;
+    [Tooltip("올라타지 않았을 때 헤드샷이 기절 게이지를 채우는 배율. 헤드샷 배율(2배)에 더 곱해짐 (임시 값)")]
+    public float headStunBoost = 1.5f;
     [Tooltip("몸부림칠 때 몸이 옆으로 흔들리는 폭 (m)")]
     public float thrashWidth = 0.9f;
 
@@ -57,10 +63,13 @@ public class WormBoss : MonoBehaviour
     [Tooltip("끌려 나온 마디가 누울 자리로 털썩 날아가 앉는 시간 (초)")]
     public float flopTime = 0.8f;
 
+    /// <summary>난이도를 곱한 기절 게이지 한도</summary>
+    float StunThreshold => stunThreshold * Difficulty.StunThreshold;
+
     /// <summary>기절해 땅에 누워 있음 (움직이지 않고, 닿아도 아프지 않음)</summary>
     public bool Stunned { get; private set; }
     /// <summary>기절 게이지 (0~1). 기절 중에는 남은 기절 시간</summary>
-    public float StunShare => Stunned ? _stunLeft / Mathf.Max(0.01f, stunTime) : _stunGauge / Mathf.Max(1f, stunThreshold);
+    public float StunShare => Stunned ? _stunLeft / Mathf.Max(0.01f, stunTime) : _stunGauge / Mathf.Max(1f, StunThreshold);
 
     /// <summary>몸부림치는 정도 (0~1). 올라탄 플레이어를 떨어뜨리려 함 (WormRider가 움직임)</summary>
     [System.NonSerialized] public float thrash;
@@ -223,8 +232,11 @@ public class WormBoss : MonoBehaviour
         }
         BuildColliders();
         SetupStunClip();
-        // 올라타서 머리를 맞혔을 때만 피해 (몸 · 흙더미 · 땅에서 쏜 눈 · 빔은 막힘)
-        Target.damageGate = part => riderOnHead && IsHeadPart(part) ? rideHeadDamage : 0f;
+        // 올라타서 머리를 맞히면 크게, 올라타지 않았을 때는 몸 · 머리 모두 groundBodyDamage만큼 피해가 들어감
+        // (헤드샷은 따로 약하게 · 기절 게이지는 더 많이)
+        Target.damageGate = part => riderOnHead && IsHeadPart(part) ? rideHeadDamage : groundBodyDamage;
+        Target.headDamageScale = () => riderOnHead ? 1f : groundHeadDamage;
+        Target.headStunScale = () => ridden ? 1f : headStunBoost;
         foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>()) r.updateWhenOffscreen = true;
         Stand();
     }
@@ -316,7 +328,7 @@ public class WormBoss : MonoBehaviour
     void OnStruck(int damage)
     {
         if (Path == null || Stunned || ridden || Target.IsDead) return;
-        _stunGauge = Mathf.Min(stunThreshold, _stunGauge + damage);
+        _stunGauge = Mathf.Min(StunThreshold, _stunGauge + damage);
     }
 
     void UpdateStun(float dt)
@@ -330,7 +342,7 @@ public class WormBoss : MonoBehaviour
         }
         // 게이지가 차도 머리가 땅 위에 나와 있어야 쓰러짐 (땅속이면 나올 때까지 기다림)
         // 게이지는 줄지 않고 쌓이기만 함 (기절하면 비워짐)
-        else if (_stunGauge >= stunThreshold && _points[0].y > Ground + bodyRadius) Stun();
+        else if (_stunGauge >= StunThreshold && _points[0].y > Ground + bodyRadius) Stun();
         Target.stunShare = StunShare;
         Target.stunned = Stunned;
     }
@@ -939,7 +951,7 @@ public class WormBoss : MonoBehaviour
             away += ahead.normalized;
         }
         else if (erupted && fromHole.sqrMagnitude > 0.01f) away = fromHole.normalized;
-        _vitals.TakeHit(Mathf.RoundToInt(touchDamage * strike), away, charged || erupted);
+        _vitals.TakeHit(Mathf.RoundToInt(touchDamage * strike * Difficulty.BossDamage), away, charged || erupted);
     }
 
     /// <summary>플레이어가 마디(a–b)에 파고든 만큼의 수평 방향</summary>

@@ -22,7 +22,7 @@ public class PlayerGun : MonoBehaviour
 {
     [Header("발사 (모두 임시 값)")]
     [Tooltip("한 발당 피해")]
-    public int damage = 10;
+    public int damage = 8;
     [Tooltip("한 번에 들어가는 탄 수 (리볼버)")]
     public int magazineSize = 6;
     [Tooltip("한 발과 다음 발 사이 최소 간격 (초). 누르고 있어도 이 간격마다 한 발씩만 나감")]
@@ -68,12 +68,12 @@ public class PlayerGun : MonoBehaviour
     public float cylinderTime = 0.14f;
 
     [Header("머리만 피해 (나중에 쓸 스위치)")]
-    [Tooltip("켜면 머리를 맞혔을 때만 피해가 들어감. 물 속성(관통탄)은 몸통도 피해가 들어가는 예외. 지금은 꺼 둠(몸통도 피해)")]
-    public bool headshotOnly = false;
+    [Tooltip("켜면 머리를 맞혔을 때만 피해가 들어감. 물 속성(관통탄)은 몸통도 피해가 들어가는 예외. 지금은 켜 둠(몸샷은 피해 없이 기절 게이지만 참)")]
+    public bool headshotOnly = true;
 
     [Header("속성 탄환 (임시 값)")]
     [Tooltip("물 속성: 피해 배수 (관통하면서 더 아프게)")]
-    public float waterDamageMultiplier = 2.5f;
+    public float waterDamageMultiplier = 3.2f;
     [Tooltip("물 속성 줄기의 굵기")]
     public float waterWidth = 0.18f;
 
@@ -287,7 +287,7 @@ public class PlayerGun : MonoBehaviour
             _nextFireTime = Time.time + fireInterval;
             // 속성 탄환이 있으면 그것부터 나가고, 일반 탄도 똑같이 한 발씩 줄어듦
             Element? special = null;
-            if (_elemental != null && _elemental.TryTake(out Element taken)) special = taken;
+            if (_elemental != null && _elemental.Armed && _elemental.TryTake(out Element taken)) special = taken;
             _ammo--;
             Fire(special);
             // 마지막 탄을 쏘면 바로 재장전
@@ -529,6 +529,11 @@ public class PlayerGun : MonoBehaviour
         bool noDamage = headshotOnly && !headshot && element != Element.Water;
         if (hitBoss && noDamage)
         {
+            // 몸샷: 맞은 판정(반응 · 피격 표시 · 기절 게이지)은 있고 체력 피해만 없음. 속성 효과(도트 · 둔화 · 경직)는 걸림
+            boss.Graze(Mathf.RoundToInt(damage), direction);
+            // 어려움: 보스가 몸샷을 맞았을 때 화상 · 출혈 도트 피해는 받지 않음 (둔화 · 경직은 걸림)
+            bool dot = element == Element.Fire || element == Element.Wind;
+            if (element.HasValue && (!dot || Difficulty.BodyShotDot)) BossStatus.Of(boss).Apply(element.Value);
             if (_cam) _cam.effects.HitConfirm(false);
         }
         else if (hitBoss)
@@ -537,7 +542,7 @@ public class PlayerGun : MonoBehaviour
             if (element == Element.Water) amount *= waterDamageMultiplier;
             if (headshot) amount *= headshotMultiplier;
             // 막힌 공격(지렁이 몸 등)은 보스를 맞힌 것으로 치지 않음: 피격 효과 · 헤드샷 표시 · 속성 효과 없이 불꽃만
-            if (!boss.TakeHit(Mathf.RoundToInt(amount), direction, hit.collider)) hitBoss = headshot = false;
+            if (!boss.TakeHit(Mathf.RoundToInt(amount), direction, hit.collider, headshot)) hitBoss = headshot = false;
             else if (element.HasValue && element != Element.Water) BossStatus.Of(boss).Apply(element.Value);
             if (headshot)
             {

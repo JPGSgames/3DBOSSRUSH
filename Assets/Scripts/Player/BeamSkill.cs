@@ -37,13 +37,17 @@ public class BeamSkill : MonoBehaviour
 
     [Header("피해 (임시 값)")]
     [Tooltip("빔에 닿은 보스가 1초에 받는 피해")]
-    public float damagePerSecond = 40f;
+    public float damagePerSecond = 18f;
     [Tooltip("피해를 주는 간격 (초)")]
     public float damageInterval = 0.15f;
 
     [Header("연출 카메라 (임시 값)")]
     [Tooltip("스킬을 쓰는 동안 카메라를 고정된 구도로 바꿈 (마우스 · 이동 입력은 멈춤)")]
     public bool cinematicCamera = true;
+    [Tooltip("켜면 스킬을 쓰는 동안에도 마우스로 에임을 움직일 수 있음 (연출 카메라를 쓰지 않고 평소 카메라로). 이동은 여전히 멈춤")]
+    public bool freeAim = true;
+    /// <summary>연출 카메라를 실제로 쓰는지 (freeAim이면 쓰지 않음)</summary>
+    bool CinemaOn => cinematicCamera && !freeAim;
     [Tooltip("총구 기준 카메라 자리: 오른쪽, 위, 뒤 (m). 모으는 동안 '가까이' 자리로 천천히 다가감")]
     public Vector3 shotFar = new Vector3(3.2f, 1.6f, 7.5f);
     public Vector3 shotNear = new Vector3(2.6f, 1.2f, 5.5f);
@@ -86,7 +90,7 @@ public class BeamSkill : MonoBehaviour
     [Tooltip("흔들림이 잦아드는 시간 (초)")]
     public float blastShakeTime = 0.8f;
     [Tooltip("폭발 범위 안 보스가 받는 피해 (0이면 없음)")]
-    public int blastDamage = 30;
+    public int blastDamage = 16;
 
     [Header("크기 (m, 임시 값)")]
     [Tooltip("가운데 기둥의 반지름. 꼬인 바깥 기둥은 블렌드와 같은 비율(약 2.4배)로 커짐")]
@@ -233,7 +237,7 @@ public class BeamSkill : MonoBehaviour
     {
         AnyActive = locked;
         if (_mover) _mover.inputLocked = locked;
-        if (_cam) _cam.inputLocked = locked && cinematicCamera;
+        if (_cam) _cam.inputLocked = locked && CinemaOn;
     }
 
     void OnDestroy()
@@ -351,7 +355,7 @@ public class BeamSkill : MonoBehaviour
         // 락온 중이면 보스를, 연출 카메라가 꺼져 있으면 지금 조준점을 부드럽게 따라감
         FaceBeam(); // 총구 자리를 재기 전에 몸부터 돌림
         Vector3 origin = Origin();
-        bool follow = !cinematicCamera || (_cam && _cam.LockTarget != null);
+        bool follow = !CinemaOn || (_cam && _cam.LockTarget != null);
         if (follow) _aimTarget = AimPoint();
         Vector3 want = _aimTarget - origin;
         if (want.sqrMagnitude > 0.25f)
@@ -481,7 +485,7 @@ public class BeamSkill : MonoBehaviour
     void UpdateCamera(float dt)
     {
         if (_camera == null) return;
-        if (!cinematicCamera) { _camWeight = 0f; BlastShake(dt); return; }
+        if (!CinemaOn) { _camWeight = 0f; BlastShake(dt); return; }
         // 빔이 끝난 뒤에도 폭발이 커지는 동안은 구도를 잡고 있다가 원래 카메라로 돌아감
         bool hold = _phase != Phase.Idle || (_blastTime >= 0f && _blastTime < blastTime * 0.5f);
         float target = hold ? 1f : 0f;
