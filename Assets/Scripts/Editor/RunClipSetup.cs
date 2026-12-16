@@ -10,7 +10,7 @@ using UnityEngine;
 ///   runonly runname=GunRunLean runcycle=30 runspeed=7 runform=lean fbx=&lt;경로&gt;로 만듦
 /// - C.controller의 Run 상태가 C.fbx의 GunRun 대신 이 클립을 쓰게 함. 출발 · 정지 · 급반전 · 착지 클립은 C.fbx의 것을 그대로 씀
 /// - 클립 길이(30프레임)와 만든 속도(7 m/s)는 CCharacterAnim의 RunLength · runClipSpeed와 같아야 함 (모자라면 이 도구가 알려 줌)
-/// - 전력질주 클립 GunSprint(C_sprint.fbx, 22프레임, 9.5 m/s, Tools/Blender/build_sprint.py)가 있으면 Run 상태를
+/// - 전력질주 클립 GunSprint(C_sprint.fbx, 28프레임, 9.5 m/s, Tools/Blender/build_sprint.py)가 있으면 Run 상태를
 ///   SprintBlend(0 = 달리기, 1 = 전력질주) 블렌드 트리로 만듦. 블렌드 트리라 두 클립의 발 위상이 늘 같음
 /// 메뉴: Tools ▸ Player ▸ Set Up Run Clip. 명령줄: -executeMethod RunClipSetup.Run
 /// </summary>
@@ -27,7 +27,7 @@ public static class RunClipSetup
 
     const string SprintPath = "Assets/Characters/C/C_sprint.fbx";
     const string SprintClipName = "GunSprint";
-    const int SprintFrames = 22;          // CCharacterAnim.SprintLength (프레임 / 60)
+    const int SprintFrames = 28;          // CCharacterAnim.SprintLength (프레임 / 60)
     const string BlendName = "SprintBlend";
 
     [MenuItem("Tools/Player/Set Up Run Clip")]

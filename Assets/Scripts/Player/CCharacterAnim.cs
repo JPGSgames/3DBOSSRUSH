@@ -85,9 +85,12 @@ public class CCharacterAnim : MonoBehaviour
 
     // 출발 · 정지 클립이 만들어진 값. 클립을 다시 만들지 않으면 바꾸지 않습니다.
     const float ClipTopSpeed = 7f, ClipAccelTime = 0.6f, ClipStopDecel = 14f;
-    const float SprintLength = 22f / 60f;
-    // 달리기 ↔ 전력질주로 섞는 시간 (초), 이 속도(m/s)부터 전력질주 클립
-    const float SprintIn = 0.18f, SprintOut = 0.15f, SprintFrom = 6f;
+    const float SprintLength = 28f / 60f;
+    const float SprintFrom = 6f;          // 이 속도(m/s)부터 전력질주 클립
+    // 달리기 ↔ 전력질주는 두 클립의 발이 모두 공중에 있는 구간(반 주기 안의 위상)에서만 섞음: 보폭이 달라
+    // 발이 땅에 있을 때 섞으면 디딘 발이 미끄러짐. 위상이 SwapShare만큼 가는 동안 다 바뀜
+    const float FlightFrom = 0.25f, FlightTo = 0.47f, SwapShare = 0.16f;
+    const float SprintFade = 0.15f;       // 달리는 상태가 아닐 때(점프 · 정지 등) 섞은 것을 거두는 시간 (초)
     // 정지 · 급반전 클립은 ClipTopSpeed까지만 맞음. 이보다 빠르면 달리는 동작을 유지함
     const float FasterThanClips = ClipTopSpeed + 0.1f;
     const float RunLength = 30f / 60f, StartLength = 36f / 60f, StopLength = 40f / 60f, SettleLength = 20f / 60f;
@@ -384,12 +387,21 @@ public class CCharacterAnim : MonoBehaviour
         Vector3 velocity = _body.velocity;
         velocity.y = 0f;
         float speed = velocity.magnitude;
-        bool sprint = _mover.Sprinting && speed >= SprintFrom && _shown == "Run";
-        _sprint = Mathf.MoveTowards(_sprint, sprint ? 1f : 0f, dt / (sprint ? SprintIn : SprintOut));
+        float travel = Mathf.Lerp(RunCycle, sprintClipSpeed * SprintLength, _sprint);
+        if (_shown == "Run" && speed >= SprintFrom)
+        {
+            float step = Mathf.Repeat(RunPhase(), 0.5f);
+            float target = _mover.Sprinting ? 1f : 0f;
+            // 이번 공중 구간 안에 다 바꿀 수 있을 때만 (반만 섞인 채 발이 닿지 않게)
+            if (step >= FlightFrom && step + Mathf.Abs(target - _sprint) * SwapShare <= FlightTo)
+                _sprint = Mathf.MoveTowards(_sprint, target, speed * dt / (travel * SwapShare));
+        }
+        else _sprint = Mathf.MoveTowards(_sprint, 0f, dt / SprintFade);
         _animator.SetFloat(SprintBlendId, _sprint);
+        if (_springs) _springs.sprint = _sprint;
         // 블렌드 트리의 한 주기 길이와 가는 거리가 섞는 정도를 따라 바뀌므로, 배속 = 속도 × 길이 ÷ 거리
         float cycle = Mathf.Lerp(RunLength, SprintLength, _sprint);
-        float travel = Mathf.Lerp(RunCycle, sprintClipSpeed * SprintLength, _sprint);
+        travel = Mathf.Lerp(RunCycle, sprintClipSpeed * SprintLength, _sprint);
         // 너무 느리게 재생하면 슬로 모션처럼 보여서 하한을 둠
         _animator.SetFloat(RunSpeedId, Mathf.Clamp(speed * cycle / travel, 0.5f, 2f));
 
