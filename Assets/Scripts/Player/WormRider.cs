@@ -101,8 +101,16 @@ public class WormRider : MonoBehaviour
 
     bool Blocked => GameMenu.IsOpen || _mover.inputLocked || _mover.Dead || BossEntrance.IsPlaying || BeamCutscene.Playing;
 
+    float _nextWormScan;
+
     void Update()
     {
+        // 두 번째 지렁이가 켜지고 꺼지는 것을 따라가도록 가끔 다시 찾음
+        if (Time.time >= _nextWormScan)
+        {
+            _nextWormScan = Time.time + 1f;
+            _worms = FindObjectsByType<WormBoss>(FindObjectsSortMode.None);
+        }
         var kb = Keyboard.current;
         if (!Riding)
         {

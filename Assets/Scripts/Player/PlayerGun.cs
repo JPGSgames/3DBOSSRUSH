@@ -367,6 +367,19 @@ public class PlayerGun : MonoBehaviour
     /// <summary>이번 재장전에 넣는 탄 수</summary>
     public int ReloadRounds => _bulletsToLoad;
 
+    /// <summary>새 게임 · 불러오기에서 총 상태를 처음으로: 탄창 가득, 재장전 · 속성 탄환 비움</summary>
+    public void ResetState()
+    {
+        _ammo = magazineSize;
+        _pendingAmmo = 0;
+        _reloadEndTime = -1f;
+        _bulletsToLoad = _bulletsPlayed = 0;
+        _queuedUntil = 0f;
+        _nextFireTime = 0f;
+        _spread = maxSpread;
+        if (_elemental != null) _elemental.Clear();
+    }
+
     /// <summary>탄환을 늘리거나 줄임 (스킬). 탄창 크기(최대)를 넘지 않고 0 아래로도 내려가지 않으며, 0이 되면 재장전. 재장전 중이면 끝난 뒤 적용</summary>
     public void AddAmmo(int delta)
     {
@@ -504,6 +517,7 @@ public class PlayerGun : MonoBehaviour
         bool hit = boss != null && boss.TakeHit(shotDamage, direction, part);
         if (hit)
         {
+            ChargeMana(true);
             _headshotUntil = Time.time + headshotMarkTime;
             Play(_headshotClip);
             if (_cam) _cam.HitImpact();
@@ -519,6 +533,14 @@ public class PlayerGun : MonoBehaviour
         return hit;
     }
 
+    /// <summary>보스를 맞히면 마나가 참 (난이도가 오를수록 적게, 헤드샷은 1.5배). 저절로는 차지 않음</summary>
+    void ChargeMana(bool headshot)
+    {
+        if (_vitalsRef == null) _vitalsRef = GetComponent<PlayerVitals>();
+        if (_vitalsRef != null) _vitalsRef.AddMana(Difficulty.ManaPerHit * (headshot ? 1.5f : 1f));
+    }
+    PlayerVitals _vitalsRef;
+
     /// <summary>맞은 곳 하나의 처리: 보스면 피해 · 헤드샷 · 속성 효과, 어디든 파편</summary>
     void HitAt(RaycastHit hit, Vector3 direction, Element? element)
     {
@@ -531,6 +553,7 @@ public class PlayerGun : MonoBehaviour
         {
             // 몸샷: 맞은 판정(반응 · 피격 표시 · 기절 게이지)은 있고 체력 피해만 없음. 속성 효과(도트 · 둔화 · 경직)는 걸림
             boss.Graze(Mathf.RoundToInt(damage), direction);
+            ChargeMana(false);
             // 어려움: 보스가 몸샷을 맞았을 때 화상 · 출혈 도트 피해는 받지 않음 (둔화 · 경직은 걸림)
             bool dot = element == Element.Fire || element == Element.Wind;
             if (element.HasValue && (!dot || Difficulty.BodyShotDot)) BossStatus.Of(boss).Apply(element.Value);
@@ -549,6 +572,7 @@ public class PlayerGun : MonoBehaviour
                 _headshotUntil = Time.time + headshotMarkTime;
                 Play(_headshotClip);
             }
+            if (hitBoss) ChargeMana(headshot);
             if (hitBoss && _cam) _cam.effects.HitConfirm(headshot);
         }
         SpawnHitParticles(hit.point, hit.normal, hitBoss, headshot, element);
