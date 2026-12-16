@@ -58,7 +58,7 @@ public class PlayerGun : MonoBehaviour
 
     [Header("줌 이동 (임시 값)")]
     [Tooltip("줌하는 동안 이동 속도 배율 (작을수록 느림)")]
-    [Range(0.1f, 1f)] public float zoomMoveScale = 0.30f;   // 임시 값. 조준 걸음 클립이 이 속도(5.8 × 0.30)에 맞춰져 있음
+    [Range(0.1f, 1f)] public float zoomMoveScale = 0.25f;   // 임시 값. 조준 걸음 클립이 이 속도(7 × 0.25 = 1.75 m/s, 달리기 속도를 올리기 전 5.8 × 0.30)에 맞춰져 있음
 
     [Header("실린더 (임시 값)")]
     [Tooltip("한 발 쏠 때마다 실린더가 도는 각도 (도). 6발이라 60도면 한 칸")]
