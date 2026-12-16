@@ -38,6 +38,14 @@ public class PlayerVitals : MonoBehaviour
 
     public int Health => maxHealth - _damageTaken;
     public float Stamina => _stamina;
+    [Header("마나 (Q 스킬, 임시 값)")]
+    public float maxMana = 100f;
+    [Tooltip("새 게임 · 불러오기 때 시작하는 마나 (최대 마나의 비율, 0 = 빈 채로)")]
+    [Range(0f, 1f)] public float startMana = 0f;
+    /// <summary>마나는 저절로 차지 않고 보스를 맞혀야 참</summary>
+    public float Mana => _mana;
+    /// <summary>Q 스킬을 쓸 수 있을 만큼(절반) 찼는지</summary>
+    public bool CanCast => _mana >= maxMana * Difficulty.SkillManaCost - 0.01f;
     public bool IsDead => Health <= 0;
     // 쓰러짐 동작의 길이 (초). 클립 길이와 같음 (KnockdownClipSetup)
     public const float KnockTime = 1f;     // 날아가서 눕기까지
@@ -65,6 +73,7 @@ public class PlayerVitals : MonoBehaviour
 
     int _damageTaken;
     float _stamina;
+    float _mana, _shownMana, _manaFlash;
     float _safeFor;       // 맞은 뒤 남은 무적 시간
     float _staminaWait;   // 차오르기까지 남은 시간
     float _downFor;
@@ -139,6 +148,22 @@ public class PlayerVitals : MonoBehaviour
         _damageTaken = Mathf.Max(0, _damageTaken - amount);
     }
 
+    /// <summary>보스를 맞혀 마나가 참 (percent = 최대 마나의 %)</summary>
+    public void AddMana(float percent)
+    {
+        if (IsDead || percent <= 0f) return;
+        _mana = Mathf.Min(maxMana, _mana + maxMana * percent / 100f);
+        _manaFlash = 1f;
+    }
+
+    /// <summary>Q 스킬 비용(최대 마나의 절반)을 씀. 모자라면 쓰지 않고 false</summary>
+    public bool TrySpendMana()
+    {
+        if (!CanCast) return false;
+        _mana = Mathf.Max(0f, _mana - maxMana * Difficulty.SkillManaCost);
+        return true;
+    }
+
     public bool TrySpendSlide()
     {
         if (_stamina < slideCost - 0.01f)
@@ -169,6 +194,7 @@ public class PlayerVitals : MonoBehaviour
     {
         _damageTaken = Mathf.Clamp(taken, 0, maxHealth);
         _stamina = maxStamina;
+        _mana = _shownMana = maxMana * startMana;   // 새 게임 · 불러오기에서는 시작 마나로
         _shownHealth = Health;
         _shownStamina = _stamina;
         _safeFor = _staminaWait = _downFor = _trailWait = _hitFlash = _emptyFlash = _red = 0f;
@@ -229,6 +255,7 @@ public class PlayerVitals : MonoBehaviour
 
         DrawHealth(scale);
         DrawStamina(scale);
+        DrawMana(scale);
         GUI.color = Color.white;
     }
 
@@ -254,6 +281,31 @@ public class PlayerVitals : MonoBehaviour
     }
 
     /// <summary>나눠지지 않은 막대 하나. 한 번 쓸 만큼이 안 남으면 어두워지고, 모자란데 쓰려고 하면 붉게 번쩍임</summary>
+    // 스태미나 칸 아래의 마나 칸. 정확히 절반에 선이 있고, 절반이 차면 선과 막대가 밝아져 Q를 쓸 수 있다는 걸 바로 알 수 있음
+    void DrawMana(float scale)
+    {
+        _shownMana = Mathf.MoveTowards(_shownMana, _mana, maxMana * 1.2f * Time.unscaledDeltaTime);
+        _manaFlash = Mathf.MoveTowards(_manaFlash, 0f, Time.unscaledDeltaTime * 3f);
+        var bar = new Rect(84f * scale, Screen.height - 20f * scale, 250f * scale, 11f * scale);
+        bool ready = CanCast;
+        HealthBar.Frame(bar, scale, Color.Lerp(HealthBar.Border, ManaLight, _manaFlash * 0.7f), 1f);
+        HealthBar.Fill(HealthBar.Part(bar, _shownMana / maxMana), new Color(1f, 1f, 1f, 0.35f), 1f, bar.height * 0.5f);
+        Rect now = HealthBar.Part(bar, _mana / maxMana);
+        if (now.width > 0f) HealthBar.Liquid(now, ready ? ManaReady : ManaFilling, 1f);
+
+        // 절반 표시 선 (막대보다 살짝 위아래로 튀어나오게)
+        float x = bar.x + bar.width * Difficulty.SkillManaCost;
+        float over = 3f * scale;
+        var oldColor = GUI.color;
+        GUI.color = ready ? new Color(1f, 1f, 1f, 1f) : new Color(1f, 1f, 1f, 0.75f);
+        GUI.DrawTexture(new Rect(x - 1f * scale, bar.y - over, 2f * scale, bar.height + over * 2f), Texture2D.whiteTexture);
+        GUI.color = oldColor;
+    }
+
+    static readonly Color ManaReady = new Color32(176, 120, 255, 255);
+    static readonly Color ManaFilling = new Color32(104, 78, 176, 255);
+    static readonly Color ManaLight = new Color32(220, 190, 255, 255);
+
     void DrawStamina(float scale)
     {
         float shake = barShake * 0.6f * _emptyFlash * _emptyFlash * scale;
