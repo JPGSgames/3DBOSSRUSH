@@ -124,6 +124,13 @@ public class PlayerVitals : MonoBehaviour
     }
 
     /// <summary>슬라이딩 한 번만큼 스태미나를 씀. 모자라면 쓰지 않고 막대를 깜빡임</summary>
+    /// <summary>체력을 되찾음 (회복 스킬). 쓰러진 뒤에는 되살리지 않음</summary>
+    public void Heal(int amount)
+    {
+        if (IsDead || amount <= 0) return;
+        _damageTaken = Mathf.Max(0, _damageTaken - amount);
+    }
+
     public bool TrySpendSlide()
     {
         if (_stamina < slideCost - 0.01f)

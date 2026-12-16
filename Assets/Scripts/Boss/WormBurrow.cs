@@ -124,7 +124,7 @@ public class WormBurrow : MonoBehaviour
     {
         if (!_hole) return;
         Build();
-        float dt = Time.deltaTime;
+        float dt = Time.deltaTime * TimeStop.WorldScale;
         bool dead = _boss && _boss.IsDead;
 
         // 흙더미: 땅속 머리를 따라 미끄러지듯 움직이고, 솟고 가라앉음
