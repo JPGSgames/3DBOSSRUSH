@@ -41,7 +41,7 @@ public class WormRider : MonoBehaviour
 
     [Header("머리에 총구 대고 쏘기 (F, 임시 값)")]
     [Tooltip("한 발의 피해 (머리 배율 rideHeadDamage가 곱해짐)")]
-    public int blastDamage = 16;
+    public int blastDamage = 7;
     [Tooltip("총구를 대기까지 (초)")]
     public float blastWindup = 0.45f;
     [Tooltip("발 사이 간격 (초)")]
@@ -362,7 +362,7 @@ public class WormRider : MonoBehaviour
             foreach (var worm in _worms)
                 if (worm && Time.time - worm.Target.BlockedAt < 2.5f)
                 {
-                    text = "몸에는 피해가 안 들어가요. 계속 맞혀 기절시킨 뒤 E로 매달리세요";
+                    text = "몸에는 피해가 안 들어가요. 머리(눈)를 쏘거나 계속 맞혀 기절시킨 뒤 E로 매달리세요";
                     break;
                 }
         }

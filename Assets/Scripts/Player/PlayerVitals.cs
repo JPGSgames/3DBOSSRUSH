@@ -10,6 +10,8 @@ public class PlayerVitals : MonoBehaviour
 {
     [Header("체력")]
     public int maxHealth = 100;
+    [Tooltip("마법 빔을 쓰는 동안 받는 피해가 줄어드는 비율 (0.75 = 75% 감소, 임시 값)")]
+    [Range(0f, 1f)] public float beamDamageReduction = 0.75f;
     [Tooltip("맞은 뒤 다시 피해를 받기까지 (초)")]
     public float hitInvincibleTime = 1f;
     [Tooltip("쓰러진 뒤 다시 도전 화면이 뜰 때까지 (초)")]
@@ -104,6 +106,12 @@ public class PlayerVitals : MonoBehaviour
     public bool TakeHit(int damage, Vector3 pushed = default, bool heavy = false)
     {
         if (damage <= 0 || IsDead || Knocked || _safeFor > 0f || GameMenu.IsOpen) return false;
+        // 마법 빔을 쓰는 동안은 받는 피해가 줄고(75% 감소) 날아가지도 않음 (스킬이 끊기지 않게)
+        if (BeamSkill.AnyActive)
+        {
+            damage = Mathf.Max(1, Mathf.RoundToInt(damage * (1f - beamDamageReduction)));
+            heavy = false;
+        }
         _damageTaken = Mathf.Min(maxHealth, _damageTaken + damage);
         _safeFor = hitInvincibleTime;
         if (heavy)
