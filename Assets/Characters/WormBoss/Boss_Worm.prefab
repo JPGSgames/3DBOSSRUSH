@@ -71,7 +71,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   radius: 2.5
-  rockColor: {r: 0.5, g: 0.45, b: 0.47, a: 1}
+  rockColor: {r: 0.58, g: 0.49, b: 0.45, a: 1}
   dustColor: {r: 0.4, g: 0.37, b: 0.35, a: 0.5}
 --- !u!114 &8047621081775677055
 MonoBehaviour:
