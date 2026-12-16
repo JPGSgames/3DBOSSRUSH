@@ -369,7 +369,9 @@ public class BossTarget : MonoBehaviour
 
         float scale = Screen.height / 720f;
         float width = Mathf.Min(620f * scale, Screen.width * 0.7f), border = 2f * scale;
-        var bar = new Rect((Screen.width - width) / 2f, 50f * scale, width, 24f * scale);
+        // 보스가 둘이면 두 번째 체력바는 첫 번째 아래에 (순서는 목록 번호)
+        int slot = Mathf.Max(0, All.IndexOf(this));
+        var bar = new Rect((Screen.width - width) / 2f, (50f + slot * 84f) * scale, width, 24f * scale);
 
         _nameStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerCenter, fontStyle = FontStyle.Bold, wordWrap = false };
         _nameStyle.fontSize = Mathf.RoundToInt(21f * scale);

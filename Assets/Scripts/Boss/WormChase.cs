@@ -432,6 +432,29 @@ public class WormChase : MonoBehaviour
     // ───────────────────────── 마커 ─────────────────────────
 
     /// <summary>플레이어 근처의 바닥에서 아무 곳이나. 벽 너머나 기둥에 걸리는 곳은 피함</summary>
+    // 지렁이가 둘일 때(매우 어려움) 서로 같은 곳으로 내리꽂거나 같은 구멍에서 나오지 않게 서로의 마커를 피함
+    static readonly System.Collections.Generic.List<WormChase> Others = new System.Collections.Generic.List<WormChase>();
+    const float OtherSpacing = 14f;   // 다른 지렁이의 마커 · 머리에서 이만큼은 떨어지게 (m, 임시 값)
+
+    void OnEnable() { if (!Others.Contains(this)) Others.Add(this); }
+    void OnDisable() => Others.Remove(this);
+
+    /// <summary>다른 지렁이와 너무 가까운 정도 (0 = 충분히 멈, 클수록 가까움)</summary>
+    float OtherPenalty(Vector3 point)
+    {
+        float penalty = 0f;
+        foreach (var other in Others)
+        {
+            if (other == this || other == null || !other.Chasing) continue;
+            Vector3 a = other.Marker - point;
+            Vector3 b = other._boss.HeadPosition - point;
+            a.y = b.y = 0f;
+            float near = Mathf.Min(a.magnitude, b.magnitude);
+            if (near < OtherSpacing) penalty += (OtherSpacing - near) * 2f;
+        }
+        return penalty;
+    }
+
     Vector3 PickMarker(Vector3 from, bool overGround)
     {
         Vector3 player = Focus;
@@ -452,6 +475,7 @@ public class WormChase : MonoBehaviour
             // 땅 위에서는 나온 방향에서 크게 꺾지 않게 (땅속에서는 깊이 돌 수 있음)
             if (overGround) score -= Mathf.Max(0f, Vector3.Angle(heading, flat) - 60f) * 0.1f;
             if (NearWall(point)) score -= 8f;
+            score -= OtherPenalty(point);
             if (overGround && Blocked(Ground(from) + Vector3.up * 2.4f, point + Vector3.up * 2.4f, 1.8f)) score -= 20f;
             if (score > bestScore) { bestScore = score; best = point; }
             if (score >= 0f) break;

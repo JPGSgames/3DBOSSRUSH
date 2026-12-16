@@ -193,8 +193,37 @@ public class WormBoss : MonoBehaviour
     Mesh _starMesh;
     float _starShow;
 
+    /// <summary>처음부터 있던 지렁이</summary>
+    public static WormBoss Main { get; private set; }
+    /// <summary>매우 어려움에서 쓰는 두 번째 지렁이. 평소에는 꺼져 있는 복사본 (게임 오브젝트)</summary>
+    public static GameObject Second { get; private set; }
+    static bool _cloning;
+
+    /// <summary>
+    /// 두 번째 지렁이를 미리 만들어 둠: 아직 아무것도 손대지 않은 이 순간(Awake 맨 앞)에 꺼진 부모 아래로 복사하면
+    /// 복사본의 Awake가 돌지 않아, 켤 때 처음부터 똑같이 준비됨. 켜고 끄는 것은 GameMenu가 난이도에 맞춰 함
+    /// </summary>
+    void MakeSecond()
+    {
+        _cloning = true;
+        var holder = new GameObject("DormantWorm");
+        holder.SetActive(false);
+        var copy = Instantiate(gameObject, holder.transform);
+        copy.name = name + " 2";
+        copy.SetActive(false);
+        copy.transform.SetParent(transform.parent, true);
+        Destroy(holder);
+        Second = copy;
+        _cloning = false;
+    }
+
     void Awake()
     {
+        if (!_cloning && !Main)
+        {
+            Main = this;
+            MakeSecond();
+        }
         Target = GetComponent<BossTarget>();
         Target.useBodyTilt = false;
         _hole = GetComponent<WormHole>();

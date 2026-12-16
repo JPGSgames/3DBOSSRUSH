@@ -30,8 +30,6 @@ public class RandomSkill : MonoBehaviour
     [Header("회복 (임시 값)")]
     [Tooltip("보스가 회복하는 양: 보스 최대 체력의 비율")]
     [Range(0f, 1f)] public float healShare = 0.15f;
-    [Tooltip("플레이어가 회복하는 양: 플레이어 최대 체력의 비율 (소량)")]
-    [Range(0f, 1f)] public float playerHealShare = 0.15f;
     [Tooltip("이 시간(초) 동안 조금씩 회복")]
     public float healTime = 1.5f;
     public Color healColor = new Color(0.35f, 1f, 0.5f, 1f);
@@ -109,7 +107,15 @@ public class RandomSkill : MonoBehaviour
         if (_beam != null && !_beam.CanBegin) return;   // 빔을 쓰는 중이거나 식히는 중
         if (Time.time < _cooldownUntil) { Announce("쿨타임 " + Mathf.CeilToInt(_cooldownUntil - Time.time) + "초", new Color(1f, 1f, 1f, 0.8f)); return; }
 
-        // 탄환 2발을 바쳐야 씀 (재장전 중이거나 모자라면 못 씀)
+        // 마나가 절반 이상 차 있어야 씀 (난이도와 상관없음). 마나는 보스를 맞혀야 참
+        if (_vitals == null) _vitals = GetComponent<PlayerVitals>();
+        if (_vitals != null && !_vitals.CanCast)
+        {
+            Announce("마나가 부족해요 (절반 필요)", new Color(0.8f, 0.7f, 1f));
+            return;
+        }
+
+        // 탄환을 바쳐야 씀 (재장전 중이거나 모자라면 못 씀)
         if (_gun == null) _gun = GetComponent<PlayerGun>();
         int ammoCost = Difficulty.SkillAmmoCost;   // 난이도: 쉬움 0 · 보통 2 · 어려움 4
         if (_gun != null && ammoCost > 0)
@@ -121,6 +127,7 @@ public class RandomSkill : MonoBehaviour
             }
             _gun.AddAmmo(-ammoCost);   // 0발이 되면 자동 재장전
         }
+        if (_vitals != null) _vitals.TrySpendMana();
         _cooldownUntil = Time.time + Difficulty.SkillCooldown;
 
         float beam = _beam != null ? Mathf.Max(0f, beamWeight) : 0f;
@@ -243,7 +250,7 @@ public class RandomSkill : MonoBehaviour
             // 플레이어: 정해진 시간 동안 같은 속도로 소량 회복
             if (_vitals != null && !_vitals.IsDead)
             {
-                _playerHealCarry += _vitals.maxHealth * playerHealShare * dt / Mathf.Max(0.1f, healTime);
+                _playerHealCarry += _vitals.maxHealth * Difficulty.SkillHeal * dt / Mathf.Max(0.1f, healTime);
                 int whole = Mathf.FloorToInt(_playerHealCarry);
                 if (whole > 0) { _vitals.Heal(whole); _playerHealCarry -= whole; }
             }
@@ -285,6 +292,17 @@ public class RandomSkill : MonoBehaviour
         }
 
         if (_healElapsed >= healTime) EndHeal(true);
+    }
+
+    /// <summary>새 게임 · 불러오기에서 Q 스킬 상태를 처음으로: 쿨타임 · 회복 중 · 분신 · 시간 정지 · 글자를 비움</summary>
+    public void ResetState()
+    {
+        if (_healing) EndHeal(false);
+        _nextReady = 0f;
+        _cooldownUntil = 0f;
+        _messageUntil = 0f;
+        if (PhantomDecoy.Current != null) Destroy(PhantomDecoy.Current.gameObject);
+        if (TryGetComponent(out TimeStop stop)) stop.End();
     }
 
     void EndHeal(bool cooldown)
@@ -375,7 +393,10 @@ public class RandomSkill : MonoBehaviour
     {
         bool cooling = Time.time < _cooldownUntil;
         int cost = Difficulty.SkillAmmoCost;
-        string text = cooling ? "Q 스킬  " + Mathf.CeilToInt(_cooldownUntil - Time.time) + "초" : cost > 0 ? "Q 스킬 준비 (탄환 " + cost + "발)" : "Q 스킬 준비";
+        bool mana = _vitals == null || _vitals.CanCast;
+        string text = cooling ? "Q 스킬  " + Mathf.CeilToInt(_cooldownUntil - Time.time) + "초"
+            : !mana ? "Q 스킬: 마나 절반 필요"
+            : cost > 0 ? "Q 스킬 준비 (탄환 " + cost + "발)" : "Q 스킬 준비";
         var style = new GUIStyle(GUI.skin.label)
         {
             fontSize = Mathf.RoundToInt(15 * scale),

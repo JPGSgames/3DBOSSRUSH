@@ -34,6 +34,13 @@ public class TimeStop : MonoBehaviour
         CameraEffects.Current?.Slam(0.5f);
     }
 
+    /// <summary>시간 정지를 바로 끝냄 (새 게임 · 불러오기)</summary>
+    public void End()
+    {
+        _until = 0f;
+        WorldScale = 1f;
+    }
+
     void Update()
     {
         // 메뉴가 열려 있는 동안은 시간이 흐르지 않으므로 그대로 둠
