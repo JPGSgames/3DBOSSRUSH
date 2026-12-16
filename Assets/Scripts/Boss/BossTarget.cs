@@ -111,6 +111,19 @@ public class BossTarget : MonoBehaviour
         ? headTest(hit, direction)
         : hit.point.y >= Feet.y + Height * (1f - headRatio);
 
+    /// <summary>움직임 배율. 상태 이상(BossStatus)이 둔화 0.5, 경직 0으로 바꿈. 1이 보통</summary>
+    [System.NonSerialized] public float SpeedScale = 1f;
+
+    /// <summary>도트 피해(화상 · 출혈): 맞은 반응(번쩍임 · 흔들림) 없이 체력만 깎음. 이걸로 죽으면 죽음 연출을 시작</summary>
+    public void TakeDot(int damage)
+    {
+        if (IsDead || damage <= 0) return;
+        DamageTaken += damage;
+        _trailWait = 0.5f;
+        _barFlash = Mathf.Max(_barFlash, 0.2f);
+        if (IsDead) Damaged?.Invoke(Vector3.zero);
+    }
+
     public void TakeHit(int damage, Vector3 hitDirection)
     {
         if (IsDead) return;
@@ -130,6 +143,13 @@ public class BossTarget : MonoBehaviour
 
         // 쓰러진 보스는 맞거나 락온되지 않음
         if (IsDead && _collider) _collider.enabled = false;
+    }
+
+    /// <summary>체력을 되찾음 (회복 스킬). 쓰러진 보스는 되살리지 않음</summary>
+    public void Heal(int amount)
+    {
+        if (IsDead || amount <= 0) return;
+        DamageTaken = Mathf.Max(0, DamageTaken - amount);
     }
 
     /// <summary>저장 불러오기 / 새 게임에서 피해량과 자세 복원</summary>

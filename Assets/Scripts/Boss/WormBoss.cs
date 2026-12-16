@@ -232,7 +232,7 @@ public class WormBoss : MonoBehaviour
 
     void LateUpdate()
     {
-        float dt = Time.deltaTime;
+        float dt = Time.deltaTime * TimeStop.WorldScale;   // 시간 정지 스킬 중에는 보스가 멈춤
         if (!_ready || dt <= 0f) return;
 
         if (Path != null)
@@ -258,7 +258,7 @@ public class WormBoss : MonoBehaviour
     void FacePlayer(float maxAngle)
     {
         if (!_player) return;
-        Vector3 to = _player.position - transform.position;
+        Vector3 to = PhantomDecoy.FocusOr(_player.position) - transform.position;
         to.y = 0f;
         if (to.sqrMagnitude < 1f) return;
         _yaw = Mathf.MoveTowardsAngle(_yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, maxAngle);
@@ -383,7 +383,7 @@ public class WormBoss : MonoBehaviour
             if (i == 0)
             {
                 if (stare > 0f && _player && !Target.IsDead)
-                    frame = Quaternion.RotateTowards(frame, Quaternion.LookRotation(_player.position + Vector3.up - _points[0], up), 40f * stare);
+                    frame = Quaternion.RotateTowards(frame, Quaternion.LookRotation(PhantomDecoy.FocusOr(_player.position) + Vector3.up - _points[0], up), 40f * stare);
                 _headFrame = frame;
             }
             _joints[i].SetPositionAndRotation(_points[i], frame * _rest[i]);
@@ -436,7 +436,7 @@ public class WormBoss : MonoBehaviour
         Quaternion look = head;
         if (_player && !Target.IsDead)
             look = Quaternion.RotateTowards(head,
-                Quaternion.LookRotation(_player.position + Vector3.up - _eye.position, head * Vector3.up), 16f);
+                Quaternion.LookRotation(PhantomDecoy.FocusOr(_player.position) + Vector3.up - _eye.position, head * Vector3.up), 16f);
         _eye.rotation = look * _eyeRest;
         _eye.localScale = _eyeScale * (1f + 0.12f * roar);
     }
@@ -467,6 +467,8 @@ public class WormBoss : MonoBehaviour
             if (c.enabled != on) c.enabled = on;
             if (!on) continue;
             c.transform.SetPositionAndRotation((a + b) * 0.5f, Quaternion.LookRotation(a - b));
+            // 환영 분신에 닿으면 분신이 터져 보스가 폭발 피해를 입음
+            if (PhantomDecoy.Current != null) PhantomDecoy.Current.TouchedBy(a, b, bodyRadius, Target);
             if (!_playerBody) continue;
 
             // 움직이는 몸에 끼이지 않게, 막는 대신 옆으로 밀어냄 (껐다 켠 충돌체는 무시 설정이 풀려서 매번 알려 줌)

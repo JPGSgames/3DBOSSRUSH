@@ -86,6 +86,8 @@ public class WormChase : MonoBehaviour
     WormHole _hole;
     WormBurrow _burrow;
     Transform _player;
+    /// <summary>보스가 노리는 자리: 환영 분신이 있으면 분신, 없으면 플레이어</summary>
+    Vector3 Focus => PhantomDecoy.FocusOr(_player.position);
     float _waited, _speed, _legSpeed, _dustTime;
     bool _under;
     Act _act;
@@ -106,7 +108,7 @@ public class WormChase : MonoBehaviour
     // WormBoss.LateUpdate가 몸을 놓기 전에 머리를 움직임
     void Update()
     {
-        float dt = Time.deltaTime;
+        float dt = Time.deltaTime * _boss.Target.SpeedScale * TimeStop.WorldScale;   // 둔화면 느리게, 경직이면 멈춤
         if (!_player || dt <= 0f || GameMenu.IsOpen || _boss.Target.IsDead) return;
 
         if (!Chasing)
@@ -188,7 +190,7 @@ public class WormChase : MonoBehaviour
     /// <summary>플레이어와 떨어져 있고, 사이에 기둥이나 벽이 없는 바닥</summary>
     bool PickChargeStart(Vector3 from, out Vector3 start)
     {
-        Vector3 player = Ground(_player.position);
+        Vector3 player = Ground(Focus);
         start = player;
         float best = float.NegativeInfinity;
         for (int i = 0; i < 40; i++)
@@ -211,7 +213,7 @@ public class WormChase : MonoBehaviour
     void Rear(Vector3 from)
     {
         _act = Act.Rear;
-        Vector3 toward = Flat(_player.position - from);
+        Vector3 toward = Flat(Focus - from);
         _boss.Path.CurveTo(from + Vector3.up * 6.5f + toward * 4.5f, toward - Vector3.up * 0.25f, 5f, 4f);
     }
 
@@ -257,7 +259,7 @@ public class WormChase : MonoBehaviour
         CameraEffects.Current?.Slam(0.75f); // 튀어나가는 순간
         var path = _boss.Path;
         Vector3 from = Ground(path.EndPoint);
-        Vector3 to = _player.position - from;
+        Vector3 to = Focus - from;
         to.y = 0f;
         Vector3 toward = Flat(to);
         // 벽이나 기둥 앞에서 파고듦
@@ -296,7 +298,7 @@ public class WormChase : MonoBehaviour
     void Dig()
     {
         _legSpeed = underSpeed;
-        _boss.Path.CurveTo(Marker, Arrive(Marker, _player.position, 1f), diveDepth / 0.7f);
+        _boss.Path.CurveTo(Marker, Arrive(Marker, Focus, 1f), diveDepth / 0.7f);
     }
 
     /// <summary>땅 위로 나와 마커로 파고듦. 멀면 기어가기도 함</summary>
@@ -338,7 +340,7 @@ public class WormChase : MonoBehaviour
     /// <summary>플레이어 근처의 바닥에서 아무 곳이나. 벽 너머나 기둥에 걸리는 곳은 피함</summary>
     Vector3 PickMarker(Vector3 from, bool overGround)
     {
-        Vector3 player = _player.position;
+        Vector3 player = Focus;
         Vector3 heading = _boss.Path.EndDirection;
         heading.y = 0f;
         Vector3 best = player;

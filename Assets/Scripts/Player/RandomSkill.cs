@@ -1,0 +1,373 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// Q: 스킬을 무작위로 씁니다. 지금은 네 가지입니다.
+///  - 빔: 기존 BeamSkill (총구에서 빔을 쏴 보스에게 피해)
+///  - 회복: 70%는 보스 회복(보스 몸에서 초록 빛이 피어오르며 체력을 되찾음, 불리한 결과), 30%는 플레이어 체력 소량 회복
+///  - 속성 탄환: 속성(불 · 얼음 · 물 · 바람 · 땅)이 무작위로 정해진 탄환 2발을 받음 (ElementalAmmo)
+///  - 환영 분신: 제자리에 가만히 선 분신을 세움. 보스는 분신을 먼저 노리고, 분신이 닿으면 터져 보스에게 피해 (PhantomDecoy)
+/// 무엇이 나왔는지 화면 위쪽에 잠깐 글자로 알려 줍니다. 플레이가 시작되면 플레이어에 자동으로 붙어 씬은 고치지 않습니다.
+/// 확률과 회복량은 모두 임시 값입니다. 룰렛 기획(발동 조건 · 결과 종류)이 정해지면 그에 맞춰 바꿔야 합니다.
+/// </summary>
+[DefaultExecutionOrder(110)]
+public class RandomSkill : MonoBehaviour
+{
+    [Header("키 · 확률 (임시 값)")]
+    public Key key = Key.Q;
+    [Tooltip("확률(%)처럼 쓰는 비중. 지금 합이 100: 빔 10 · 보스 회복 10 · 내 회복 5 · 분신 15 · 속성 탄환 20 · 시간 정지 10 · 탄환 증감 30")]
+    public float beamWeight = 10f;
+    public float bossHealWeight = 10f;
+    public float playerHealWeight = 5f;
+    public float decoyWeight = 15f;
+    public float elementalWeight = 20f;
+    public float stopWeight = 10f;
+    public float ammoWeight = 30f;
+    [Tooltip("보스 회복이 끝난 뒤 다시 쓸 수 있을 때까지 (초)")]
+    public float healCooldown = 1f;
+
+    [Header("회복 (임시 값)")]
+    [Tooltip("보스가 회복하는 양: 보스 최대 체력의 비율")]
+    [Range(0f, 1f)] public float healShare = 0.15f;
+    [Tooltip("플레이어가 회복하는 양: 플레이어 최대 체력의 비율 (소량)")]
+    [Range(0f, 1f)] public float playerHealShare = 0.15f;
+    [Tooltip("이 시간(초) 동안 조금씩 회복")]
+    public float healTime = 1.5f;
+    public Color healColor = new Color(0.35f, 1f, 0.5f, 1f);
+
+    [Header("환영 분신 (임시 값)")]
+    [Tooltip("분신이 서 있는 시간 (초). 아무도 안 건드리면 폭발 없이 사라짐")]
+    public float decoyLifetime = 12f;
+    [Tooltip("폭발이 닿는 반지름 (m)")]
+    public float decoyBlastRadius = 7f;
+    [Tooltip("폭발로 보스가 받는 피해")]
+    public int decoyDamage = 40;
+    [Tooltip("보스 몸이 이 거리 안으로 닿으면 터짐 (m, 보스 몸 반지름에 더함)")]
+    public float decoyTouchRadius = 0.7f;
+    [Tooltip("분신을 쓴 뒤 다시 쓸 수 있을 때까지 (초)")]
+    public float decoyCooldown = 0.6f;
+
+    [Header("속성 탄환 (임시 값)")]
+    [Tooltip("속성 탄환을 받은 뒤 다시 쓸 수 있을 때까지 (초)")]
+    public float elementalCooldown = 0.6f;
+
+    [Header("결과 글자")]
+    public float messageTime = 1.4f;
+
+    BeamSkill _beam;
+    PlayerVitals _vitals;
+    bool _healPlayer;          // 지금 회복이 플레이어 쪽인지
+    float _playerHealCarry;
+    SimplePlayerMover _mover;
+    float _nextReady;
+    string _message;
+    float _messageUntil;
+    Color _messageColor = Color.white;
+
+    // 보스 회복 진행 상태
+    float _healElapsed;
+    bool _healing;
+    readonly List<BossTarget> _healTargets = new List<BossTarget>();
+    readonly List<float> _healCarry = new List<float>();
+    readonly List<ParticleSystem> _healFx = new List<ParticleSystem>();
+    Material _fxMaterial;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Install()
+    {
+        foreach (var mover in FindObjectsByType<SimplePlayerMover>(FindObjectsSortMode.None))
+            if (!mover.TryGetComponent(out RandomSkill _)) mover.gameObject.AddComponent<RandomSkill>();
+    }
+
+    void Start()
+    {
+        // BeamSkill은 AfterSceneLoad에 붙으므로 Start에서 찾음. 이제 Q는 이 스크립트가 받음
+        _mover = GetComponent<SimplePlayerMover>();
+        _vitals = GetComponent<PlayerVitals>();
+        _beam = GetComponent<BeamSkill>();
+        if (_beam != null && !_beam.enabled) _beam = null;   // 빔을 만들지 못했으면 회복만 나옴
+        if (_beam) _beam.useOwnKey = false;
+    }
+
+    void OnDestroy()
+    {
+        EndHeal(false);
+        if (_beam) _beam.useOwnKey = true;
+    }
+
+    void Update()
+    {
+        if (_healing) UpdateHeal();
+
+        if (GameMenu.IsOpen || Time.timeScale <= 0f) return;
+        var kb = Keyboard.current;
+        if (kb == null || !kb[key].wasPressedThisFrame) return;
+        if (_healing || Time.time < _nextReady || (_mover && _mover.Down)) return;
+        if (_beam != null && !_beam.CanBegin) return;   // 빔을 쓰는 중이거나 식히는 중
+
+        float beam = _beam != null ? Mathf.Max(0f, beamWeight) : 0f;
+        float bossHeal = Mathf.Max(0f, bossHealWeight);
+        float playerHeal = _vitals != null ? Mathf.Max(0f, playerHealWeight) : 0f;
+        float decoy = _mover != null ? Mathf.Max(0f, decoyWeight) : 0f;
+        float elemental = Mathf.Max(0f, elementalWeight);
+        float stop = Mathf.Max(0f, stopWeight);
+        float ammo = Mathf.Max(0f, ammoWeight);
+        float pick = Random.value * (beam + bossHeal + playerHeal + decoy + elemental + stop + ammo);
+        if (pick < beam)
+        {
+            Announce("스킬: 빔", new Color(1f, 0.55f, 0.95f));
+            _beam.StartBeam();
+        }
+        else if (pick < beam + bossHeal) StartHeal(false);
+        else if (pick < beam + bossHeal + playerHeal) StartHeal(true);
+        else if (pick < beam + bossHeal + playerHeal + decoy) StartDecoy();
+        else if (pick < beam + bossHeal + playerHeal + decoy + elemental) StartElemental();
+        else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop) StartTimeStop();
+        else StartAmmo();
+    }
+
+    // ───────────────────────── 탄환 증가 · 감소 ─────────────────────────
+
+    void StartAmmo()
+    {
+        var gun = GetComponent<PlayerGun>();
+        // -6 ~ +6, 0은 나오지 않음 (13개 중 0을 뺀 12가지가 같은 확률)
+        int amount = Random.Range(1, 7) * (Random.value < 0.5f ? 1 : -1);
+        if (gun != null) gun.AddAmmo(amount);
+        Announce(amount > 0 ? "스킬: 탄환 +" + amount : "스킬: 탄환 " + amount,
+            amount > 0 ? new Color(1f, 0.9f, 0.4f) : new Color(1f, 0.45f, 0.4f));
+        _nextReady = Time.time + 0.6f;
+    }
+
+    // ───────────────────────── 시간 정지 ─────────────────────────
+
+    void StartTimeStop()
+    {
+        var stop = TimeStop.Of(gameObject);
+        stop.Begin();
+        Announce("스킬: 시간 정지!", new Color(0.7f, 0.85f, 1f));
+        _nextReady = Time.time + stop.duration;   // 정지 중에는 다시 못 씀
+    }
+
+    // ───────────────────────── 속성 탄환 ─────────────────────────
+
+    void StartElemental()
+    {
+        var rolled = ElementalAmmo.Of(gameObject).Grant();
+        var text = "스킬: 속성 탄환!";
+        foreach (var element in rolled) text += "  [" + ElementalAmmo.NameOf(element) + " · " + ElementalAmmo.EffectOf(element) + "]";
+        Announce(text, rolled.Count > 0 ? ElementalAmmo.ColorOf(rolled[0]) : Color.white);
+        _nextReady = Time.time + elementalCooldown;
+    }
+
+    // ───────────────────────── 환영 분신 ─────────────────────────
+
+    void StartDecoy()
+    {
+        PhantomDecoy.Spawn(_mover, decoyLifetime, decoyBlastRadius, decoyDamage, decoyTouchRadius);
+        Announce("스킬: 환영 분신!", new Color(0.55f, 0.9f, 1f));
+        _nextReady = Time.time + decoyCooldown;
+    }
+
+    // ───────────────────────── 보스 회복 ─────────────────────────
+
+    void StartHeal(bool player)
+    {
+        _healTargets.Clear();
+        _healCarry.Clear();
+        _healPlayer = false;
+
+        if (player)
+        {
+            _vitals = _vitals != null ? _vitals : GetComponent<PlayerVitals>();
+            if (_vitals != null)
+            {
+                _healPlayer = true;
+                _playerHealCarry = 0f;
+                _healFx.Add(MakeFx());
+                Announce("스킬: 체력 회복", healColor);
+                _healElapsed = 0f;
+                _healing = true;
+                return;
+            }
+        }
+
+        foreach (var boss in BossTarget.All)
+            if (boss != null && boss.isActiveAndEnabled && !boss.IsDead)
+            {
+                _healTargets.Add(boss);
+                _healCarry.Add(0f);
+                _healFx.Add(MakeFx());
+            }
+
+        Announce("스킬: 보스 회복!", new Color(1f, 0.45f, 0.4f));
+        if (_healTargets.Count == 0) { _nextReady = Time.time + healCooldown; return; }
+        _healElapsed = 0f;
+        _healing = true;
+    }
+
+    void UpdateHeal()
+    {
+        float dt = Time.deltaTime;
+        if (GameMenu.IsOpen || dt <= 0f) return;
+        _healElapsed += dt;
+
+        if (_healPlayer)
+        {
+            // 플레이어: 정해진 시간 동안 같은 속도로 소량 회복
+            if (_vitals != null && !_vitals.IsDead)
+            {
+                _playerHealCarry += _vitals.maxHealth * playerHealShare * dt / Mathf.Max(0.1f, healTime);
+                int whole = Mathf.FloorToInt(_playerHealCarry);
+                if (whole > 0) { _vitals.Heal(whole); _playerHealCarry -= whole; }
+            }
+            if (_healFx.Count > 0 && _healFx[0] != null)
+            {
+                var fx = _healFx[0];
+                var shape = fx.shape;
+                shape.radius = 0.7f;
+                fx.transform.position = transform.position;
+                var main = fx.main;
+                main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 2.6f);
+            }
+            if (_healElapsed >= healTime) EndHeal(true);
+            return;
+        }
+
+        for (int i = 0; i < _healTargets.Count; i++)
+        {
+            var boss = _healTargets[i];
+            if (boss == null || boss.IsDead) continue;
+            // 정해진 시간 동안 같은 속도로 회복. 정수 단위로 적용하고 나머지는 이월
+            _healCarry[i] += boss.maxHealth * healShare * dt / Mathf.Max(0.1f, healTime);
+            int whole = Mathf.FloorToInt(_healCarry[i]);
+            if (whole > 0)
+            {
+                boss.Heal(whole);
+                _healCarry[i] -= whole;
+            }
+
+            var fx = _healFx[i];
+            if (fx != null)
+            {
+                var shape = fx.shape;
+                shape.radius = Mathf.Max(0.8f, boss.Radius);
+                fx.transform.position = boss.Feet;
+                var main = fx.main;
+                main.startSpeed = new ParticleSystem.MinMaxCurve(Mathf.Max(1.5f, boss.Height * 0.9f), Mathf.Max(2.5f, boss.Height * 1.4f));
+            }
+        }
+
+        if (_healElapsed >= healTime) EndHeal(true);
+    }
+
+    void EndHeal(bool cooldown)
+    {
+        foreach (var fx in _healFx)
+            if (fx != null)
+            {
+                fx.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                Destroy(fx.gameObject, 2f);   // 남은 알갱이가 사라질 때까지
+            }
+        _healFx.Clear();
+        _healTargets.Clear();
+        _healCarry.Clear();
+        _healing = false;
+        _healPlayer = false;
+        if (cooldown) _nextReady = Time.time + healCooldown;
+    }
+
+    /// <summary>보스 발밑에서 초록 빛 알갱이가 피어올라 사라지는 파티클</summary>
+    ParticleSystem MakeFx()
+    {
+        if (_fxMaterial == null)
+            _fxMaterial = new Material(Shader.Find("Sprites/Default")) { mainTexture = MakeDot() };
+
+        var go = new GameObject("BossHealFx");
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = ps.main;
+        main.loop = true;
+        main.playOnAwake = false;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.4f);
+        main.startSpeed = 3f;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.15f, 0.4f);
+        main.startColor = new ParticleSystem.MinMaxGradient(healColor, new Color(0.85f, 1f, 0.9f));
+        main.maxParticles = 400;
+
+        var emission = ps.emission;
+        emission.rateOverTime = 90f;
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 3f;
+        shape.radius = 1f;
+        shape.radiusThickness = 1f;
+        shape.rotation = new Vector3(-90f, 0f, 0f);   // 바닥에 눕힌 원에서 알갱이가 위로 날아감
+
+        var fade = ps.colorOverLifetime;
+        fade.enabled = true;
+        var gradient = new Gradient();
+        gradient.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
+        fade.color = gradient;
+
+        var size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.3f));
+
+        var renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = _fxMaterial;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+
+        ps.Play();
+        return ps;
+    }
+
+    static Texture2D MakeDot()
+    {
+        const int Size = 64;
+        var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+            {
+                float dx = (x + 0.5f) / Size * 2f - 1f, dy = (y + 0.5f) / Size * 2f - 1f;
+                texture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01((1f - Mathf.Sqrt(dx * dx + dy * dy)) * 2f)));
+            }
+        texture.Apply();
+        return texture;
+    }
+
+    // ───────────────────────── 결과 글자 ─────────────────────────
+
+    void Announce(string text, Color color)
+    {
+        _message = text;
+        _messageColor = color;
+        _messageUntil = Time.time + messageTime;
+    }
+
+    void OnGUI()
+    {
+        if (GameMenu.IsOpen || Time.time >= _messageUntil) return;
+        float scale = Screen.height / 720f;
+        var style = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = Mathf.RoundToInt(30 * scale),
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        float alpha = Mathf.Clamp01((_messageUntil - Time.time) / 0.3f);
+        var rect = new Rect(0f, Screen.height * 0.16f, Screen.width, 50f * scale);
+
+        style.normal.textColor = new Color(0f, 0f, 0f, 0.7f * alpha);
+        GUI.Label(new Rect(rect.x + 2f * scale, rect.y + 2f * scale, rect.width, rect.height), _message, style);
+        style.normal.textColor = new Color(_messageColor.r, _messageColor.g, _messageColor.b, alpha);
+        GUI.Label(rect, _message, style);
+    }
+}

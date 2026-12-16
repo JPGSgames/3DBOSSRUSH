@@ -17,6 +17,8 @@ public class BeamSkill : MonoBehaviour
 {
     [Header("키 · 타이밍 (effect.blend 24fps 기준, 임시 값)")]
     public Key key = Key.Q;
+    [Tooltip("켜면 이 스크립트가 직접 키를 받음. 랜덤 스킬(RandomSkill)이 붙으면 꺼지고 거기서 시작시킴")]
+    public bool useOwnKey = true;
     [Tooltip("빛 구슬을 모으는 시간 (블렌드 1~36프레임)")]
     public float chargeTime = 35f / 24f;
     [Tooltip("빔이 뻗어 나가는 시간 (블렌드 36~41프레임)")]
@@ -230,9 +232,19 @@ public class BeamSkill : MonoBehaviour
 
     // ───────────────────────── 입력 · 단계 ─────────────────────────
 
+    /// <summary>지금 빔을 시작할 수 있는지 (쓰는 중 · 식히는 중 · 메뉴 · 쓰러짐이면 안 됨)</summary>
+    public bool CanBegin =>
+        _phase == Phase.Idle && !GameMenu.IsOpen && Time.timeScale > 0f && Time.time >= _nextReady && !(_mover && _mover.Down);
+
+    /// <summary>다른 스크립트(RandomSkill)가 빔을 시작시킴</summary>
+    public void StartBeam()
+    {
+        if (CanBegin) Begin();
+    }
+
     void Update()
     {
-        if (_phase != Phase.Idle || GameMenu.IsOpen || Time.timeScale <= 0f || Time.time < _nextReady || (_mover && _mover.Down)) return;
+        if (!useOwnKey || !CanBegin) return;
         var kb = Keyboard.current;
         if (kb != null && kb[key].wasPressedThisFrame) Begin();
     }
