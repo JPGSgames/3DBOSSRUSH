@@ -81,6 +81,20 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 
 - 큰 공격과 작은 공격: 돌진(`WormBoss.strike` > 1), 그리고 머리가 땅에서 솟은 직후 그 자리 근처의 접촉(`WormBoss.Erupt`)이 큰 공격입니다.
 
+## 재장전 클립 (`C_reload.fbx`)
+
+`C_down.fbx`처럼 뼈대만 든 별도 파일입니다. c-unity의 `Tools/gunrun/build_reload.py newmodel src=source/C_new.fbx revolver=<이 저장소>/Assets/Weapons/Revolver reload=<경로>`로 만들고, `Tools ▸ Gun ▸ Set Up Reload Clips`(`ReloadClipSetup.cs`)로 `C.controller`의 `Reload` 레이어(`FireBodyMask`, 허리 위만)에 연결합니다.
+
+| 클립 | 프레임 (60fps) | 내용 |
+|---|---|---|
+| `ReloadOpen` | 30 (0.5초) | 총을 세워 들고 실린더를 열어 탄피를 쏟음. 첫 넣는 칸의 3/12 지점까지 |
+| `ReloadLoad` | 24 (0.4초, 반복) | 왼손 검지로 원을 그리고 튕겨 탄 하나를 날려 넣음. 한 칸(0.42초)에 한 바퀴 |
+| `ReloadClose` | 72 (1.2초) | 마지막 탄이 들어가면 손바닥으로 실린더를 쳐서 닫고, 손목을 털어 돌린 뒤 대기 자세로 |
+
+- 재생 위치는 `ReloadAnim.cs`가 `PlayerGun`의 재장전 시간으로 정합니다. 재장전 시간과 소리는 바뀌지 않습니다.
+- 탄 · 탄피 · 반짝임은 `ReloadAnim`이 코드로 그리고, 실린더 뼈(`CLYINDER`)를 왼쪽으로 100° 열었다 닫습니다. 이를 위해 `Revolver.fbx`는 Rig를 `Generic`으로 임포트합니다(`None`이면 뼈를 돌려도 메시가 안 움직입니다).
+- 회피 · 쓰러짐 · 빔 스킬 중에는 자세를 거두고 재장전 시간만 흐릅니다. 조준 · 허리 비틀기 · 머리 돌리기(`GunFirePose`)는 재장전 중에 쉽니다.
+
 ## 의상 흔들림
 
 `Assets/Scripts/Player/CCostumeSprings.cs`가 의상의 뼈를 스프링으로 움직입니다. `CCharacterAnim`이 시작할 때 모델에 붙입니다. 클립에 들어 있는 이 뼈들의 값은 덮어씁니다.

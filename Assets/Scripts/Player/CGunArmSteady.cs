@@ -70,7 +70,7 @@ public class CGunArmSteady : MonoBehaviour
         // 몸 전체가 크게 움직이는 동작에서는 원래 팔 동작을 보여 줌
         bool free = _mover != null && (_mover.Airborne || _mover.Sliding || _mover.Dodging || _mover.Rising || _mover.Down);
         // 우클릭 조준 중에는 팔이 조준점을 바로 따라가야 하므로 늦추지 않음
-        bool aiming = _fire != null && (_fire.holdAim || _fire.TwoHanded);
+        bool aiming = _fire != null && (_fire.holdAim || _fire.TwoHanded || _fire.suppress > 0f); // 재장전 팔도 그대로
         if (aiming) _aimedAt = Time.time;
         // 조준을 막 푼 동안에는 평균을 새 자세에 바로 맞춰 둠 (안 그러면 오른팔만 든 자세 쪽에 남아 두 손이 따로 내려옴)
         bool settling = !aiming && Time.time - _aimedAt < 0.4f;
@@ -99,7 +99,7 @@ public class CGunArmSteady : MonoBehaviour
     void LimitBackSwing(bool free, float dt)
     {
         if (!_fire) TryGetComponent(out _fire); // PlayerGun이 플레이 중에 붙임
-        float firing = _fire ? Mathf.Max(_fire.Weight, _fire.ClipActive ? 1f : 0f) : 0f;
+        float firing = _fire ? Mathf.Max(_fire.Weight, _fire.ClipActive ? 1f : 0f, _fire.suppress) : 0f;
         float moving = free || _mover == null ? 0f : Mathf.Clamp01(_mover.Speed / Mathf.Max(0.1f, backLimitFullSpeed));
         // 슬라이딩 · 급반전 · 착지 직후에는 속도가 덜 붙었어도 달리는 중이면 한계를 다 적용
         bool justFreed = Time.time - _freeAt < 0.5f;
