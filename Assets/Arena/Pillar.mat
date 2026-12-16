@@ -11,8 +11,10 @@ Material:
   m_Shader: {fileID: 4800000, guid: 9ad2040f1d4448741a067966df375648, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
-  m_InvalidKeywords: []
+  m_ValidKeywords:
+  - _SCENERY
+  m_InvalidKeywords:
+  - _OUTLINESMOOTH_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
@@ -24,8 +26,20 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _BandNormal:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BandTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _BaseMap:
         m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BrushTex:
+        m_Texture: {fileID: 2800000, guid: a6ea4f3dbaed9e54d9ad8b9c57037843, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
@@ -62,6 +76,14 @@ Material:
         m_Offset: {x: 0, y: 0}
     - _ParallaxMap:
         m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SceneryNormal:
+        m_Texture: {fileID: 2800000, guid: ba3a25c86f9820f4b995b043d0084c81, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SceneryTex:
+        m_Texture: {fileID: 2800000, guid: 0c8f3642e20b29b4e9a032e8d449533c, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SpecGlossMap:
@@ -106,11 +128,22 @@ Material:
     - _LineRatio: 0
     - _Metallic: 0
     - _OcclusionStrength: 1
+    - _OutlineMaxPx: 5
+    - _OutlineMinPx: 1
+    - _OutlineSmooth: 1
     - _OutlineWidth: 0
     - _Parallax: 0.005
     - _QueueOffset: 0
     - _ReceiveShadows: 1
     - _RimPower: 0.3
+    - _Scenery: 1
+    - _SceneryBandHeight: 0
+    - _SceneryBandY: 0
+    - _SceneryBrush: 1
+    - _SceneryContrast: 1
+    - _SceneryKind: 2
+    - _SceneryRelief: 0.6
+    - _SceneryTile: 7.5
     - _ShadeSoftness: 0.04
     - _ShadeThreshold: 0.5
     - _Smoothness: 0.1

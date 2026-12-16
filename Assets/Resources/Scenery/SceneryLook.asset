@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d069fed8e1fc6bb41875c7309202b9e2, type: 3}
+  m_Name: SceneryLook
+  m_EditorClassIdentifier: 
+  surface: 1
+  edgeWear: 0.45
+  corners: 1
+  cornerStrength: 0.9
+  ambientOcclusion: {fileID: 7833122117494664109, guid: f288ae1f4751b564a96ac7587541f7a2, type: 2}
+  shafts: 1
+  shaftStrength: 1
+  dustCount: 220
+  archPosition: {x: -61.8, y: 7.5, z: 0}
+  shaftDirection: {x: 1, y: -0.34, z: 0}
+  shaftLength: 38
+  archWidth: 13
+  glowPosition: {x: -170, y: 6, z: 0}
+  lines: 1
+  lineStrength: 0.85
+  lineWidth: 1.5
+  lineFadeStart: 40
+  lineFadeEnd: 160
+  bloom: 1
+  bloomIntensity: 0.35
+  bloomThreshold: 1

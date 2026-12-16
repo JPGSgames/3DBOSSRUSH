@@ -37,6 +37,7 @@ public static class AnimeStyleSetup
         Map(shader);
         Worm(shader);
         Renderer();
+        SceneryLookSetup.Apply(); // 맵에 손그림 돌 텍스처, PC의 SSAO
         var sky = Sky();
         AssetDatabase.SaveAssets();
         if (scene) Scene(sky);
@@ -196,9 +197,10 @@ public static class AnimeStyleSetup
     // ---------------- 화면 효과 ----------------
 
     // 화면 공간 앰비언트 오클루전은 모서리를 지저분하게 어둡게 해 실사처럼 보이게 함: 끔
+    // (PC는 SceneryLookSetup이 풍경 셰이더만 읽는 용도로 다시 켜고 맞춤)
     static void Renderer()
     {
-        foreach (var path in new[] { "Assets/Settings/PC_Renderer.asset", "Assets/Settings/Mobile_Renderer.asset" })
+        foreach (var path in new[] { "Assets/Settings/Mobile_Renderer.asset" })
         {
             var data = AssetDatabase.LoadAssetAtPath<ScriptableRendererData>(path);
             if (!data) continue;

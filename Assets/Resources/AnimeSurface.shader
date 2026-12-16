@@ -38,6 +38,21 @@ Shader "Stylized/AnimeSurface"
         _OutlineMinPx ("Outline Min (px at 1080p)", Range(0, 4)) = 1
         _OutlineMaxPx ("Outline Max (px at 1080p)", Range(0, 12)) = 5
         [Toggle] _OutlineSmooth ("Outline uses smoothed normals", Float) = 1
+
+        // 신전 풍경 전용 (SceneryCommon.hlsl). 꺼진 머티리얼(보스 등)은 위의 모습 그대로
+        [Toggle(_SCENERY)] _Scenery ("Painted scenery stone", Float) = 0
+        [Enum(Floor,0,Wall,1,Pillar,2,Plain,3)] _SceneryKind ("Scenery mapping", Float) = 3
+        [NoScaleOffset] _SceneryTex ("Stone", 2D) = "gray" {}
+        [NoScaleOffset][Normal] _SceneryNormal ("Stone normal", 2D) = "bump" {}
+        _SceneryTile ("Stone tile (m)", Float) = 10
+        _SceneryContrast ("Stone contrast", Range(0, 1.5)) = 1
+        _SceneryRelief ("Normal strength", Range(0, 2)) = 0.6
+        _SceneryBrush ("Brush marks", Range(0, 1.5)) = 1
+        [NoScaleOffset] _BrushTex ("Brush mask", 2D) = "gray" {}
+        [NoScaleOffset] _BandTex ("Frieze band", 2D) = "gray" {}
+        [NoScaleOffset][Normal] _BandNormal ("Frieze normal", 2D) = "bump" {}
+        _SceneryBandY ("Frieze center height (m)", Float) = 0
+        _SceneryBandHeight ("Frieze height (m), 0 = none", Float) = 0
     }
 
     SubShader
@@ -67,6 +82,8 @@ Shader "Stylized/AnimeSurface"
             half4 _OutlineColor;
             float _OutlineWidth;
             float _OutlineMinPx, _OutlineMaxPx, _OutlineSmooth;
+            float _SceneryKind, _SceneryTile, _SceneryContrast, _SceneryRelief, _SceneryBrush;
+            float _SceneryBandY, _SceneryBandHeight;
             // URP Lit의 그림자 · 깊이 패스가 읽는 값
             float _Cutoff;
         CBUFFER_END
@@ -83,8 +100,13 @@ Shader "Stylized/AnimeSurface"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
+            #pragma shader_feature_local_fragment _SCENERY
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #if defined(_SCENERY)
+            #include "SceneryCommon.hlsl"
+            #endif
 
             struct Attributes
             {
@@ -127,18 +149,35 @@ Shader "Stylized/AnimeSurface"
                 half3 albedo = _BaseColor.rgb * tone;
                 albedo = lerp(albedo, albedo * _LineColor.rgb, seam);
 
+                half brush = 0.5h, brushed = 0;
+                float3 bumped = 0;
+            #if defined(_SCENERY)
+                bool painted = _SceneryMain.x < 0.5;
+                if (painted)
+                {
+                    float3 gn = normalize(front ? input.normalWS : -input.normalWS);
+                    Scenery stone = SampleScenery(input.positionWS, gn);
+                    albedo = _BaseColor.rgb * stone.tone;
+                    brush = stone.brush;
+                    brushed = _SceneryBrush;
+                    bumped = stone.normal - gn;
+                }
+            #endif
+
                 float g = saturate((input.positionWS.y - _GradBottom) / max(0.01, _GradTop - _GradBottom));
                 albedo *= lerp(_GradLow.rgb, _GradHigh.rgb, g);
 
                 float3 n = normalize(front ? input.normalWS : -input.normalWS);
                 float3 v = normalize(GetWorldSpaceViewDir(input.positionWS));
                 Light light = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
-                float ndl = dot(n, light.direction) * 0.5 + 0.5;
+                // 풍경은 붓 자국만큼 명암 경계를 흔들어 손으로 칠한 가장자리처럼
+                float stroke = (brush - 0.5) * brushed;
+                float ndl = dot(n, light.direction) * 0.5 + 0.5 + stroke * 0.08;
                 float lit = smoothstep(_ShadeThreshold - _ShadeSoftness, _ShadeThreshold + _ShadeSoftness, ndl)
-                            * smoothstep(0.3, 0.7, light.shadowAttenuation);
+                            * smoothstep(0.3, 0.7, light.shadowAttenuation + stroke * 0.6);
 
                 half3 lightColor = min(light.color, half3(1.1, 1.1, 1.1));
-                half3 tint = lerp(_ShadeColor.rgb, half3(1, 1, 1), lit) * lightColor;
+                half3 tint = lerp(_ShadeColor.rgb * (1 + stroke * 0.55), half3(1, 1, 1), lit) * lightColor;
                 half3 sky = SampleSH(n);
                 half3 color = albedo * lerp(tint, tint + sky, _Ambient);
 
@@ -154,6 +193,13 @@ Shader "Stylized/AnimeSurface"
                 color += _SpecColor.rgb * spec * lerp(lit, 1, _SpecFromView);
 
                 color += _EmissionColor.rgb;
+            #if defined(_SCENERY)
+                // 노말맵: 2단 명암의 경계는 건드리지 않고 홈 · 모서리의 밝기만 조금 (그림자 쪽은 위에서 오는 빛)
+                float3 from = normalize(lerp(float3(light.direction.x, 1, light.direction.z), light.direction, lit));
+                color *= clamp(1 + dot(bumped, from) * 0.8, 0.7, 1.25);
+                color = SceneryCorners(color, input.positionCS, input.positionWS, n, _ShadeColor.rgb);
+                color = SceneryEdges(color, input.positionCS, input.positionWS, n);
+            #endif
                 color = MixFog(color, input.fog);
                 return half4(color, 1);
             }

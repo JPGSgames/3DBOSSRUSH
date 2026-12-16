@@ -17,6 +17,7 @@ from paint import NEUTRAL, Canvas, Noise, smooth
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "logs" / "scenery-look"
 TAU = np.pi * 2
+STAIN = 1.0  # strength of floor B's stains; export.py lowers it for the game
 
 
 def gray(v, tint=(0.0, 0.0, 0.0)):
@@ -392,7 +393,7 @@ def floor(variant, seed):
             for _ in range(rng.integers(1, 3)):
                 p = b.point(rng.random(), rng.random())
                 dark = rng.random() < 0.65
-                stain(c, *p, rng.uniform(50, 120), -0.11 if dark else 0.09,
+                stain(c, *p, rng.uniform(50, 120), (-0.11 if dark else 0.09) * STAIN,
                       COOL if dark else WARM, clip=b.mask)
             bevel(c, b, hi=0.14, lo=0.15, width=8)
             edge_dabs(c, b, base, 12)
