@@ -127,6 +127,20 @@ public class PlayerGun : MonoBehaviour
     int _pendingAmmo;   // 재장전 중에 받은 탄환 증감 (재장전이 끝나면 적용)
     float _reloadEndTime = -1f;   // 재장전이 끝나는 시각 (-1이면 재장전 중이 아님)
     public int Ammo => _ammo;
+    /// <summary>총구를 pressPoint에 대고 있음 (지렁이 머리 위, WormRider): 팔이 그 점을 겨누고 보통 사격은 멈춤</summary>
+    [System.NonSerialized] public bool pressing;
+    [System.NonSerialized] public Vector3 pressPoint;
+    /// <summary>지렁이 몸에 매달려 있음 (WormRider): 쏘지 않고 팔을 기어오르는 데 씀</summary>
+    [System.NonSerialized] public bool holstered;
+    /// <summary>지렁이에 매달린 채 쏨 (WormRider): 몸 클립 없이 쏘고, ClimbPose가 오른팔만 뻗어 ArmTarget을 겨눔</summary>
+    [System.NonSerialized] public bool clinging;
+    /// <summary>매달린 채 팔을 들어 겨누는 중 (쏘는 동안 · 쏜 뒤 faceTime · 우클릭 · 총구를 댄 동안)</summary>
+    public bool ArmRaised { get; private set; }
+    /// <summary>매달린 채 겨누는 점</summary>
+    public Vector3 ArmTarget { get; private set; }
+    float _armSince;
+    /// <summary>매달린 채 팔을 든 뒤 첫 발까지 기다리는 시간 (팔이 다 올라갈 때까지)</summary>
+    const float ArmRaiseTime = 0.1f;
     public bool IsReloading => _reloadEndTime >= 0f;
     float _flashUntil;
     Material _tracerMaterial;
@@ -196,12 +210,31 @@ public class PlayerGun : MonoBehaviour
         // 줌하는 동안 느리게 걸음 (줌 정도에 맞춰 부드럽게 바뀜)
         if (_mover) _mover.SpeedScale = Mathf.Lerp(1f, zoomMoveScale, _cam ? _cam.ZoomAmount : 0f);
 
+        bool wasRaised = ArmRaised;
+        ArmRaised = false;
         var mouse = Mouse.current;
         if (mouse == null || GameMenu.IsOpen || Time.timeScale <= 0f) return;
         // 빔(BeamSkill)을 쓰는 동안과 쓰러졌을 때는 쏘지 않음. 쏘던 자세도 풂
         if (BeamSkill.AnyActive || (_mover && _mover.Down))
         {
             if (_pose != null) { _pose.Aiming = false; _pose.Cancel(); }
+            return;
+        }
+        if (holstered && !pressing)
+        {
+            if (_pose != null) { _pose.Aiming = _pose.holdAim = false; _pose.Cancel(); }
+            return;
+        }
+        if (pressing)
+        {
+            if (clinging)
+            {
+                if (_pose != null) { _pose.Aiming = _pose.holdAim = false; _pose.Cancel(); }
+                ArmRaised = true;
+                ArmTarget = pressPoint;
+                if (!wasRaised) _armSince = Time.time;
+            }
+            else if (_pose != null) { _pose.holdAim = _pose.Aiming = true; _pose.aimPoint = pressPoint; }
             return;
         }
 
@@ -222,7 +255,17 @@ public class PlayerGun : MonoBehaviour
         bool wants = (mouse.leftButton.isPressed || Time.time < _queuedUntil) && !IsReloading && _ammo > 0;
         bool busy = _mover != null && (_mover.Airborne || _mover.Dodging || _mover.Rising || _mover.Sliding);
         bool shoot;
-        if (_pose == null || busy)
+        if (clinging)
+        {
+            // 매달린 채: 오른팔만 뻗어 겨누고(ClimbPose), 팔이 올라가면 쏨
+            if (_pose != null) { _pose.Aiming = _pose.holdAim = false; _pose.Cancel(); }
+            if (wants) _poseUntil = Time.time + faceTime;
+            ArmRaised = AimHeld || Time.time < _poseUntil;
+            ArmTarget = AimPoint(_camera ? _camera : Camera.main);
+            if (ArmRaised && !wasRaised) _armSince = Time.time;
+            shoot = wants && ArmRaised && Time.time - _armSince >= ArmRaiseTime && Time.time >= _nextFireTime;
+        }
+        else if (_pose == null || busy)
         {
             // 슬라이딩 · 공중에서는 모션 없이 전과 같이 바로 쏨. 쏘던 모션은 끊음
             if (_pose != null) { _pose.Aiming = _pose.holdAim = false; _pose.Cancel(); }
@@ -448,6 +491,32 @@ public class PlayerGun : MonoBehaviour
         _flashUntil = Time.time + flashTime;
     }
 
+    /// <summary>pressPoint에 대고 한 발 (탄 하나를 씀). part는 맞힐 보스 충돌체. 피해가 들어갔으면 true</summary>
+    public bool PointBlank(BossTarget boss, Collider part, int shotDamage)
+    {
+        if (IsReloading || _ammo <= 0) return false;
+        _ammo--;
+        Vector3 origin = _muzzle ? _muzzle.position : transform.position + Vector3.up * 1.2f;
+        Vector3 direction = pressPoint - origin;
+        direction = direction.sqrMagnitude > 1e-4f ? direction.normalized : -transform.up;
+        bool hit = boss != null && boss.TakeHit(shotDamage, direction, part);
+        if (hit)
+        {
+            _headshotUntil = Time.time + headshotMarkTime;
+            Play(_headshotClip);
+            if (_cam) _cam.HitImpact();
+        }
+        SpawnHitParticles(pressPoint, -direction, hit, hit);
+        StepCylinder();
+        if (_pose != null) _pose.Kick();
+        _audio.PlayOneShot(shotClip, volume * shotVolume);
+        ShowTracer(origin, pressPoint);
+        _flash.enabled = true;
+        _flashUntil = Time.time + flashTime;
+        if (_ammo <= 0) StartReload();
+        return hit;
+    }
+
     /// <summary>맞은 곳 하나의 처리: 보스면 피해 · 헤드샷 · 속성 효과, 어디든 파편</summary>
     void HitAt(RaycastHit hit, Vector3 direction, Element? element)
     {
@@ -465,14 +534,15 @@ public class PlayerGun : MonoBehaviour
             float amount = damage;
             if (element == Element.Water) amount *= waterDamageMultiplier;
             if (headshot) amount *= headshotMultiplier;
-            boss.TakeHit(Mathf.RoundToInt(amount), direction);
-            if (element.HasValue && element != Element.Water) BossStatus.Of(boss).Apply(element.Value);
+            // 막힌 공격(지렁이 몸 등)은 보스를 맞힌 것으로 치지 않음: 피격 효과 · 헤드샷 표시 · 속성 효과 없이 불꽃만
+            if (!boss.TakeHit(Mathf.RoundToInt(amount), direction, hit.collider)) hitBoss = headshot = false;
+            else if (element.HasValue && element != Element.Water) BossStatus.Of(boss).Apply(element.Value);
             if (headshot)
             {
                 _headshotUntil = Time.time + headshotMarkTime;
                 Play(_headshotClip);
             }
-            if (_cam) _cam.effects.HitConfirm(headshot);
+            if (hitBoss && _cam) _cam.effects.HitConfirm(headshot);
         }
         SpawnHitParticles(hit.point, hit.normal, hitBoss, headshot, element);
         HitEffects.Spawn(hit.point, hit.normal, hitBoss, element);   // 맞은 자리의 번쩍임 · 고리 · 속성별 파편
@@ -631,7 +701,7 @@ public class PlayerGun : MonoBehaviour
 
     void OnGUI()
     {
-        if (GameMenu.IsOpen) return;
+        if (GameMenu.IsOpen || BeamCutscene.Playing) return;
         float scale = Screen.height / 720f;
         if (!_mover || !_mover.Dead) DrawCrosshair(scale);
         var style = new GUIStyle(GUI.skin.label)

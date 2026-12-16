@@ -139,6 +139,7 @@ public class WormHole : MonoBehaviour
     void Build()
     {
         if (_root) return;
+        if (TryGetComponent(out WormBoss boss) && boss.scale > 0f) radius *= boss.scale; // 큰 지렁이는 구멍도 크게
         // 보스가 맞아 빨개질 때 같이 물들지 않게 보스의 자식으로 두지 않음
         _root = new GameObject("WormHoles").transform;
 

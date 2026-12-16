@@ -50,6 +50,12 @@ public class WormBurrow : MonoBehaviour
     {
         _hole = GetComponent<WormHole>();
         _boss = GetComponent<BossTarget>();
+        if (TryGetComponent(out WormBoss worm) && worm.scale > 0f) // 큰 지렁이는 흙더미 · 예고도 크게
+        {
+            moundRadius *= worm.scale;
+            moundHeight *= worm.scale;
+            warnRadius *= worm.scale;
+        }
         if (_boss) _boss.Damaged += OnDamaged;
     }
 

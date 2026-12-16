@@ -5,6 +5,7 @@ using UnityEngine;
 /// 지렁이 보스의 이동. 플레이어 근처 아무 곳에나 마커를 만들고, 머리가 닿으면 플레이어 근처에 새 마커를 만들어 계속 쫓아다닙니다.
 /// 마커마다 땅속과 땅 위를 번갈아 갑니다: 땅속으로 마커 밑까지 가서 뚫고 나옴 → 땅 위로 다음 마커까지 가서(뛰어넘거나 기어감) 파고듦.
 /// 가끔은 돌진합니다: 플레이어와 떨어진 곳에서 솟아 노려보며 몸을 움츠렸다가(예고), 플레이어가 있던 곳을 바닥에 붙어 빠르게 뚫고 지나감.
+/// 플레이어가 올라타면(WormBoss.ridden) 쫓기를 멈추고 고개를 높이 든 채 버티며 몸부림치고(WormRider), 떨어지면 다시 쫓습니다.
 /// 마커는 게임 화면에는 안 보이고 씬 뷰에서 기즈모로 보입니다. 몸에 닿은 피해는 WormBoss가 줍니다. 수치는 모두 임시 값입니다.
 /// </summary>
 [RequireComponent(typeof(WormBoss))]
@@ -49,6 +50,10 @@ public class WormChase : MonoBehaviour
     [Tooltip("돌진에 부딪힌 피해 = 평소 피해 × 이 값")]
     public float chargeStrike = 2f;
 
+    [Header("올라탔을 때")]
+    [Tooltip("플레이어가 올라타면 머리를 드는 높이 (m, 임시 값)")]
+    public float rideRearHeight = 7f;
+
     [Header("Underground (땅속)")]
     [Tooltip("튀어나오기 몇 m 전부터 그 자리에 경고 원을 보여 줄지 (땅속 속도 26 m/s면 30 m ≈ 1.2초). 임시 값")]
     public float warnLead = 30f;
@@ -58,14 +63,15 @@ public class WormChase : MonoBehaviour
     /// <summary>지금까지 닿은 마커 수</summary>
     public int MarkersReached { get; private set; }
 
-    enum Act { Roam, ToCharge, Rear, Windup, Charge }
+    enum Act { Roam, ToCharge, Rear, Windup, Charge, Ridden, Stunned }
     /// <summary>지금 돌진(예고 포함)하는 중인지</summary>
     public bool Charging => _act == Act.Rear || _act == Act.Windup || _act == Act.Charge;
 
-    const float PullBack = 2.2f;      // 움츠리며 물러나는 길이
+    float S => _boss.scale;            // 몸 크기 배율
+    float PullBack => 2.2f * S;       // 움츠리며 물러나는 길이
     const float ChargeAcceleration = 110f;
-    const float MouthLength = 2.7f;   // 머리 뼈에서 입 끝까지
-    const float CrawlHeight = 1.75f;
+    float MouthLength => 2.7f * S;    // 머리 뼈에서 입 끝까지
+    float CrawlHeight => 1.75f * S;
     const float CrawlMinDistance = 18f;
 
     /// <summary>길이 땅을 뚫는 자리</summary>
@@ -120,7 +126,21 @@ public class WormChase : MonoBehaviour
             Begin();
         }
 
-        if (_act == Act.Rear) RearUp(dt);
+        // 기절: 그 자리에 누워 멈춤. 깨어나면 올라타 있으면 고개를 들고, 아니면 다시 쫓음
+        if (_boss.Stunned)
+        {
+            if (_act != Act.Stunned) LieDown();
+            UpdateCrossings(dt);
+            return;
+        }
+        if (_act == Act.Stunned)
+        {
+            _act = Act.Roam;
+            if (!_boss.ridden) Resume(true);
+        }
+        if (_boss.ridden && _act != Act.Ridden) StartRidden();
+        if (_act == Act.Ridden) Ridden(dt);
+        else if (_act == Act.Rear) RearUp(dt);
         else if (_act == Act.Windup) Windup(dt);
         else
         {
@@ -185,6 +205,80 @@ public class WormChase : MonoBehaviour
         AddCrossing();
     }
 
+    // ───────────────────────── 올라탔을 때 ─────────────────────────
+
+    /// <summary>가던 길을 버리고, 땅 위로 고개를 높이 들어 버팀 (땅속이었으면 먼저 뚫고 나옴)</summary>
+    void StartRidden()
+    {
+        _act = Act.Ridden;
+        _boss.strike = 1f;
+        var path = _boss.Path;
+        path.Cut(_boss.headAt);
+        // 아직 닿지 않은 구멍은 취소
+        for (int i = _crossings.Count - 1; i >= 0; i--)
+        {
+            if (_crossings[i].open) continue;
+            if (_crossings[i].ring != null) _hole.Close(_crossings[i].ring);
+            _crossings.RemoveAt(i);
+        }
+        _under = false;
+        float ground = transform.position.y;
+        Vector3 dir = Flat(path.EndDirection);
+        if (path.EndPoint.y < ground + 0.5f)
+        {
+            Marker = Ground(path.EndPoint + dir * 3f);
+            path.CurveTo(Marker, Vector3.up, 2f, 2f);
+            AddCrossing();
+        }
+        Vector3 top = Ground(path.EndPoint + dir * 3f * S) + Vector3.up * (rideRearHeight * S);
+        path.CurveTo(top, (dir + Vector3.up * 0.4f).normalized, 3f * S, 3f * S);
+        _speed = Mathf.Min(_speed, 8f);
+    }
+
+    void Ridden(float dt)
+    {
+        float left = _boss.Path.End - _boss.headAt;
+        _speed = Mathf.Min(Mathf.MoveTowards(_speed, 9f, acceleration * dt), Mathf.Sqrt(2f * 30f * Mathf.Max(0f, left)) + 0.3f);
+        _boss.headAt += Mathf.Min(left, _speed * dt);
+        if (_boss.ridden) return;
+        // 떨어뜨림: 처음처럼 높은 데서 첫 마커로 내리꽂고 다시 쫓음
+        Resume(false);
+    }
+
+    /// <summary>다시 쫓기 시작: 첫 마커로 내리꽂음. rise면 누운 자리에서 먼저 고개를 듦</summary>
+    void Resume(bool rise)
+    {
+        _act = Act.Roam;
+        _under = false;
+        _rested = 0;
+        _speed = 0f;
+        _legSpeed = leapSpeed;
+        var path = _boss.Path;
+        if (rise)
+        {
+            Vector3 dir = Flat(path.EndDirection);
+            path.CurveTo(Ground(path.EndPoint + dir * 2f * S) + Vector3.up * (4.5f * S), (dir + Vector3.up * 1.2f).normalized, 1.5f * S, 2f * S);
+        }
+        Marker = PickMarker(_boss.HeadPosition, true);
+        path.CurveTo(Marker, Arrive(path.EndPoint, Marker, -1f), 4f * S, 6f * S);
+        AddCrossing();
+    }
+
+    /// <summary>기절해 쓰러짐: 가던 길과 아직 안 닿은 구멍을 버림</summary>
+    void LieDown()
+    {
+        _act = Act.Stunned;
+        _speed = 0f;
+        _under = false;
+        _boss.Path.Cut(_boss.headAt);
+        for (int i = _crossings.Count - 1; i >= 0; i--)
+        {
+            if (_crossings[i].open) continue;
+            if (_crossings[i].ring != null) _hole.Close(_crossings[i].ring);
+            _crossings.RemoveAt(i);
+        }
+    }
+
     // ───────────────────────── 돌진 ─────────────────────────
 
     /// <summary>플레이어와 떨어져 있고, 사이에 기둥이나 벽이 없는 바닥</summary>
@@ -214,7 +308,7 @@ public class WormChase : MonoBehaviour
     {
         _act = Act.Rear;
         Vector3 toward = Flat(Focus - from);
-        _boss.Path.CurveTo(from + Vector3.up * 6.5f + toward * 4.5f, toward - Vector3.up * 0.25f, 5f, 4f);
+        _boss.Path.CurveTo(from + Vector3.up * (6.5f * S) + toward * (4.5f * S), toward - Vector3.up * 0.25f, 5f * S, 4f * S);
     }
 
     void RearUp(float dt)
@@ -264,8 +358,8 @@ public class WormChase : MonoBehaviour
         Vector3 toward = Flat(to);
         // 벽이나 기둥 앞에서 파고듦
         float length = to.magnitude + chargePast;
-        Vector3 high = Vector3.up * 2.6f;
-        int count = Physics.SphereCastNonAlloc(from + high, 1.6f, toward, _hits, length + 3f, ~0, QueryTriggerInteraction.Ignore);
+        Vector3 high = Vector3.up * (2.6f * S);
+        int count = Physics.SphereCastNonAlloc(from + high, 1.6f * S, toward, _hits, length + 3f, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
             if (_hits[i].distance > 0f && IsTerrain(_hits[i].collider)) length = Mathf.Min(length, _hits[i].distance - 1f);
         length = Mathf.Max(length, 13f);

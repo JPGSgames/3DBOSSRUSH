@@ -55,6 +55,10 @@ public class GunIntroCameraShot : MonoBehaviour
     [Tooltip("둥실거리는 빠르기 (Hz)")]
     [Range(0f, 3f)] public float gemBobSpeed = 0.7f;
 
+    [Header("좌우 반전")]
+    [Tooltip("캐릭터와 카메라를 함께 좌우로 뒤집어 보여 줌 (왼손으로 총을 바꾸는 애니메이션이 오른손으로 보이게). 맵은 뒤집지 않음. 씬 뷰 미리보기는 뒤집기 전 모습")]
+    public bool mirror = true;
+
     [Header("화면 효과")]
     [Tooltip("위아래 검은 띠 두께 (화면 높이 비율)")]
     [Range(0f, 0.25f)] public float letterbox = 0.11f;

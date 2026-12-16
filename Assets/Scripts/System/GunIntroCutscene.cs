@@ -38,6 +38,10 @@ public class GunIntroCutscene : MonoBehaviour
     float _height = 1.6f;
     Vector3 _smoothLook;
 
+    // 좌우 반전: 캐릭터가 서 있는 세로 면(캐릭터 오른쪽이 법선)을 거울로 삼아 모델과 카메라를 함께 뒤집음
+    bool _mirror;
+    Vector3 _mirrorOrigin, _mirrorNormal;
+
     float _time;
     float _skipAt = -1f;
     bool _done;
@@ -81,6 +85,18 @@ public class GunIntroCutscene : MonoBehaviour
         _rig.transform.SetLocalPositionAndRotation(playerModel.localPosition, playerModel.localRotation);
         _rig.transform.localScale = playerModel.localScale;
         _rig.transform.SetParent(null, true); // 플레이어가 움직여도 영향 없도록 분리
+
+        // 좌우 반전: 모델의 좌우 축을 뒤집음 (왼손 동작이 오른손 동작이 됨)
+        var mirrorShot = GunIntroCameraShot.Find();
+        _mirror = !mirrorShot || mirrorShot.mirror;
+        _mirrorOrigin = _rig.transform.position;
+        _mirrorNormal = _rig.transform.right;
+        if (_mirror)
+        {
+            var scale = _rig.transform.localScale;
+            scale.x = -scale.x;
+            _rig.transform.localScale = scale;
+        }
 
         // 옷 · 망토 · 치마 · 머리카락 흔들림: 플레이어와 같은 설정으로, 멈춘 게임 시간이 아닌 실제 시간으로 계산
         var playerSprings = player.GetComponentInChildren<CCostumeSprings>(true);
@@ -269,6 +285,8 @@ public class GunIntroCutscene : MonoBehaviour
             float cutAt = FadeInTime + PreRoll
                 + Mathf.Clamp((_shot.cutFrame - GunIntroCameraShot.FirstFrame) / _clip.frameRate, 0f, _clip.length);
             bool face = _shot.Evaluate(_time, cutAt, TotalLength, out var pos, out var rot, out var fov);
+            pos = MirrorPoint(pos); // 씬에 놓은 카메라도 캐릭터와 같은 거울로 뒤집음
+            rot = MirrorRotation(rot);
             if (!face && _shot.followGun > 0f && (_smoothLook - pos).sqrMagnitude > 1e-6f)
                 rot = Quaternion.Slerp(rot, Quaternion.LookRotation(_smoothLook - pos, Vector3.up), _shot.followGun);
             _cam.transform.SetPositionAndRotation(pos, rot);
@@ -282,11 +300,25 @@ public class GunIntroCutscene : MonoBehaviour
         // 정면에서 살짝 비스듬히, 천천히 다가가는 샷
         float dist = Mathf.Lerp(1.35f, 0.95f, ease) * _height;
         float side = Mathf.Lerp(-0.35f, -0.2f, ease) * _height;
+        if (_mirror) side = -side;
         float lift = Mathf.Lerp(-0.08f, 0.02f, ease) * _height;
         Vector3 basePos = _head ? _head.position : _smoothLook;
         _cam.transform.position = basePos + fwd * dist + right * side + Vector3.up * lift;
         _cam.transform.rotation = Quaternion.LookRotation(_smoothLook - _cam.transform.position, Vector3.up);
         _cam.fieldOfView = 40f;
+    }
+
+    Vector3 MirrorPoint(Vector3 p)
+    {
+        if (!_mirror) return p;
+        return p - 2f * Vector3.Dot(p - _mirrorOrigin, _mirrorNormal) * _mirrorNormal;
+    }
+
+    /// <summary>거울에 비친 카메라 방향: 앞 · 위 방향을 각각 뒤집어 다시 맞춤 (화면이 좌우로 뒤집힌 것과 같은 구도)</summary>
+    Quaternion MirrorRotation(Quaternion q)
+    {
+        if (!_mirror) return q;
+        return Quaternion.LookRotation(Vector3.Reflect(q * Vector3.forward, _mirrorNormal), Vector3.Reflect(q * Vector3.up, _mirrorNormal));
     }
 
     void Finish()

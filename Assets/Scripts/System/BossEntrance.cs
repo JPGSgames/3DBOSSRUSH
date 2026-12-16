@@ -115,9 +115,9 @@ public class BossEntrance : MonoBehaviour
         // 길게 솟구쳤다가 몸을 낮추며 자리를 잡음
         float t = _time - BurstAt;
         float full = _boss.standLength;
-        float peak = full * 1.3f;
+        float peak = Mathf.Min(full * 1.3f, full + 5f); // 큰 지렁이가 천장을 뚫지 않게
         _boss.extension = t < 0.75f
-            ? Mathf.Lerp(WormBoss.HiddenLength, peak, 1f - Mathf.Pow(1f - t / 0.75f, 2.5f))
+            ? Mathf.Lerp(_boss.HiddenLength, peak, 1f - Mathf.Pow(1f - t / 0.75f, 2.5f))
             : Mathf.Lerp(peak, full, Mathf.SmoothStep(0f, 1f, (t - 0.75f) / 1.3f));
         _boss.spin = 300f * Mathf.Pow(1f - Mathf.Clamp01(t / 1.5f), 2f); // 드릴처럼 돌며 나옴
         _boss.curl = Mathf.SmoothStep(0f, 1f, (t - 0.8f) / 1.5f);
