@@ -752,11 +752,11 @@ public class PlayerGun : MonoBehaviour
     int _spins;          // 지금까지 돈 칸 수 (재장전해도 되돌리지 않음)
     float _cylinderAngle;
 
-    static readonly Color CylinderColor = new Color32(196, 199, 206, 255); // 실린더 단색
-    static readonly Color HubColor = new Color32(226, 228, 233, 255);
+    static readonly Color CylinderColor = new Color32(222, 225, 231, 255); // 실린더 단색
 
     /// <summary>
-    /// 오른쪽 아래: 리볼버 실린더 모양 탄 표시. 몸통은 단색, 탄이 든 약실은 노란 탄, 쏜 약실은 빈 구멍.
+    /// 오른쪽 아래: 리볼버 실린더 모양 탄 표시. 실린더는 한 가지 색이고 약실 구멍과 테두리 홈만 뚫려 있음.
+    /// 탄이 든 약실은 같은 색 원으로 채워지고(가는 틈만 남음), 쏜 약실은 뚫린 구멍으로 보임.
     /// 쏠 때마다 실린더가 한 칸 돌아감. 그 왼쪽에 "남은 탄 / 탄창" 숫자, 재장전 중이면 "재장전 중".
     /// </summary>
     void DrawAmmo(float scale)
@@ -774,30 +774,26 @@ public class PlayerGun : MonoBehaviour
         float r = 46f * scale;
         var center = new Vector2(Screen.width - 40f * scale - r, Screen.height - 26f * scale - r);
         var body = new Rect(center.x - r, center.y - r, r * 2f, r * 2f);
+        Color color = IsReloading ? UiTheme.Fade(CylinderColor, 0.55f) : CylinderColor;
+        var texture = UiTheme.Cylinder(size);
+        float orbit = r * UiTheme.ChamberOrbit, round = r * UiTheme.ChamberRadius * 0.78f;
 
         var oldMatrix = GUI.matrix;
         GUIUtility.RotateAroundPivot(_cylinderAngle, center);
-        // 빈 약실이 어둡게 보이도록 몸통 뒤에 어두운 원, 그 위에 단색 몸통
-        UiTheme.Draw(UiTheme.Grow(body, -r * 0.175f), UiTheme.Disc, new Color(UiTheme.Ink.r, UiTheme.Ink.g, UiTheme.Ink.b, 0.85f));
-        UiTheme.Draw(body, UiTheme.Cylinder(size), CylinderColor);
-
-        // 탄: 맨 위 약실(_spins 번째)부터 시계 방향으로 남은 수만큼
-        float orbit = r * UiTheme.ChamberOrbit, round = r * UiTheme.ChamberRadius * 0.86f, primer = round * 0.38f;
-        Color brass = IsReloading ? UiTheme.Fade(UiTheme.Accent, 0.6f) : UiTheme.Accent;
+        // 밝은 바닥 위에서도 보이게 같은 모양의 옅은 그림자만 아래에 깖
+        float drop = 2f * scale;
+        var shadow = new Color(0f, 0f, 0f, 0.35f * color.a);
+        UiTheme.Draw(new Rect(body.x + drop, body.y + drop, body.width, body.height), texture, shadow);
+        UiTheme.Draw(body, texture, color);
+        // 탄: 맨 위 약실(_spins 번째)부터 시계 방향으로 남은 수만큼, 실린더와 같은 색
         for (int k = 0; k < _ammo; k++)
         {
             int chamber = (_spins + k) % size;
             float angle = chamber * Mathf.PI * 2f / size;
             var at = center + new Vector2(Mathf.Sin(angle), -Mathf.Cos(angle)) * orbit;
-            UiTheme.Draw(new Rect(at.x - round, at.y - round, round * 2f, round * 2f), UiTheme.Disc, brass);
-            UiTheme.Draw(new Rect(at.x - primer, at.y - primer, primer * 2f, primer * 2f), UiTheme.Disc, UiTheme.Fade(UiTheme.AccentDeep, brass.a));
+            UiTheme.Draw(new Rect(at.x - round, at.y - round, round * 2f, round * 2f), UiTheme.Disc, color);
         }
         GUI.matrix = oldMatrix;
-
-        // 가운데 축 (돌아도 같은 모양이라 회전 밖에서)
-        float hub = r * 0.2f, hubInner = r * 0.14f;
-        UiTheme.Draw(new Rect(center.x - hub, center.y - hub, hub * 2f, hub * 2f), UiTheme.Disc, new Color(0.62f, 0.64f, 0.68f));
-        UiTheme.Draw(new Rect(center.x - hubInner, center.y - hubInner, hubInner * 2f, hubInner * 2f), UiTheme.Disc, HubColor);
 
         float right = body.x - 14f * scale;
         if (IsReloading)
