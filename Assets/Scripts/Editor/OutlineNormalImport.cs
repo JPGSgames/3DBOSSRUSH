@@ -28,6 +28,7 @@ public class OutlineNormalImport : AssetPostprocessor
 
     static void Bake(Mesh mesh)
     {
+        if (!mesh.isReadable) return; // 읽기 불가 메시(Read/Write 꺼짐)는 UV를 못 쓰므로 건너뜀 (외곽선은 원래 법선으로)
         var vertices = mesh.vertices;
         var normals = mesh.normals;
         var tangents = mesh.tangents;

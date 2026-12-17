@@ -141,6 +141,39 @@ public class PlayerVitals : MonoBehaviour
     }
 
     /// <summary>슬라이딩 한 번만큼 스태미나를 씀. 모자라면 쓰지 않고 막대를 깜빡임</summary>
+    float _poisonLeft, _poisonTick, _poisonInterval = 1f;
+    int _poisonDamage;
+    /// <summary>염산 등으로 도트(중독) 피해를 받는 중인지</summary>
+    public bool Poisoned => _poisonLeft > 0f;
+
+    /// <summary>도트 피해: seconds 동안 interval초마다 damage씩. 다시 맞으면 시간을 다시 채움 (도트로는 쓰러지지 않고 체력 1이 남음)</summary>
+    public void Poison(float seconds, int damage, float interval = 1f)
+    {
+        if (IsDead || seconds <= 0f || damage <= 0) return;
+        _poisonLeft = Mathf.Max(_poisonLeft, seconds);
+        _poisonDamage = Mathf.Max(_poisonDamage, damage);
+        _poisonInterval = Mathf.Max(0.1f, interval);
+        if (_poisonTick <= 0f) _poisonTick = _poisonInterval;
+    }
+
+    void UpdatePoison(float dt)
+    {
+        if (_poisonLeft <= 0f) return;
+        if (IsDead) { _poisonLeft = 0f; return; }
+        _poisonLeft -= dt;
+        _poisonTick -= dt;
+        if (_poisonTick > 0f) return;
+        _poisonTick += _poisonInterval;
+        int damage = Mathf.Min(_poisonDamage, Health - 1);   // 도트로는 쓰러지지 않음
+        if (damage > 0)
+        {
+            _damageTaken += damage;
+            _trailWait = 0.5f;
+            _hitFlash = Mathf.Max(_hitFlash, 0.5f);
+        }
+        if (_poisonLeft <= 0f) _poisonDamage = 0;
+    }
+
     /// <summary>체력을 되찾음 (회복 스킬). 쓰러진 뒤에는 되살리지 않음</summary>
     public void Heal(int amount)
     {
@@ -197,6 +230,8 @@ public class PlayerVitals : MonoBehaviour
         _mana = _shownMana = maxMana * startMana;   // 새 게임 · 불러오기에서는 시작 마나로
         _shownHealth = Health;
         _shownStamina = _stamina;
+        _poisonLeft = _poisonTick = 0f;
+        _poisonDamage = 0;
         _safeFor = _staminaWait = _downFor = _trailWait = _hitFlash = _emptyFlash = _red = 0f;
         _knockFor = -1f;
         EnableBeam(!IsDead);
@@ -212,6 +247,7 @@ public class PlayerVitals : MonoBehaviour
     {
         if (GameMenu.IsOpen) return;
         float dt = Time.deltaTime;
+        UpdatePoison(dt);
         _safeFor = Mathf.Max(0f, _safeFor - dt);
         _hitFlash = Mathf.MoveTowards(_hitFlash, 0f, dt / FlashTime);
         _emptyFlash = Mathf.MoveTowards(_emptyFlash, 0f, dt / FlashTime);
