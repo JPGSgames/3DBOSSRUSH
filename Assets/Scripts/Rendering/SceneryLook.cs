@@ -51,28 +51,28 @@ public class SceneryLook : ScriptableObject
     [Range(0.5f, 2f)] public float bloomThreshold = 1.0f;
 
     // ---------------- 크레파스 룩 (docs/intent/crayon-look.md) ----------------
-    // 기본값은 확정안 D (사용자가 B 결 + C 색 보정 약하게로 고름). 다른 안은 메뉴 Tools > 3D Boss Rush > Crayon Look 에서 눌러 봅니다(Off = PR 43 모습).
+    // 기본값은 확정안 C(노을빛 따뜻한 종말, 사용자가 시안 중 고름). 다른 안은 메뉴 Tools > 3D Boss Rush > Crayon Look 에서 눌러 봅니다(Off = PR 43 모습).
     // 효과를 하나씩 끄는 곳: 이 에셋의 6~10번 체크박스 (docs/intent/crayon-look.md).
     // 1~3은 풍경 머티리얼(AnimeSurface _SCENERY)에 붙어 월드 표면을 따라가므로 1번(돌 텍스처)이 켜져 있어야 보입니다.
 
     [Header("6. 풍경 색 흔들림 (크레파스)")]
     public bool colorVariation = true;
     [Tooltip("한 면 안의 따뜻한 곳 · 차가운 곳 · 바랜 곳을 획 모양으로 덧칠하는 세기")]
-    [Range(0f, 1.5f)] public float variationStrength = 1f;
+    [Range(0f, 1.5f)] public float variationStrength = 1.1f;
     [Tooltip("덧칠한 획이 시작하는 가장자리 선의 세기")]
-    [Range(0f, 1.5f)] public float overpaintEdge = 1.2f;
+    [Range(0f, 1.5f)] public float overpaintEdge = 1f;
 
     [Header("7. 풍경 중간 명암 결 (크레파스)")]
     public bool midTone = true;
-    [Range(0f, 1.5f)] public float midToneStrength = 0.9f;
+    [Range(0f, 1.5f)] public float midToneStrength = 1f;
     [Tooltip("명암 경계 아래로 중간 톤이 걸리는 폭 (ndl)")]
     [Range(0.05f, 0.4f)] public float midToneWidth = 0.2f;
 
     [Header("8. 풍경 크레파스 결 (종이 틈 · 획)")]
     public bool wax = true;
-    [Range(0f, 1.5f)] public float waxStrength = 1.1f;
+    [Range(0f, 1.5f)] public float waxStrength = 0.9f;
     [Tooltip("칠이 비어 종이가 비치는 곳의 양 (밝은 곳 기준 비율)")]
-    [Range(0f, 0.8f)] public float waxGap = 0.4f;
+    [Range(0f, 0.8f)] public float waxGap = 0.26f;
     [Tooltip("결 한 칸의 크기 (m). 클수록 획이 굵음")]
     [Range(0.3f, 3f)] public float waxStrokeScale = 1f;
     [Tooltip("틈에 비치는 종이색의 밝기")]
@@ -80,30 +80,29 @@ public class SceneryLook : ScriptableObject
 
     [Header("9. 화면 전체 종이 · 크레파스 결 (얇게)")]
     public bool paper = true;
-    [Range(0f, 2f)] public float paperStrength = 1.3f;
+    [Range(0f, 2f)] public float paperStrength = 0.9f;
     [Tooltip("종이 결 한 칸이 화면 몇 px인가 (1080p 기준). 클수록 결이 굵음")]
-    [Range(0.5f, 3f)] public float paperScale = 1.3f;
+    [Range(0.5f, 3f)] public float paperScale = 1f;
 
     [Header("10. 색 보정 (따뜻한 종말)")]
     public bool grade = true;
     [Range(0f, 1f)] public float gradeStrength = 1f;
     [Tooltip("그림자는 보랏빛, 밝은 곳은 호박빛으로 나누는 세기")]
-    [Range(0f, 1f)] public float gradeWarm = 0.6f;
-    [Range(-0.4f, 0.6f)] public float gradeSaturation = 0.1f;
+    [Range(0f, 1f)] public float gradeWarm = 0.9f;
+    [Range(-0.4f, 0.6f)] public float gradeSaturation = 0.2f;
     [Tooltip("검정이 먼지 낀 갈색으로 떠오르는 정도")]
-    [Range(0f, 0.15f)] public float gradeFade = 0.01f;
-    [Range(-0.3f, 0.5f)] public float gradeContrast = 0.03f;
+    [Range(0f, 0.15f)] public float gradeFade = 0.06f;
+    [Range(-0.3f, 0.5f)] public float gradeContrast = 0.1f;
     [Tooltip("화면 테두리가 따뜻한 갈색으로 어두워지는 세기")]
-    [Range(0f, 1f)] public float gradeVignette = 0.25f;
+    [Range(0f, 1f)] public float gradeVignette = 0.55f;
     [Tooltip("위쪽에서 번지는 노을빛")]
-    [Range(0f, 1f)] public float gradeGlow = 0.4f;
+    [Range(0f, 1f)] public float gradeGlow = 0.8f;
 
     /// <summary>안 하나로 크레파스 값(6~10번 효과)을 채움. 1~5번(PR 43 효과)은 건드리지 않음</summary>
     [ContextMenu("Preset: Off")] void PresetOff() => ApplyPreset("Off");
     [ContextMenu("Preset: A")] void PresetA() => ApplyPreset("A");
     [ContextMenu("Preset: B")] void PresetB() => ApplyPreset("B");
     [ContextMenu("Preset: C")] void PresetC() => ApplyPreset("C");
-    [ContextMenu("Preset: D")] void PresetD() => ApplyPreset("D");
 
     public void ApplyPreset(string name)
     {
@@ -130,14 +129,6 @@ public class SceneryLook : ScriptableObject
                 l.waxStrength = 1.1f; l.waxGap = 0.34f; l.waxStrokeScale = 0.85f;
                 l.paperStrength = 1.0f;
                 l.gradeWarm = 0.5f; l.gradeSaturation = 0.12f; l.gradeFade = 0.03f; l.gradeVignette = 0.3f; l.gradeGlow = 0f;
-                break;
-            case "D": // B의 풍경 결(짧고 흩어진 획, 키운 종이 틈) + C 색 보정을 약하게, 어두운 색 · 진한 색은 보정 제외
-                l.colorVariation = l.midTone = l.wax = l.paper = l.grade = true;
-                l.variationStrength = 1.0f; l.overpaintEdge = 1.2f;
-                l.midToneStrength = 0.9f; l.midToneWidth = 0.20f;
-                l.waxStrength = 1.1f; l.waxGap = 0.4f; l.waxStrokeScale = 1f;
-                l.paperStrength = 1.3f; l.paperScale = 1.3f;
-                l.gradeWarm = 0.6f; l.gradeSaturation = 0.1f; l.gradeFade = 0.01f; l.gradeContrast = 0.03f; l.gradeVignette = 0.25f; l.gradeGlow = 0.4f;
                 break;
             case "C": // 노을빛 따뜻한 종말 색 보정까지 강하게
                 l.colorVariation = l.midTone = l.wax = l.paper = l.grade = true;

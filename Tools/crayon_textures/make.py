@@ -5,9 +5,9 @@
 
 Crayon.png  (RGBA, tiles seamlessly, sampled on world surfaces by AnimeSurface _SCENERY)
     R  paper tooth: pits and peaks of the paper, rank-equalised so a threshold = a coverage fraction
-    G  wax strokes: short strokes, scattered directions, each with its own tone, laid over each other (rank-equalised)
-    B  hatching dabs: smaller, thinner strokes for the mid tone (rank-equalised)
-    A  ridge: bright along the edge of the topmost stroke of G (where one colour was laid over another)
+    G  wax stroke A: streaks along +u (long, slightly broken), rank-equalised
+    B  wax stroke B: shorter, thinner streaks, used rotated against A for over-painted hatching
+    A  broad sweeps: very long, wide streaks along +u (value variation between whole strokes)
 Paper.png   (RGB, tiles seamlessly, sampled on screen by CrayonScreen at 1080p pixel scale)
     R  fine tooth, G  medium tooth (3-6 px), B  faint large mottling
 
@@ -56,67 +56,30 @@ def fibres(rng, count, length, seed_angle=None, width=1.0):
     return np.clip(img / max(img.max() * 0.45, 1e-6), 0, 1)
 
 
-def strokes(rng, tooth, count, length, width, bases, spread, fine_k):
-    """Draw short crayon strokes one over another on a wrapping canvas.
-
-    Every stroke has its own tone, length, width and direction (bases +- spread), ragged edges (from the
-    paper tooth), bristle streaks along its length and dry, broken ends. Later strokes cover earlier ones,
-    so the stroke edges show where one colour was laid over another.
-    Returns (tone 0..1, ridge 0..1): ridge is bright along the edge of the topmost stroke.
-    """
-    field = np.full((N, N), 0.5)
-    ridge = np.zeros((N, N))
-    for _ in range(count):
-        cx, cy = rng.uniform(0, N, 2)
-        ang = rng.choice(bases) + rng.normal(0, spread)
-        L = rng.uniform(*length)
-        W = rng.uniform(*width)
-        h = int(L / 2 + W + 6)
-        ys = (np.arange(-h, h + 1) + int(cy)) % N
-        xs = (np.arange(-h, h + 1) + int(cx)) % N
-        gy, gx = np.meshgrid(np.arange(-h, h + 1) - (cy - int(cy)), np.arange(-h, h + 1) - (cx - int(cx)), indexing="ij")
-        c, s_ = np.cos(ang), np.sin(ang)
-        u = gx * c + gy * s_
-        v = -gx * s_ + gy * c
-        t = tooth[np.ix_(ys, xs)]
-        rag = (t - 0.5) * 0.30 * W
-        half = L / 2
-        # taper both ends, slightly narrower towards them
-        wv = W / 2 * (1 - 0.35 * (np.abs(u) / half) ** 2)
-        across = np.clip((wv - np.abs(v) + rag) / 1.6, 0, 1)
-        along = np.clip((half - np.abs(u) + rag * 1.5) / 2.5, 0, 1)
-        cov = across * along
-        if not cov.any():
-            continue
-        # bristle streaks across the stroke width, dry ends
-        k = max(3, int(W / fine_k))
-        bristle = np.interp(v, np.linspace(-W, W, k * 2), rng.uniform(0.7, 1.0, k * 2))
-        end = np.clip((np.abs(u) / half - 0.45) / 0.55, 0, 1)
-        dry = rng.uniform(0.35, 0.8)
-        gap = np.clip((t - dry * end * 0.9) / 0.12 + 0.5, 0, 1)
-        op = rng.uniform(0.75, 1.0)
-        cov = cov * gap * op
-        tone = rng.uniform(0.08, 0.92)
-        sl = np.ix_(ys, xs)
-        field[sl] = field[sl] * (1 - cov) + (tone * 0.85 + 0.15 * bristle * tone + 0.075 * (1 - bristle)) * cov
-        edge = 4 * across * (1 - across) * along * (cov > 0.4)
-        ridge[sl] = np.maximum(ridge[sl] * (1 - cov), np.clip(edge, 0, 1) * op)
-    return field, ridge
-
-
 def crayon(seed=11):
     rng = np.random.default_rng(seed)
     # paper tooth: bumpy at three scales (pits ~3-8 px)
     tooth = (blur(rng.random((N, N)), 1.0) * 1.0 + blur(rng.random((N, N)), 2.2) * 1.6
              + blur(rng.random((N, N)), 4.5) * 1.8)
+    # normalise each octave's visual weight roughly (blur lowers variance) before equalising
     tooth = equalize(tooth)
-    # G: main strokes, short and in scattered directions around two hand angles (layered, not parallel)
-    g, ridge = strokes(np.random.default_rng(seed + 1), tooth, 1700, (50, 150), (12, 22), [0.1, 1.15], 0.40, 5)
-    # B: smaller hatching dabs for the mid tone, again scattered
-    b, _ = strokes(np.random.default_rng(seed + 2), tooth, 2000, (40, 100), (8, 14), [-0.45, 0.5], 0.22, 4)
-    g = equalize(g + (tooth - 0.5) * 0.02)
-    b = equalize(b + (tooth - 0.5) * 0.02)
-    out = np.stack([tooth, g, b, np.clip(ridge, 0, 1)], axis=-1)
+
+    def streaks(sy, sx, seed_off, mix):
+        r = np.random.default_rng(seed + seed_off)
+        base = blur(r.random((N, N)), sy, sx)
+        fine = blur(r.random((N, N)), sy * 0.45, sx * 0.5)
+        # break the streak ends: slow variation across the stroke direction too
+        gate = blur(r.random((N, N)), sy * 5.0, sx * 0.6)
+        rough = blur(r.random((N, N)), sy * 0.22, sx * 0.10)  # ragged, bristly edges
+        v = equalize(base) * (1 - mix) + equalize(fine) * mix
+        v = equalize(v) * 0.70 + equalize(gate) * 0.12 + equalize(rough) * 0.18
+        return equalize(v)
+
+    g = streaks(5.5, 80.0, 1, 0.22)   # long, ~20 px wide
+    b = streaks(3.0, 34.0, 2, 0.30)   # shorter, thinner
+    r = np.random.default_rng(seed + 3)
+    a = equalize(equalize(blur(r.random((N, N)), 24.0, 230.0)) * 0.85 + equalize(blur(r.random((N, N)), 9.0, 120.0)) * 0.15)
+    out = np.stack([tooth, g, b, a], axis=-1)
     return (out * 255 + 0.5).astype(np.uint8)
 
 

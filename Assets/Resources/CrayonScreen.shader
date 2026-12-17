@@ -62,10 +62,10 @@ Shader "Hidden/Stylized/CrayonScreen"
                 half luma = Luma(c);
                 half guard = smoothstep(0.07, 0.28, luma);          // 검정에 가까울수록 결을 빼고
                 half dark = guard * (1 - smoothstep(0.35, 0.75, luma)); // 어두운 중간 톤에서 가장 뚜렷
-                c *= 1 + ((p.r - 0.5) * 0.07 + (p.g - 0.5) * 0.10) * strength * guard;
+                c *= 1 + ((p.r - 0.5) * 0.05 + (p.g - 0.5) * 0.07) * strength * guard;
                 // 칠이 빈 점: 어두운 중간 톤에 종이색이 비침
                 half speck = 1 - smoothstep(0.05, 0.16, p.r);
-                c = lerp(c, half3(1.0, 0.90, 0.74) * 0.8, speck * dark * strength * 0.14);
+                c = lerp(c, half3(1.0, 0.90, 0.74) * 0.8, speck * dark * strength * 0.10);
                 // 아주 넓은 얼룩
                 c *= 1 + (p.b - 0.5) * 0.05 * strength;
                 return c;
@@ -76,13 +76,7 @@ Shader "Hidden/Stylized/CrayonScreen"
                 float2 uv = i.texcoord;
                 half3 src = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv).rgb;
                 half3 c = src;
-                if (_GradeA.x > 0)
-                {
-                    // 어두운 색(모자 · 검은 옷 · 외곽선)과 진한 색(보스 · 망토)은 건드리지 않음: 따뜻한 풍경 색만 옮김
-                    half hi = max(src.r, max(src.g, src.b)), lo = min(src.r, min(src.g, src.b));
-                    half w = smoothstep(0.14, 0.42, Luma(src)) * (1 - smoothstep(0.22, 0.5, hi - lo));
-                    c = lerp(c, Grade(c, uv), _GradeA.x * w);
-                }
+                if (_GradeA.x > 0) c = lerp(c, Grade(c, uv), _GradeA.x);
                 if (_PaperParams.x > 0) c = Paper(c, uv);
                 return half4(max(c, 0), 1);
             }

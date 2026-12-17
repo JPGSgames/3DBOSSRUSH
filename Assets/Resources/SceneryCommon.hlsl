@@ -169,7 +169,7 @@ void SampleCrayon(Projection pr, float3 p, inout Scenery o)
     static const float2 A2 = float2(0.6216, -0.7833);  // 약 -52도
     half4 c1 = SAMPLE_TEXTURE2D_GRAD(_CrayonTex, sampler_CrayonTex, Rot(uv, A1), Rot(dx, A1), Rot(dy, A1));
     // 종이 요철은 획보다 훨씬 잘아서 따로(3 m 한 장) 읽음: 가까이서만 보이고 멀리서는 평균으로
-    float2 tu = pr.meters * pr.mscale / 4.5, tdx = pr.mdx * pr.mscale / 4.5, tdy = pr.mdy * pr.mscale / 4.5;
+    float2 tu = pr.meters * pr.mscale / 3.0, tdx = pr.mdx * pr.mscale / 3.0, tdy = pr.mdy * pr.mscale / 3.0;
     half tooth = SAMPLE_TEXTURE2D_GRAD(_CrayonTex, sampler_CrayonTex, tu + 0.173, tdx, tdy).r;
     float2 uv2 = uv * 0.71 + 0.37;
     half4 c2 = SAMPLE_TEXTURE2D_GRAD(_CrayonTex, sampler_CrayonTex, Rot(uv2, A2), Rot(dx * 0.71, A2), Rot(dy * 0.71, A2));
@@ -177,25 +177,25 @@ void SampleCrayon(Projection pr, float3 p, inout Scenery o)
     // 화면 한 픽셀이 텍스처 몇 칸인가: 크면 평균으로
     float fp = max(length(dx), length(dy)) * 1024.0;
     float fpT = max(length(tdx), length(tdy)) * 1024.0;
-    o.nearT = 1 - smoothstep(1.2, 3.6, fpT);
+    o.nearT = 1 - smoothstep(0.7, 2.6, fpT);
     o.nearS = 1 - smoothstep(3.0, 9.0, fp);
     o.tooth = tooth;
     o.stroke = c1.g;
     o.hatch = c2.b;
-    o.ridge = saturate(c1.a * 2.5) * o.nearS;
-    o.broad = c2.g;
+    o.broad = c1.a;
+    o.ridge = exp(-pow((c1.g - 0.5) / 0.06, 2)) * o.nearS;
 
     // 색 흔들림: 3 m쯤의 덩어리가 따뜻한 곳 · 차가운 곳 · 바랜 곳으로, 칠은 획 모양으로
     float n1 = VNoise3(p * float3(0.32, 0.5, 0.32) + 3.1) * 0.7 + VNoise3(p * float3(0.9, 1.4, 0.9) + 9.7) * 0.3;
     float n2 = VNoise3(p * float3(0.55, 0.8, 0.55) + 41.0);
     half warm = smoothstep(0.52, 0.66, n1), cool = smoothstep(0.48, 0.34, n1);
     half fade = smoothstep(0.55, 0.70, n2);
-    half cover = lerp(0.15, 1.0, smoothstep(0.38, 0.62, c1.g));
+    half cover = lerp(0.3, 1.0, smoothstep(0.38, 0.62, c1.g));
     half cover2 = lerp(0.2, 1.0, smoothstep(0.38, 0.62, c2.g));
     half3 t = lerp(half3(1, 1, 1), half3(1.16, 0.96, 0.72), warm * cover);
-    t *= lerp(half3(1, 1, 1), half3(0.86, 0.90, 1.06), cool * cover * 0.7);
+    t *= lerp(half3(1, 1, 1), half3(0.84, 0.89, 1.07), cool * cover);
     // 겹쳐 칠한 가장자리: 칠이 시작하는 선이 살짝 진하게
-    t *= 1 - o.ridge * (warm + cool) * 0.2 * _CrayonLook.x;
+    t *= 1 - o.ridge * (warm + cool) * 0.14 * _CrayonLook.x;
     o.tint = lerp(half3(1, 1, 1), t, _CrayonMain.x);
     o.faded = saturate(fade * cover2 * _CrayonMain.x);
 }
@@ -300,7 +300,7 @@ half3 CrayonWax(half3 color, half lit, Scenery s)
 {
     float wax = _CrayonMain.z;
     if (wax <= 0) return color;
-    half v = (s.stroke - 0.5) * 0.65 * s.nearS + (s.broad - 0.5) * 0.30;
+    half v = (s.stroke - 0.5) * 0.30 * s.nearS + (s.broad - 0.5) * 0.20;
     color *= 1 + v * wax;
     color *= 1 - s.ridge * 0.10 * wax * _CrayonLook.x;
     half luma = dot(color, half3(0.299, 0.587, 0.114));
@@ -308,9 +308,9 @@ half3 CrayonWax(half3 color, half lit, Scenery s)
     half gapFrac = _CrayonMain.w * lerp(0.7, 1.0, lit) * lerp(1.4, 0.6, s.stroke);
     half gap = 1 - smoothstep(gapFrac - 0.05, gapFrac + 0.05, s.tooth);
     gap = lerp(gapFrac, gap, s.nearT);
-    half3 paper = half3(1.0, 0.88, 0.70) * _CrayonLook.y * lerp(0.7, 1.0, saturate(luma * 2));
+    half3 paper = half3(1.0, 0.91, 0.76) * _CrayonLook.y * lerp(0.7, 1.0, saturate(luma * 2));
     color *= 1 - gapFrac * 0.10 * wax;   // 틈이 밝게 비치는 만큼 평균은 덜어 안개처럼 뿌예지지 않게
-    color = lerp(color, paper, saturate(gap * wax * 0.42 * smoothstep(0.06, 0.2, luma)));
+    color = lerp(color, paper, saturate(gap * wax * 0.38 * smoothstep(0.06, 0.2, luma)));
     return color;
 }
 

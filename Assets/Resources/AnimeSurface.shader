@@ -195,10 +195,10 @@ Shader "Stylized/AnimeSurface"
                     // 날아온 그림자(해를 마주 보는데 가려진 곳)는 경계까지의 거리를 몰라 중간 밀도
                     float cast = saturate(ndl - _ShadeThreshold) * (1 - smoothstep(0.3, 0.7, light.shadowAttenuation));
                     dens = max(dens, cast * 0.25);
-                    midMask = smoothstep(0.40, 0.66, stone.hatch + dens * 0.55 - 0.27) * (1 - lit) * _CrayonMain.y * stone.nearS;
+                    midMask = smoothstep(0.46, 0.56, stone.hatch + dens * 0.55 - 0.27) * (1 - lit) * _CrayonMain.y * stone.nearS;
                 }
             #endif
-                half3 midC = lerp(shadeC, half3(1, 1, 1), 0.32);
+                half3 midC = lerp(shadeC, half3(1, 1, 1), 0.4);
                 half3 tint = lerp(lerp(shadeC, midC, saturate(midMask)), half3(1, 1, 1), lit) * lightColor;
                 half3 sky = SampleSH(n);
                 half3 color = albedo * lerp(tint, tint + sky, _Ambient);

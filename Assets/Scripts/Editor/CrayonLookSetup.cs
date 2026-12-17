@@ -52,10 +52,9 @@ public static class CrayonLookSetup
     [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset A thin grain, colour wobble")] static void A() => Preset("A");
     [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset B layered wax strokes")] static void B() => Preset("B");
     [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset C sunset warm apocalypse")] static void C() => Preset("C");
-    [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset D B strokes + weak C grade")] static void D() => Preset("D");
 
-    /// <summary>배치 모드용: 설정 에셋을 확정안 D로 채워 저장 (-executeMethod CrayonLookSetup.ApplyDefault)</summary>
-    public static void ApplyDefault() => Preset("D");
+    /// <summary>배치 모드용: 설정 에셋을 확정안 C로 채워 저장 (-executeMethod CrayonLookSetup.ApplyDefault)</summary>
+    public static void ApplyDefault() => Preset("C");
 
     static void Preset(string name)
     {
