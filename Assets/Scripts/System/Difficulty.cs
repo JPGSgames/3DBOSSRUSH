@@ -51,7 +51,7 @@ public static class Difficulty
     static float Pick(float easy, float normal, float hard) => Pick(easy, normal, hard, hard);
 
     /// <summary>보스 패턴 · 공격 속도 (쉬움 33% 느림 · 어려움 33% 빠름 · 매우 어려움 40% 빠름)</summary>
-    public static float BossSpeed => Pick(0.67f, 1f, 1.33f, 1.4f);
+    public static float BossSpeed => Pick(0.67f, 1f, 1.33f, 1.45f);
     /// <summary>보스가 플레이어에게 주는 피해 (쉬움 33% 감소 · 어려움 33% 증가)</summary>
     public static float BossDamage => Pick(0.67f, 1f, 1.33f);
     /// <summary>기절(경직) 게이지가 차야 하는 양 (쉬움 33% 감소 · 어려움 33% 증가)</summary>

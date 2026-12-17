@@ -47,6 +47,8 @@ public class AcidShot : MonoBehaviour
         for (int i = All.Count - 1; i >= 0; i--) if (All[i]) Destroy(All[i].gameObject);
         All.Clear();
         AcidPuddle.ClearAll();
+        Shockwave.ClearAll();
+        BossRock.ClearAll();
     }
 
     public static Material SharedMaterial()

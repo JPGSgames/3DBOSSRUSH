@@ -20,6 +20,8 @@ public class RandomSkill : MonoBehaviour
     public float beamWeight = 10f;
     public float bossHealWeight = 10f;
     public float playerHealWeight = 5f;
+    [Tooltip("매우 어려움에서 보스 회복의 확률 (%). 줄어든 만큼 내 체력 회복이 늘어남")]
+    public float veryHardBossHealWeight = 1f;
     public float decoyWeight = 15f;
     public float elementalWeight = 20f;
     public float stopWeight = 10f;
@@ -131,8 +133,15 @@ public class RandomSkill : MonoBehaviour
         _cooldownUntil = Time.time + Difficulty.SkillCooldown;
 
         float beam = _beam != null ? Mathf.Max(0f, beamWeight) : 0f;
+        // 매우 어려움: 보스 회복은 1%로 줄고, 줄어든 만큼 내 체력 회복이 늘어남 (합계는 그대로)
         float bossHeal = Mathf.Max(0f, bossHealWeight);
         float playerHeal = _vitals != null ? Mathf.Max(0f, playerHealWeight) : 0f;
+        if (Difficulty.VeryHard && _vitals != null)
+        {
+            float cut = Mathf.Max(0f, bossHeal - veryHardBossHealWeight);
+            bossHeal -= cut;
+            playerHeal += cut;
+        }
         float decoy = _mover != null ? Mathf.Max(0f, decoyWeight) : 0f;
         float elemental = Mathf.Max(0f, elementalWeight);
         float stop = Mathf.Max(0f, stopWeight);
