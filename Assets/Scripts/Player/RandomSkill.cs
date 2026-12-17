@@ -397,17 +397,10 @@ public class RandomSkill : MonoBehaviour
         string text = cooling ? "Q 스킬  " + Mathf.CeilToInt(_cooldownUntil - Time.time) + "초"
             : !mana ? "Q 스킬: 마나 절반 필요"
             : cost > 0 ? "Q 스킬 준비 (탄환 " + cost + "발)" : "Q 스킬 준비";
-        var style = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = Mathf.RoundToInt(15 * scale),
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleRight
-        };
-        var rect = new Rect(Screen.width - 330f * scale, Screen.height - 160f * scale, 300f * scale, 24f * scale);
-        style.normal.textColor = new Color(0f, 0f, 0f, 0.7f);
-        GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), text, style);
-        style.normal.textColor = cooling ? new Color(1f, 1f, 1f, 0.6f) : new Color(0.7f, 1f, 0.75f);
-        GUI.Label(rect, text, style);
+        var style = UiTheme.Style(UiTheme.Face.Bold, 15f * scale, TextAnchor.MiddleRight);
+        var rect = new Rect(Screen.width - 344f * scale, Screen.height - 182f * scale, 300f * scale, 24f * scale);
+        Color color = cooling ? new Color(1f, 1f, 1f, 0.6f) : !mana ? UiTheme.Muted : UiTheme.Accent;
+        UiTheme.Label(rect, text, style, color, 0.7f, 1f * scale);
     }
 
     void Announce(string text, Color color)
@@ -419,22 +412,13 @@ public class RandomSkill : MonoBehaviour
 
     void OnGUI()
     {
-        if (GameMenu.IsOpen) return;
+        if (GameMenu.IsOpen || Event.current.type != EventType.Repaint) return;
         float scale = Screen.height / 720f;
         DrawCooldown(scale);
         if (Time.time >= _messageUntil) return;
-        var style = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = Mathf.RoundToInt(30 * scale),
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter
-        };
         float alpha = Mathf.Clamp01((_messageUntil - Time.time) / 0.3f);
         var rect = new Rect(0f, Screen.height * 0.16f, Screen.width, 50f * scale);
-
-        style.normal.textColor = new Color(0f, 0f, 0f, 0.7f * alpha);
-        GUI.Label(new Rect(rect.x + 2f * scale, rect.y + 2f * scale, rect.width, rect.height), _message, style);
-        style.normal.textColor = new Color(_messageColor.r, _messageColor.g, _messageColor.b, alpha);
-        GUI.Label(rect, _message, style);
+        UiTheme.DrawBanner(rect, _message, UiTheme.Style(UiTheme.Face.Black, 28f * scale, TextAnchor.MiddleCenter),
+            new Color(_messageColor.r, _messageColor.g, _messageColor.b, alpha), scale);
     }
 }

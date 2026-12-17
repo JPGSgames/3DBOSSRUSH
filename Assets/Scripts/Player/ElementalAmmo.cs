@@ -101,44 +101,32 @@ public class ElementalAmmo : MonoBehaviour
         }
     }
 
-    // 남은 탄환을 화면 오른쪽 아래(탄 수 위)에 칸으로 보여 줌. 맨 왼쪽이 다음에 나가는 탄환
+    // 남은 탄환을 화면 오른쪽 아래(탄 실린더 위)에 기울어진 칸으로 보여 줌. 맨 왼쪽이 다음에 나가는 탄환
     void OnGUI()
     {
-        if (_queue.Count == 0 || GameMenu.IsOpen) return;
+        if (_queue.Count == 0 || GameMenu.IsOpen || Event.current.type != EventType.Repaint) return;
         float scale = Screen.height / 720f;
-        float w = 54f * scale, h = 28f * scale, gap = 6f * scale;
+        float w = 54f * scale, h = 24f * scale, gap = 8f * scale;
         float totalWidth = _queue.Count * w + (_queue.Count - 1) * gap;
-        float x = Screen.width - 30f * scale - totalWidth;
-        float y = Screen.height - 24f * scale - 70f * scale;
+        float x = Screen.width - 44f * scale - totalWidth;
+        float y = Screen.height - 128f * scale;
 
-        var style = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = Mathf.RoundToInt(16 * scale),
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter
-        };
-        var old = GUI.color;
+        var style = UiTheme.Style(UiTheme.Face.Black, 14f * scale, TextAnchor.MiddleCenter);
         for (int i = 0; i < _queue.Count; i++)
         {
             var rect = new Rect(x + i * (w + gap), y, w, h);
             Color c = ColorOf(_queue[i]);
-            GUI.color = new Color(0f, 0f, 0f, 0.55f);
-            GUI.DrawTexture(new Rect(rect.x - 2f * scale, rect.y - 2f * scale, rect.width + 4f * scale, rect.height + 4f * scale), Texture2D.whiteTexture);
-            GUI.color = new Color(c.r, c.g, c.b, Armed ? (i == 0 ? 1f : 0.8f) : 0.45f);
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
-            style.normal.textColor = Color.black;
-            GUI.Label(rect, NameOf(_queue[i]), style);
+            float a = Armed ? (i == 0 ? 1f : 0.8f) : 0.45f;
+            UiTheme.Skewed(UiTheme.Grow(rect, 1.5f * scale), new Color(UiTheme.Ink.r, UiTheme.Ink.g, UiTheme.Ink.b, 0.6f), UiTheme.MenuSkew);
+            UiTheme.Skewed(rect, new Color(c.r, c.g, c.b, a), UiTheme.MenuSkew);
+            if (i == 0 && Armed) UiTheme.SkewedOutline(UiTheme.Grow(rect, 3f * scale), UiTheme.Accent, Mathf.Max(1f, 1.5f * scale), UiTheme.MenuSkew);
+            UiTheme.Label(rect, NameOf(_queue[i]), style, UiTheme.Ink, 0f);
         }
-        GUI.color = old;
 
-        // 아래 안내: 켜져 있으면 "다음 탄: 속성", 꺼져 있으면 T로 켜라는 글자
-        var hint = new GUIStyle(style) { fontSize = Mathf.RoundToInt(14 * scale), alignment = TextAnchor.MiddleRight };
+        // 위 안내: 켜져 있으면 "다음 탄: 속성", 꺼져 있으면 T로 켜라는 글자
+        var hint = UiTheme.Style(UiTheme.Face.Bold, 13f * scale, TextAnchor.MiddleRight);
         string text = Armed ? "다음 탄: 속성 탄환 (T로 끔)" : "T: 속성 탄환 쓰기";
-        var hintRect = new Rect(x - 200f * scale, y + h + 4f * scale, totalWidth + 200f * scale, 22f * scale);
-        hint.normal.textColor = Color.black;
-        GUI.Label(new Rect(hintRect.x + 1f, hintRect.y + 1f, hintRect.width, hintRect.height), text, hint);
-        hint.normal.textColor = Armed ? new Color(1f, 0.95f, 0.5f) : new Color(1f, 1f, 1f, 0.8f);
-        GUI.Label(hintRect, text, hint);
+        var hintRect = new Rect(x - 200f * scale, y - 24f * scale, totalWidth + 200f * scale, 20f * scale);
+        UiTheme.Label(hintRect, text, hint, Armed ? UiTheme.Accent : new Color(1f, 1f, 1f, 0.8f), 0.7f, 1f * scale);
     }
 }
