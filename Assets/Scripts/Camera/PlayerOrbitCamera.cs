@@ -49,6 +49,12 @@ public class PlayerOrbitCamera : MonoBehaviour
     public float groundClearance = 0.3f;
     [Tooltip("카메라가 플레이어에게 다가갈 수 있는 가장 가까운 거리 (m)")]
     public float closestDistance = 0.9f;
+    [Tooltip("카메라가 캐릭터 몸(충돌 캡슐) 겉면에서 떨어져 있는 최소 거리 (m). 더 다가가면 뒤로 밀려나 캐릭터가 잘리지 않음 (임시 값)")]
+    public float bodyClearance = 0.6f;
+    [Tooltip("올려다볼 때 캐릭터 가슴(키의 70%)이 놓이는 가장 낮은 화면 높이 (0 = 아래 끝). 더 올려다보면 고개를 그만큼만 듦 (임시 값)")]
+    [Range(0f, 0.5f)] public float lowAnglePivotLine = 0.25f;
+    [Tooltip("가장 낮은 각도에서 카메라가 캐릭터와 두는 수평 거리 (m). 올려다볼수록 이 거리까지 바닥을 따라 뒤로 물러남 (임시 값)")]
+    public float lowAngleBackDistance = 2f;
     [Tooltip("점프 · 낙하 때 카메라 높이가 늦게 따라오는 정도 (초)")]
     public float verticalSmoothTime = 0.15f;
     [Tooltip("벽에 막혀 당겨졌다가 다시 물러나는 데 걸리는 시간 (초). 당겨질 때는 바로")]
@@ -135,8 +141,12 @@ public class PlayerOrbitCamera : MonoBehaviour
     public bool seeThroughWalls = true;
     [Tooltip("이보다 위를 향한 면(바닥)에는 여전히 막힘 (법선 y)")]
     [Range(0f, 1f)] public float groundNormalY = 0.6f;
+    [Tooltip("보스 몸이 카메라에서 이 거리 안으로 들어오면 기둥 속에 들어갔을 때처럼 화면을 검게 덮고 캐릭터만 실루엣으로 그림 (OccludedSilhouette) (임시 값)")]
+    public float bossClearance = 0.5f;
 
     public BossTarget LockTarget { get; private set; }
+    /// <summary>카메라가 보스 몸속에 들어갔거나 bossClearance 안으로 붙음 (OccludedSilhouette가 화면을 검게 덮고 캐릭터만 그림)</summary>
+    public bool InsideBoss { get; private set; }
     /// <summary>카메라가 바라보며 도는 중심 (캐릭터 상체 근처)</summary>
     public Vector3 Pivot => _pivot;
 
@@ -168,7 +178,7 @@ public class PlayerOrbitCamera : MonoBehaviour
     float _lockAimYaw;
     CharacterController _body;
     readonly RaycastHit[] _hits = new RaycastHit[16];
-    readonly System.Collections.Generic.List<Renderer> _hidden = new System.Collections.Generic.List<Renderer>();
+    readonly Collider[] _near = new Collider[32];
 
     void OnEnable()
     {
@@ -195,7 +205,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         RenderPipelineManager.beginCameraRendering -= AddEffects;
         RenderPipelineManager.endCameraRendering -= RemoveEffects;
         effects.Clear();
-        ShowHidden();
+        InsideBoss = false;
         SetCursorLocked(false);
         _cam.fieldOfView = _baseFov;
     }
@@ -221,11 +231,13 @@ public class PlayerOrbitCamera : MonoBehaviour
         _lockBlend = 0f;
         _framed = null;
         _body = target.GetComponent<CharacterController>();
-        ShowHidden();
+        InsideBoss = false;
         _fovKick = _shake = 0f;
         if (Application.isPlaying) effects.Clear();
         if (Application.isPlaying && _cam) _cam.fieldOfView = _baseFov;
-        ApplyTransform(_currentDistance);
+        // 첫 프레임부터 바닥 · 낮은 각도 처리를 거친 거리로 (순간이동 직후 카메라가 땅속에 놓이지 않게)
+        _collisionDistance = GetCollisionDistance(FreeDistance(_currentDistance, _currentPitch));
+        ApplyTransform(_collisionDistance);
     }
 
     void LateUpdate()
@@ -269,8 +281,6 @@ public class PlayerOrbitCamera : MonoBehaviour
             else
             {
                 _framed = null;
-                // 카메라가 보스 자리를 빠져나온 뒤에 다시 그림
-                if (_lockBlend < 0.15f) ShowHidden();
             }
             _currentYaw = Mathf.LerpAngle(_currentYaw, yaw, t);
             _currentPitch = Mathf.Lerp(_currentPitch, pitch, t);
@@ -296,6 +306,7 @@ public class PlayerOrbitCamera : MonoBehaviour
             else _collisionDistance = Mathf.SmoothDamp(_collisionDistance, wanted, ref _collisionVelocity, collisionReturnTime);
             ApplyTransform(_collisionDistance);
             ApplyAttackMotion();
+            UpdateInsideBoss();
         }
         else ApplyTransform(GetCollisionDistance(FreeDistance(baseDistance, _currentPitch)));
     }
@@ -636,8 +647,6 @@ public class PlayerOrbitCamera : MonoBehaviour
         _lockAimYaw = aimYaw;
         _lockOffset = eye - player;
 
-        HideBlockingBosses(eye, player + Vector3.up * 1.2f);
-
         // 락온을 풀면 지금 방향의 자유시점으로 이어짐
         yaw = Mathf.DeltaAngle(0f, _lockYaw);
         pitch = lockOrbitPitch;
@@ -677,32 +686,25 @@ public class PlayerOrbitCamera : MonoBehaviour
         return nearest / length;
     }
 
-    /// <summary>카메라가 파고들었거나 플레이어를 가리는 다른 보스는 그동안 그리지 않음</summary>
-    void HideBlockingBosses(Vector3 eye, Vector3 chest)
+    /// <summary>
+    /// 카메라 최종 위치가 보스 몸속이거나 바로 앞까지 붙었는지 (락온 대상 포함, 지렁이처럼 마디마다 충돌체가 있어도).
+    /// 붙을 때보다 조금 더 떨어져야 풀려서 깜빡이지 않음. 보스를 숨기지 않고, OccludedSilhouette가 기둥 속처럼 처리함
+    /// </summary>
+    void UpdateInsideBoss()
     {
-        ShowHidden();
-        Vector3 sight = chest - eye;
-        float length = sight.magnitude;
-        foreach (var b in BossTarget.All)
+        Vector3 eye = transform.position;
+        float keep = bossClearance + 0.4f, limit = InsideBoss ? keep : bossClearance;
+        bool inside = false;
+        int count = Physics.OverlapSphereNonAlloc(eye, keep, _near, obstacleMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count && !inside; i++)
         {
-            if (b == LockTarget || !b.TryGetComponent(out Collider body) || !body.enabled) continue;
-            bool blocks = body.bounds.SqrDistance(eye) < 0.8f * 0.8f
-                || body.Raycast(new Ray(eye, sight / length), out _, length);
-            if (!blocks) continue;
-            foreach (var r in b.GetComponentsInChildren<Renderer>())
-            {
-                if (r.forceRenderingOff) continue;
-                r.forceRenderingOff = true;
-                _hidden.Add(r);
-            }
+            var c = _near[i];
+            if (!c.GetComponentInParent<BossTarget>()) continue;
+            bool convex = !(c is MeshCollider mc) || mc.convex; // ClosestPoint는 볼록한 충돌체만
+            float gap = Vector3.Distance(eye, convex ? c.ClosestPoint(eye) : c.bounds.ClosestPoint(eye)); // 몸속이면 0
+            inside = gap < limit;
         }
-    }
-
-    void ShowHidden()
-    {
-        foreach (var r in _hidden)
-            if (r) r.forceRenderingOff = false;
-        _hidden.Clear();
+        InsideBoss = inside;
     }
 
     static Vector3 Flat(Vector3 v) { v.y = 0f; return v.sqrMagnitude > 0.0001f ? v.normalized : Vector3.forward; }
@@ -739,11 +741,59 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     Quaternion Rotation => Quaternion.Euler(_currentPitch, _currentYaw, 0f);
 
+    /// <summary>
+    /// 자유 시점에서 카메라가 캐릭터 몸(충돌 캡슐)에 붙지 않게 하고, 올려다볼수록 바닥 가까이 내려가며 뒤로 물러나게 함.
+    /// 시선은 기본적으로 회전 중심을 보되, 더 올려다볼 때는 캐릭터 가슴이 화면 아래 lowAnglePivotLine 위에 남는 만큼만 고개를 듦
+    /// </summary>
+    void KeepOutOfBody(ref Vector3 pos, ref Quaternion rot)
+    {
+        if (target == null) return;
+        float scale = Mathf.Max(target.lossyScale.x, target.lossyScale.z);
+        float radius = _body ? _body.radius * scale : 0.35f;
+        float height = _body ? _body.height * target.lossyScale.y : 1.8f;
+        float feet = FeetY;
+        float low = _currentPitch < 0f ? Mathf.SmoothStep(0f, 1f, -_currentPitch / Mathf.Max(1f, -lowestPitch)) : 0f;
+        Vector3 before = pos;
+
+        // 올려다볼수록 바닥(+groundClearance) 쪽으로 내려감
+        if (low > 0f)
+        {
+            float floor = GroundBelowPivot() + groundClearance;
+            pos.y = Mathf.Max(floor, Mathf.Lerp(pos.y, floor, low));
+        }
+
+        // 몸 겉면에서 bodyClearance, 그리고 낮은 각도에서는 lowAngleBackDistance까지 수평으로 물러남 (높이는 유지)
+        float bottom = feet + radius, top = Mathf.Max(bottom, feet + height - radius);
+        float dy = pos.y - Mathf.Clamp(pos.y, bottom, top);
+        float need = radius + bodyClearance;
+        float flat = Mathf.Abs(dy) < need ? Mathf.Sqrt(need * need - dy * dy) : 0f;
+        flat = Mathf.Max(flat, lowAngleBackDistance * low);
+        Vector3 side = new Vector3(pos.x - _pivot.x, 0f, pos.z - _pivot.z);
+        Vector3 back = Flat(_currentYaw) * -1f;
+        if (side.sqrMagnitude > 0.0001f && Vector3.Dot(side, back) > 0f) back = side.normalized;
+        if (side.magnitude < flat) pos = new Vector3(_pivot.x, pos.y, _pivot.z) + back * flat;
+
+        if ((pos - before).sqrMagnitude < 0.000001f) return; // 원래 궤도 그대로: 회전 중심을 정면으로 봄
+
+        Vector3 aim = -back;
+        float pivotUp = LockOnFraming.Elevation(pos, aim, _pivot);
+        Vector3 chest = new Vector3(_pivot.x, feet + 0.7f * height, _pivot.z);
+        float chestUp = LockOnFraming.Elevation(pos, aim, chest);
+        float fov = _cam ? _cam.fieldOfView : 60f;
+        float maxUp = LockOnFraming.KeepAbove(float.MaxValue, chestUp, fov, lowAnglePivotLine);
+        // 회전 중심을 보되 사용자가 더 올려다본 만큼은 따라감 (가슴이 화면 아래로 빠지지 않는 데까지)
+        float up = Mathf.Min(Mathf.Max(pivotUp, -_currentPitch), Mathf.Max(maxUp, pivotUp));
+        rot = Quaternion.Euler(-up, Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg, 0f);
+    }
+
+    static Vector3 Flat(float yawDegrees) => Quaternion.Euler(0f, yawDegrees, 0f) * Vector3.forward;
+
     void ApplyTransform(float dist)
     {
         Quaternion orbitRot = Rotation;
         Vector3 pos = _pivot + orbitRot * new Vector3(0f, 0f, -dist);
         Quaternion rot = orbitRot;
+        if (Application.isPlaying) KeepOutOfBody(ref pos, ref rot);
 
         // 락온 시점과 섞음
         if (_lockBlend > 0.001f)
