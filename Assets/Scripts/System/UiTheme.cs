@@ -304,6 +304,43 @@ public static class UiTheme
 
     static Texture2D _disc, _ring, _heart, _vignette;
 
+    // ───────────────────────── 리볼버 실린더 ─────────────────────────
+    /// <summary>약실 중심이 놓이는 반지름 (실린더 반지름 1 기준)</summary>
+    public const float ChamberOrbit = 0.57f;
+    /// <summary>약실 구멍 반지름 (실린더 반지름 1 기준)</summary>
+    public const float ChamberRadius = 0.235f;
+
+    static readonly Dictionary<int, Texture2D> _cylinders = new Dictionary<int, Texture2D>();
+
+    /// <summary>
+    /// 리볼버 실린더 몸통 (흰색, 색은 GUI.color로). 약실 구멍은 뚫려 있고,
+    /// 테두리에는 약실 사이마다 오목한 홈이 패여 있음. 첫 약실이 맨 위, 시계 방향
+    /// </summary>
+    public static Texture2D Cylinder(int chambers)
+    {
+        chambers = Mathf.Max(1, chambers);
+        if (_cylinders.TryGetValue(chambers, out var tex) && tex) return tex;
+        const int size = 256;
+        float aa = 2.4f / size;
+        tex = Picture(size, p =>
+        {
+            float d = 0.97f - p.magnitude; // 안쪽이 +
+            for (int i = 0; i < chambers; i++)
+            {
+                // y가 위쪽이므로 맨 위가 각도 0, 시계 방향으로 증가
+                float hole = i * Mathf.PI * 2f / chambers;
+                var at = new Vector2(Mathf.Sin(hole), Mathf.Cos(hole));
+                d = Mathf.Min(d, (p - at * ChamberOrbit).magnitude - ChamberRadius);
+                float flute = hole + Mathf.PI / chambers;
+                var notch = new Vector2(Mathf.Sin(flute), Mathf.Cos(flute));
+                d = Mathf.Min(d, (p - notch * 1.1f).magnitude - 0.27f); // 홈 깊이 약 0.14
+            }
+            return Mathf.Clamp01(d / aa + 0.5f);
+        });
+        _cylinders[chambers] = tex;
+        return tex;
+    }
+
     /// <summary>가장자리가 매끈한 흰 원</summary>
     public static Texture2D Disc => _disc ? _disc : _disc = Picture(64, p => Mathf.Clamp01((1f - p.magnitude) * 32f));
 

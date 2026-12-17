@@ -109,7 +109,7 @@ public class ElementalAmmo : MonoBehaviour
         float w = 54f * scale, h = 24f * scale, gap = 8f * scale;
         float totalWidth = _queue.Count * w + (_queue.Count - 1) * gap;
         float x = Screen.width - 44f * scale - totalWidth;
-        float y = Screen.height - 128f * scale;
+        float y = Screen.height - 160f * scale;
 
         var style = UiTheme.Style(UiTheme.Face.Black, 14f * scale, TextAnchor.MiddleCenter);
         for (int i = 0; i < _queue.Count; i++)

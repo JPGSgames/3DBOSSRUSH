@@ -747,37 +747,59 @@ public class PlayerGun : MonoBehaviour
         if (Event.current.type == EventType.Repaint) DrawAmmo(scale);
     }
 
+    // 탄 실린더 회전: 쏠 때마다 한 칸(360°/탄창)씩 돌아 다음 약실이 맨 위로 옴
+    int _shownAmmo = -1;
+    int _spins;          // 지금까지 돈 칸 수 (재장전해도 되돌리지 않음)
+    float _cylinderAngle;
+
+    static readonly Color CylinderColor = new Color32(196, 199, 206, 255); // 실린더 단색
+    static readonly Color HubColor = new Color32(226, 228, 233, 255);
+
     /// <summary>
-    /// 오른쪽 아래: 리볼버 실린더 모양 탄 표시. 남은 탄은 노란 칸, 쏜 칸은 빈 고리.
-    /// 그 왼쪽에 "남은 탄 / 탄창" 숫자, 재장전 중이면 숫자 대신 "재장전 중".
+    /// 오른쪽 아래: 리볼버 실린더 모양 탄 표시. 몸통은 단색, 탄이 든 약실은 노란 탄, 쏜 약실은 빈 구멍.
+    /// 쏠 때마다 실린더가 한 칸 돌아감. 그 왼쪽에 "남은 탄 / 탄창" 숫자, 재장전 중이면 "재장전 중".
     /// </summary>
     void DrawAmmo(float scale)
     {
-        float r = 30f * scale;
-        var center = new Vector2(Screen.width - 44f * scale - r, Screen.height - 30f * scale - r);
-        var plate = new Rect(center.x - r, center.y - r, r * 2f, r * 2f);
-        UiTheme.Draw(UiTheme.Grow(plate, 1.5f * scale), UiTheme.Disc, UiTheme.Fade(Color.white, 0.35f));
-        UiTheme.Draw(plate, UiTheme.Disc, new Color(UiTheme.Ink.r, UiTheme.Ink.g, UiTheme.Ink.b, 0.8f));
-
         int size = Mathf.Max(1, magazineSize);
-        float orbit = r * 0.6f, chamber = r * 0.25f;
-        for (int i = 0; i < size; i++)
-        {
-            // 맨 위 칸부터 시계 방향으로, 다음에 나갈 탄이 맨 위
-            float angle = i * Mathf.PI * 2f / size;
-            var at = center + new Vector2(Mathf.Sin(angle), -Mathf.Cos(angle)) * orbit;
-            var cell = new Rect(at.x - chamber, at.y - chamber, chamber * 2f, chamber * 2f);
-            if (i < _ammo)
-            {
-                UiTheme.Draw(UiTheme.Grow(cell, 1.2f * scale), UiTheme.Disc, UiTheme.Ink);
-                UiTheme.Draw(cell, UiTheme.Disc, IsReloading ? UiTheme.Fade(UiTheme.Accent, 0.75f) : UiTheme.Accent);
-            }
-            else UiTheme.Draw(cell, UiTheme.Ring, new Color(1f, 1f, 1f, 0.35f));
-        }
-        float hub = r * 0.13f;
-        UiTheme.Draw(new Rect(center.x - hub, center.y - hub, hub * 2f, hub * 2f), UiTheme.Disc, new Color(1f, 1f, 1f, 0.25f));
+        if (_shownAmmo < 0) _shownAmmo = _ammo;
+        if (_ammo < _shownAmmo) _spins += _shownAmmo - _ammo;
+        _shownAmmo = _ammo;
+        float step = 360f / size;
+        float target = -_spins * step;
+        // 빠르게 돌다가 살짝 감속하며 자리에 멈춤
+        _cylinderAngle = Mathf.Lerp(_cylinderAngle, target, 1f - Mathf.Exp(-22f * Time.unscaledDeltaTime));
+        if (Mathf.Abs(_cylinderAngle - target) < 0.05f) _cylinderAngle = target;
 
-        float right = plate.x - 14f * scale;
+        float r = 46f * scale;
+        var center = new Vector2(Screen.width - 40f * scale - r, Screen.height - 26f * scale - r);
+        var body = new Rect(center.x - r, center.y - r, r * 2f, r * 2f);
+
+        var oldMatrix = GUI.matrix;
+        GUIUtility.RotateAroundPivot(_cylinderAngle, center);
+        // 빈 약실이 어둡게 보이도록 몸통 뒤에 어두운 원, 그 위에 단색 몸통
+        UiTheme.Draw(UiTheme.Grow(body, -r * 0.175f), UiTheme.Disc, new Color(UiTheme.Ink.r, UiTheme.Ink.g, UiTheme.Ink.b, 0.85f));
+        UiTheme.Draw(body, UiTheme.Cylinder(size), CylinderColor);
+
+        // 탄: 맨 위 약실(_spins 번째)부터 시계 방향으로 남은 수만큼
+        float orbit = r * UiTheme.ChamberOrbit, round = r * UiTheme.ChamberRadius * 0.86f, primer = round * 0.38f;
+        Color brass = IsReloading ? UiTheme.Fade(UiTheme.Accent, 0.6f) : UiTheme.Accent;
+        for (int k = 0; k < _ammo; k++)
+        {
+            int chamber = (_spins + k) % size;
+            float angle = chamber * Mathf.PI * 2f / size;
+            var at = center + new Vector2(Mathf.Sin(angle), -Mathf.Cos(angle)) * orbit;
+            UiTheme.Draw(new Rect(at.x - round, at.y - round, round * 2f, round * 2f), UiTheme.Disc, brass);
+            UiTheme.Draw(new Rect(at.x - primer, at.y - primer, primer * 2f, primer * 2f), UiTheme.Disc, UiTheme.Fade(UiTheme.AccentDeep, brass.a));
+        }
+        GUI.matrix = oldMatrix;
+
+        // 가운데 축 (돌아도 같은 모양이라 회전 밖에서)
+        float hub = r * 0.2f, hubInner = r * 0.14f;
+        UiTheme.Draw(new Rect(center.x - hub, center.y - hub, hub * 2f, hub * 2f), UiTheme.Disc, new Color(0.62f, 0.64f, 0.68f));
+        UiTheme.Draw(new Rect(center.x - hubInner, center.y - hubInner, hubInner * 2f, hubInner * 2f), UiTheme.Disc, HubColor);
+
+        float right = body.x - 14f * scale;
         if (IsReloading)
         {
             var style = UiTheme.Style(UiTheme.Face.Black, 18f * scale, TextAnchor.MiddleRight);

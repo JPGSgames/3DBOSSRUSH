@@ -398,7 +398,7 @@ public class RandomSkill : MonoBehaviour
             : !mana ? "Q 스킬: 마나 절반 필요"
             : cost > 0 ? "Q 스킬 준비 (탄환 " + cost + "발)" : "Q 스킬 준비";
         var style = UiTheme.Style(UiTheme.Face.Bold, 15f * scale, TextAnchor.MiddleRight);
-        var rect = new Rect(Screen.width - 344f * scale, Screen.height - 182f * scale, 300f * scale, 24f * scale);
+        var rect = new Rect(Screen.width - 344f * scale, Screen.height - 212f * scale, 300f * scale, 24f * scale);
         Color color = cooling ? new Color(1f, 1f, 1f, 0.6f) : !mana ? UiTheme.Muted : UiTheme.Accent;
         UiTheme.Label(rect, text, style, color, 0.7f, 1f * scale);
     }
