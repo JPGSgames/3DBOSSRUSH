@@ -129,6 +129,10 @@ public class WormBoss : MonoBehaviour
     const int MaxJoints = 18;
     const float SampleStep = 0.25f;
     const float TouchRadius = 0.45f; // 플레이어 몸 반지름
+    /// <summary>입 끝의 위치와 입이 향한 방향 (소리지르는 효과용)</summary>
+    public Vector3 MouthPoint => _points[0] + _headFrame * Vector3.forward * MouthDepth;
+    public Vector3 MouthForward => _headFrame * Vector3.forward;
+
     float MouthDepth => 1.9f * scale;   // 모델의 입 가장자리: 머리 뼈에서 앞으로
     float MouthRadius => 1.3f * scale;  // 입이 벌어진 반지름
     const float FlopTime = 4f;       // 쫓아다니다 쓰러질 때 몸이 늘어지는 시간

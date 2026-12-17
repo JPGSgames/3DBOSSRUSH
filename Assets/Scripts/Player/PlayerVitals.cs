@@ -22,7 +22,9 @@ public class PlayerVitals : MonoBehaviour
     [Header("스태미나")]
     public float maxStamina = 90f;
     [Tooltip("슬라이딩 한 번에 쓰는 양. 가득 찼을 때 maxStamina ÷ slideCost번 이어서 쓸 수 있음")]
-    public float slideCost = 30f;
+    public float slideCost = 20f;
+    [Tooltip("점프할 때 드는 스태미나 (소량). 모자라도 점프는 됨")]
+    public float jumpCost = 8f;
     [Tooltip("쓴 뒤 다시 차오르기 시작할 때까지 (초). 슬라이딩을 이어 쓰는 간격(약 1.3초)보다 길어야 횟수가 제한됨")]
     public float staminaDelay = 1.5f;
     [Tooltip("1초에 차오르는 양")]
@@ -75,6 +77,7 @@ public class PlayerVitals : MonoBehaviour
     float _stamina;
     float _mana, _shownMana, _manaFlash;
     float _safeFor;       // 맞은 뒤 남은 무적 시간
+    float _slideSafeFor;  // 슬라이딩을 시작하고 남은 무적 시간 (충격파는 통하지 않음)
     float _staminaWait;   // 차오르기까지 남은 시간
     float _downFor;
     float _red;           // 쓰러지며 화면이 붉어진 정도 (0~1)
@@ -109,12 +112,15 @@ public class PlayerVitals : MonoBehaviour
         if (_edge) Destroy(_edge);
     }
 
+    /// <summary>seconds초 동안 피해를 안 받음 (이미 더 긴 무적이면 그대로)</summary>
+    public void GrantSafe(float seconds) => _slideSafeFor = Mathf.Max(_slideSafeFor, seconds);
+
     /// <summary>피해를 받음. 무적 시간이거나 쓰러졌거나 메뉴 · 연출 중이면 무시하고 false</summary>
     /// <param name="pushed">맞고 밀려나는 쪽. 큰 공격이면 이 방향으로 날아감</param>
     /// <param name="heavy">날아갔다가 일어나는 큰 공격인지</param>
-    public bool TakeHit(int damage, Vector3 pushed = default, bool heavy = false)
+    public bool TakeHit(int damage, Vector3 pushed = default, bool heavy = false, bool ignoreSlideSafe = false)
     {
-        if (damage <= 0 || IsDead || Knocked || _safeFor > 0f || GameMenu.IsOpen) return false;
+        if (damage <= 0 || IsDead || Knocked || _safeFor > 0f || (_slideSafeFor > 0f && !ignoreSlideSafe) || GameMenu.IsOpen) return false;
         // 마법 빔을 쓰는 동안은 받는 피해가 줄고(75% 감소) 날아가지도 않음 (스킬이 끊기지 않게)
         if (BeamSkill.AnyActive)
         {
@@ -210,6 +216,13 @@ public class PlayerVitals : MonoBehaviour
     }
 
     /// <summary>스태미나를 조금씩 씀 (달리기 · 지렁이에 매달리기). 다 떨어졌으면 쓰지 않고 막대를 깜빡이며 false</summary>
+    /// <summary>점프: 스태미나를 조금 쓰고, 스태미나가 다시 차기 시작하기까지의 대기 시간을 처음부터 다시 셈 (모자라도 점프는 막지 않음)</summary>
+    public void SpendJump()
+    {
+        _stamina = Mathf.Max(0f, _stamina - jumpCost);
+        _staminaWait = staminaDelay;
+    }
+
     public bool DrainStamina(float amount)
     {
         if (_stamina <= 0.01f)
@@ -232,6 +245,7 @@ public class PlayerVitals : MonoBehaviour
         _shownStamina = _stamina;
         _poisonLeft = _poisonTick = 0f;
         _poisonDamage = 0;
+        _slideSafeFor = 0f;
         _safeFor = _staminaWait = _downFor = _trailWait = _hitFlash = _emptyFlash = _red = 0f;
         _knockFor = -1f;
         EnableBeam(!IsDead);
@@ -249,6 +263,7 @@ public class PlayerVitals : MonoBehaviour
         float dt = Time.deltaTime;
         UpdatePoison(dt);
         _safeFor = Mathf.Max(0f, _safeFor - dt);
+        _slideSafeFor = Mathf.Max(0f, _slideSafeFor - dt);
         _hitFlash = Mathf.MoveTowards(_hitFlash, 0f, dt / FlashTime);
         _emptyFlash = Mathf.MoveTowards(_emptyFlash, 0f, dt / FlashTime);
 

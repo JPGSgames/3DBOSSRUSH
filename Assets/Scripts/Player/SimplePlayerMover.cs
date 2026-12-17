@@ -93,7 +93,9 @@ public class SimplePlayerMover : MonoBehaviour
     [Tooltip("이동 키를 누른 채 일어서며 달려 나가는 시간 (초)")]
     public float standRunTime = 0.35f;
     [Tooltip("다 일어선 뒤(점프로 끊었으면 끊은 뒤) 다시 쓸 수 있을 때까지 (초)")]
-    public float slideCooldown = 0.3f;
+    public float slideCooldown = 0.2f;
+    [Tooltip("슬라이딩을 시작하고 이만큼(초) 동안은 피해를 안 받음")]
+    public float slideInvincible = 0.2f;
     [Tooltip("미끄러지는 동안의 충돌 높이 (m). 반지름의 두 배보다 낮아지지 않음")]
     public float slideHeight = 1f;
     [Tooltip("슬라이딩 방향으로 몸이 도는 속도 (도/초)")]
@@ -393,6 +395,7 @@ public class SimplePlayerMover : MonoBehaviour
         _dodgeTime = 0f;
         _rising = false;
         JustDodged = true;
+        if (_vitals) _vitals.GrantSafe(slideInvincible);
         Sliding = _launching = false;
         _turnVelocity = 0f;
         Vector3 dir = Pushing ? wanted.normalized : transform.forward; // 안 누르면 몸이 보는 쪽 (락온 중에도)
@@ -509,6 +512,7 @@ public class SimplePlayerMover : MonoBehaviour
         JustJumped = true;
         Sliding = _launching = false;
         _verticalVelocity = JumpVelocity;
+        if (_vitals) _vitals.SpendJump();
         _airEntrySpeed = _speed;
         _jumpPressedAt = -1f;
         _groundedAt = -10f; // 공중에서 한 번 더 뛰지 못하게
