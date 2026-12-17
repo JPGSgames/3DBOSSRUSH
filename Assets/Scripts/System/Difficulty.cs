@@ -33,10 +33,15 @@ public static class Difficulty
         }
     }
 
-    /// <summary>어려움 이상 (매우 어려움은 어려움과 같은 보스 능력치에 지렁이가 두 마리)</summary>
+    /// <summary>매우 어려움 (새 패턴 · 따라가는 경고 원 · 더 큰 몸)</summary>
+    public static bool VeryHard => Current == Level.VeryHard;
+    /// <summary>몸샷이 경직 게이지를 채우는 배율 (매우 어려움 0.8배, 임시 값. 헤드샷은 그대로)</summary>
+    public static float BodyStunScale => VeryHard ? 0.8f : 1f;
+    /// <summary>보스 몸 크기 배율 (모든 난이도 1배. 난이도별로 키우고 싶으면 여기서)</summary>
+    public static float BossSize => 1f;
+
+    /// <summary>어려움 이상 (매우 어려움은 지금은 어려움과 모든 값이 똑같음)</summary>
     public static bool Hard => Current >= Level.Hard;
-    /// <summary>지렁이가 두 마리인 난이도</summary>
-    public static bool TwoWorms => Current == Level.VeryHard;
 
     public static string Name(Level level) =>
         level == Level.Easy ? "쉬움" : level == Level.Hard ? "어려움" : level == Level.VeryHard ? "매우 어려움" : "보통";
@@ -45,24 +50,24 @@ public static class Difficulty
         Current == Level.Easy ? easy : Current == Level.Normal ? normal : Current == Level.Hard ? hard : veryHard;
     static float Pick(float easy, float normal, float hard) => Pick(easy, normal, hard, hard);
 
-    /// <summary>보스 패턴 · 공격 속도 (쉬움 33% 느림 · 어려움 33% 빠름)</summary>
-    public static float BossSpeed => Pick(0.67f, 1f, 1.33f);
+    /// <summary>보스 패턴 · 공격 속도 (쉬움 33% 느림 · 어려움 33% 빠름 · 매우 어려움 40% 빠름)</summary>
+    public static float BossSpeed => Pick(0.67f, 1f, 1.33f, 1.4f);
     /// <summary>보스가 플레이어에게 주는 피해 (쉬움 33% 감소 · 어려움 33% 증가)</summary>
     public static float BossDamage => Pick(0.67f, 1f, 1.33f);
     /// <summary>기절(경직) 게이지가 차야 하는 양 (쉬움 33% 감소 · 어려움 33% 증가)</summary>
     public static float StunThreshold => Pick(0.67f, 1f, 1.33f);
-    /// <summary>보스 체력 (어려움 50% 증가)</summary>
-    public static float BossHealth => Pick(1f, 1f, 1.5f);
-    /// <summary>Q 스킬을 쓰려고 바치는 탄환 수 (쉬움 없음 · 보통 2 · 어려움 · 매우 어려움 4)</summary>
-    public static int SkillAmmoCost => Current == Level.Easy ? 0 : Current >= Level.Hard ? 4 : 2;
-    /// <summary>Q 스킬 쿨타임 (초): 쉬움 없음 · 보통 10 · 어려움 15 · 매우 어려움 20</summary>
-    public static float SkillCooldown => Pick(0f, 10f, 15f, 20f);
+    /// <summary>보스 체력 (어려움 50% 증가 · 매우 어려움 2배)</summary>
+    public static float BossHealth => Pick(1f, 1f, 1.5f, 2f);
+    /// <summary>Q 스킬을 쓰려고 바치는 탄환 수 (모든 난이도에서 없음)</summary>
+    public static int SkillAmmoCost => 0;
+    /// <summary>Q 스킬 쿨타임 (초): 쉬움 없음 · 보통 10 · 어려움 · 매우 어려움 15</summary>
+    public static float SkillCooldown => Pick(0f, 10f, 15f);
     /// <summary>회복 아이템이 되찾아 주는 플레이어 최대 체력의 비율 (쉬움 25% · 보통 25% · 어려움 15%)</summary>
     public static float PickupHeal => Pick(0.25f, 0.25f, 0.15f);
     /// <summary>Q 스킬의 "내 체력 회복"이 되찾아 주는 최대 체력의 비율 (쉬움 25% · 보통 25% · 어려움 15%)</summary>
     public static float SkillHeal => Pick(0.25f, 0.25f, 0.15f);
     /// <summary>보스를 총으로 한 번 맞힐 때 차는 마나 (최대 마나의 %, 난이도가 오를수록 적게)</summary>
-    public static float ManaPerHit => Pick(12f, 8f, 6f, 4f);
+    public static float ManaPerHit => Pick(12f, 8f, 6f);
     /// <summary>Q 스킬을 쓸 때마다 드는 마나 (최대 마나의 비율, 난이도와 상관없이 절반)</summary>
     public const float SkillManaCost = 0.5f;
     /// <summary>보스가 몸샷을 맞아도 화상 · 출혈 도트 피해를 받는지 (어려움은 안 받음)</summary>

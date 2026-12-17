@@ -67,43 +67,11 @@ public class GameMenu : MonoBehaviour
         GameSettings.Load();
         GameSettings.Apply(_camera);
         _initialState = Capture();
-        Difficulty.Changed += ApplyWorms;
-        ApplyWorms();
         SetScreen(Screen_.Main);
-    }
-
-    string _mainWormName;   // 매우 어려움이 아닐 때의 첫 지렁이 이름
-
-    const float SecondWormGap = 17f;   // 두 지렁이 사이 간격 (m, 임시 값)
-
-    /// <summary>매우 어려움이면 두 번째 지렁이를 켜고(플레이어를 중심으로 돌린 자리), 아니면 끔</summary>
-    void ApplyWorms()
-    {
-        var second = WormBoss.Second;
-        var main = WormBoss.Main;
-        if (!second || !main) return;
-        bool want = Difficulty.TwoWorms;
-        // 매우 어려움에서는 두 지렁이가 이름을 가짐 (체력바에 나옴)
-        if (_mainWormName == null) _mainWormName = main.Target.bossName;
-        main.Target.bossName = want ? "인직 지렁이" : _mainWormName;
-        if (second.TryGetComponent(out BossTarget secondTarget)) secondTarget.bossName = "민수 지렁이";
-        if (want == second.activeSelf) return;
-        if (want)
-        {
-            // 첫 지렁이 옆(플레이어가 보는 쪽에서 오른쪽)에 나란히 세움. 연출에서 둘이 함께 솟음
-            Vector3 origin = _player ? _player.transform.position : Vector3.zero;
-            Vector3 to = main.transform.position - origin;
-            to.y = 0f;
-            Vector3 side = Vector3.Cross(Vector3.up, to.sqrMagnitude > 0.01f ? to.normalized : Vector3.forward);
-            second.transform.SetPositionAndRotation(main.transform.position + side * SecondWormGap, main.transform.rotation);
-        }
-        second.SetActive(want);
-        if (want && second.TryGetComponent(out WormBoss worm)) worm.Stand();   // 서 있는 모습으로 시작 (Hide로 숨기면 등장 연출을 받는 첫 지렁이만 다시 나타남)
     }
 
     void OnDestroy()
     {
-        Difficulty.Changed -= ApplyWorms;
         Time.timeScale = 1f;
         IsOpen = false;
     }
@@ -218,6 +186,7 @@ public class GameMenu : MonoBehaviour
         cc.enabled = true;
         _vitals.SetDamage(data.playerDamage);   // 체력 · 스태미나 · 마나도 같이 처음 값으로
         // 총(탄창 · 재장전 · 속성 탄환)과 Q 스킬(쿨타임 · 분신 · 시간 정지)도 처음 상태로
+        AcidShot.ClearAll();
         if (_player.TryGetComponent(out PlayerGun gun)) gun.ResetState();
         if (_player.TryGetComponent(out RandomSkill skill)) skill.ResetState();
 
@@ -293,9 +262,8 @@ public class GameMenu : MonoBehaviour
         Restore(_initialState);
 
         // 게임 시작 전에 총 컷신 → 보스 등장 연출 → 플레이 시작
-        var worm = WormBoss.Main ? WormBoss.Main : FindFirstObjectByType<WormBoss>();
+        var worm = FindFirstObjectByType<WormBoss>();
         if (worm) worm.Hide(); // 총 컷신 뒤로 보이지 않게
-        if (WormBoss.Second && WormBoss.Second.activeSelf && WormBoss.Second.TryGetComponent(out WormBoss second)) second.Hide(); // 등장 연출에서 첫 지렁이와 함께 솟음
         PlayIntro(() => PlayBossEntrance(worm));
     }
 
@@ -303,7 +271,7 @@ public class GameMenu : MonoBehaviour
     void Retry()
     {
         Restore(_initialState);
-        FaceBoss(WormBoss.Main ? WormBoss.Main : FindFirstObjectByType<WormBoss>());
+        FaceBoss(FindFirstObjectByType<WormBoss>());
         StartPlaying();
     }
 
@@ -334,8 +302,7 @@ public class GameMenu : MonoBehaviour
         SetScreen(Screen_.Cutscene);
         FaceBoss(worm); // 연출이 끝나면 이 시점에서 시작
         var cam = _camera ? _camera.GetComponent<Camera>() : Camera.main;
-        var second = WormBoss.Second && WormBoss.Second.activeSelf ? WormBoss.Second.GetComponent<WormBoss>() : null;
-        if (BossEntrance.Play(cam, _player.transform, worm, second, StartPlaying)) Time.timeScale = 1f; // 돌 · 먼지가 움직이게
+        if (BossEntrance.Play(cam, _player.transform, worm, StartPlaying)) Time.timeScale = 1f; // 돌 · 먼지가 움직이게
         else StartPlaying();
     }
 
