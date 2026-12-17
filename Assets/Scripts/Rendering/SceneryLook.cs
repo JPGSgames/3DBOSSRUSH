@@ -58,7 +58,7 @@ public class SceneryLook : ScriptableObject
     [Header("6. 풍경 색 흔들림 (크레파스)")]
     public bool colorVariation = true;
     [Tooltip("한 면 안의 따뜻한 곳 · 차가운 곳 · 바랜 곳을 획 모양으로 덧칠하는 세기")]
-    [Range(0f, 1.5f)] public float variationStrength = 1.1f;
+    [Range(0f, 1.5f)] public float variationStrength = 0.8f;
     [Tooltip("덧칠한 획이 시작하는 가장자리 선의 세기")]
     [Range(0f, 1.5f)] public float overpaintEdge = 1f;
 
@@ -88,15 +88,15 @@ public class SceneryLook : ScriptableObject
     public bool grade = true;
     [Range(0f, 1f)] public float gradeStrength = 1f;
     [Tooltip("그림자는 보랏빛, 밝은 곳은 호박빛으로 나누는 세기")]
-    [Range(0f, 1f)] public float gradeWarm = 0.9f;
-    [Range(-0.4f, 0.6f)] public float gradeSaturation = 0.2f;
+    [Range(0f, 1f)] public float gradeWarm = 0.65f;
+    [Range(-0.4f, 0.6f)] public float gradeSaturation = 0.15f;
     [Tooltip("검정이 먼지 낀 갈색으로 떠오르는 정도")]
-    [Range(0f, 0.15f)] public float gradeFade = 0.06f;
-    [Range(-0.3f, 0.5f)] public float gradeContrast = 0.1f;
+    [Range(0f, 0.15f)] public float gradeFade = 0.045f;
+    [Range(-0.3f, 0.5f)] public float gradeContrast = 0.075f;
     [Tooltip("화면 테두리가 따뜻한 갈색으로 어두워지는 세기")]
-    [Range(0f, 1f)] public float gradeVignette = 0.55f;
+    [Range(0f, 1f)] public float gradeVignette = 0.4f;
     [Tooltip("위쪽에서 번지는 노을빛")]
-    [Range(0f, 1f)] public float gradeGlow = 0.8f;
+    [Range(0f, 1f)] public float gradeGlow = 0.6f;
 
     /// <summary>안 하나로 크레파스 값(6~10번 효과)을 채움. 1~5번(PR 43 효과)은 건드리지 않음</summary>
     [ContextMenu("Preset: Off")] void PresetOff() => ApplyPreset("Off");
@@ -132,11 +132,12 @@ public class SceneryLook : ScriptableObject
                 break;
             case "C": // 노을빛 따뜻한 종말 색 보정까지 강하게
                 l.colorVariation = l.midTone = l.wax = l.paper = l.grade = true;
-                l.variationStrength = 1.1f; l.overpaintEdge = 1.0f;
+                // 색감 약화 (2026-12-17): 색 흔들림 1.1 → 0.8, 보정 따뜻함 0.9 → 0.65, 채도 0.2 → 0.15, 바랜 검정 0.06 → 0.045, 대비 0.1 → 0.075, 테두리 0.55 → 0.4, 노을 번짐 0.8 → 0.6
+                l.variationStrength = 0.8f; l.overpaintEdge = 1.0f;
                 l.midToneStrength = 1.0f; l.midToneWidth = 0.20f;
                 l.waxStrength = 0.9f; l.waxGap = 0.26f; l.waxStrokeScale = 1f;
                 l.paperStrength = 0.9f;
-                l.gradeWarm = 0.9f; l.gradeSaturation = 0.2f; l.gradeFade = 0.06f; l.gradeContrast = 0.1f; l.gradeVignette = 0.55f; l.gradeGlow = 0.8f;
+                l.gradeWarm = 0.65f; l.gradeSaturation = 0.15f; l.gradeFade = 0.045f; l.gradeContrast = 0.075f; l.gradeVignette = 0.4f; l.gradeGlow = 0.6f;
                 break;
         }
     }
