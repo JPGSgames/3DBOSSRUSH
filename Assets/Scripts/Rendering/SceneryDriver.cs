@@ -13,6 +13,12 @@ public class SceneryDriver : MonoBehaviour
     static readonly int Main = Shader.PropertyToID("_SceneryMain");
     // x: 선 두께(px), y: 옅어지기 시작(m), z: 사라짐(m)
     static readonly int Line = Shader.PropertyToID("_SceneryLine");
+    // 크레파스 룩: 풍경 결(전역)과 화면 패스(머티리얼)
+    static readonly int CrayonMain = Shader.PropertyToID("_CrayonMain");
+    static readonly int CrayonLook = Shader.PropertyToID("_CrayonLook");
+    static readonly int PaperParams = Shader.PropertyToID("_PaperParams");
+    static readonly int GradeA = Shader.PropertyToID("_GradeA");
+    static readonly int GradeB = Shader.PropertyToID("_GradeB");
 
     // 모서리를 찾는 셰이더가 읽을 깊이 · 법선을 만들도록 요청만 하는 패스
     class RequestNormals : ScriptableRenderPass
@@ -28,6 +34,7 @@ public class SceneryDriver : MonoBehaviour
 
     SceneryLook _look;
     RequestNormals _request;
+    CrayonScreen _screen;
     Bloom _bloom;
     Transform _air;       // 빛줄기 · 번짐 · 먼지
     Material _shaftMaterial, _dustMaterial, _glowMaterial;
@@ -50,6 +57,7 @@ public class SceneryDriver : MonoBehaviour
     {
         RenderPipelineManager.beginCameraRendering -= OnCamera;
         Shader.SetGlobalVector(Main, Vector4.zero);
+        Shader.SetGlobalVector(CrayonMain, Vector4.zero);
     }
 
     void Start()
@@ -64,9 +72,20 @@ public class SceneryDriver : MonoBehaviour
 
     void OnCamera(ScriptableRenderContext context, Camera camera)
     {
-        if (camera.cameraType != CameraType.Game || !(_look && (_look.lines || _look.surface))) return;
+        if (camera.cameraType != CameraType.Game || !_look) return;
         var renderer = camera.GetUniversalAdditionalCameraData().scriptableRenderer;
-        renderer?.EnqueuePass(_request ??= new RequestNormals());
+        if (renderer == null) return;
+        if (_look.lines || _look.surface) renderer.EnqueuePass(_request ??= new RequestNormals());
+        if (_look.paper || _look.grade)
+        {
+            if (_screen == null)
+            {
+                var shader = Resources.Load<Shader>("CrayonScreen");
+                var tex = Resources.Load<Texture>("Crayon/Paper");
+                if (shader && tex) _screen = new CrayonScreen(shader, tex);
+            }
+            if (_screen != null) renderer.EnqueuePass(_screen);
+        }
     }
 
     /// <summary>설정을 지금 바로 반영 (LateUpdate에서 매 프레임, 캡처 도구에서는 직접)</summary>
@@ -79,6 +98,19 @@ public class SceneryDriver : MonoBehaviour
             _look.lines ? _look.lineStrength : 0f,
             _look.surface ? _look.edgeWear : 0f));
         Shader.SetGlobalVector(Line, new Vector4(_look.lineWidth, _look.lineFadeStart, _look.lineFadeEnd, 0f));
+        Shader.SetGlobalVector(CrayonMain, new Vector4(
+            _look.colorVariation ? _look.variationStrength : 0f,
+            _look.midTone ? _look.midToneStrength : 0f,
+            _look.wax ? _look.waxStrength : 0f,
+            _look.waxGap));
+        Shader.SetGlobalVector(CrayonLook, new Vector4(_look.overpaintEdge, _look.paperBrightness, _look.midToneWidth, _look.waxStrokeScale));
+        if (_screen != null)
+        {
+            var m = _screen.material;
+            m.SetVector(PaperParams, new Vector4(_look.paper ? _look.paperStrength : 0f, _look.paperScale, 0f, 0f));
+            m.SetVector(GradeA, new Vector4(_look.grade ? _look.gradeStrength : 0f, _look.gradeWarm, _look.gradeSaturation, _look.gradeFade));
+            m.SetVector(GradeB, new Vector4(_look.gradeVignette, _look.gradeGlow, _look.gradeContrast, 0f));
+        }
 
         if (_look.ambientOcclusion && _look.ambientOcclusion.isActive != _look.corners)
             _look.ambientOcclusion.SetActive(_look.corners);

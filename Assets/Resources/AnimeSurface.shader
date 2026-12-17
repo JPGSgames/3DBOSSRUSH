@@ -53,6 +53,8 @@ Shader "Stylized/AnimeSurface"
         [NoScaleOffset][Normal] _BandNormal ("Frieze normal", 2D) = "bump" {}
         _SceneryBandY ("Frieze center height (m)", Float) = 0
         _SceneryBandHeight ("Frieze height (m), 0 = none", Float) = 0
+        [NoScaleOffset] _CrayonTex ("Crayon grain (R tooth, G/B strokes, A fibres)", 2D) = "gray" {}
+        _CrayonTile ("Crayon grain tile (m)", Float) = 3
     }
 
     SubShader
@@ -84,6 +86,7 @@ Shader "Stylized/AnimeSurface"
             float _OutlineMinPx, _OutlineMaxPx, _OutlineSmooth;
             float _SceneryKind, _SceneryTile, _SceneryContrast, _SceneryRelief, _SceneryBrush;
             float _SceneryBandY, _SceneryBandHeight;
+            float _CrayonTile;
             // URP Lit의 그림자 · 깊이 패스가 읽는 값
             float _Cutoff;
         CBUFFER_END
@@ -153,11 +156,15 @@ Shader "Stylized/AnimeSurface"
                 float3 bumped = 0;
             #if defined(_SCENERY)
                 bool painted = _SceneryMain.x < 0.5;
+                Scenery stone = (Scenery)0;
                 if (painted)
                 {
                     float3 gn = normalize(front ? input.normalWS : -input.normalWS);
-                    Scenery stone = SampleScenery(input.positionWS, gn);
+                    stone = SampleScenery(input.positionWS, gn);
                     albedo = _BaseColor.rgb * stone.tone;
+                    // 크레파스: 색 흔들림 (획 모양으로 덧칠한 따뜻한 · 차가운 색, 바랜 곳)
+                    albedo *= stone.tint;
+                    albedo = lerp(albedo, lerp(albedo, Luma(albedo).xxx, 0.55) * 1.04, stone.faded * 0.6);
                     brush = stone.brush;
                     brushed = _SceneryBrush;
                     bumped = stone.normal - gn;
@@ -177,9 +184,27 @@ Shader "Stylized/AnimeSurface"
                             * smoothstep(0.3, 0.7, light.shadowAttenuation + stroke * 0.6);
 
                 half3 lightColor = min(light.color, half3(1.1, 1.1, 1.1));
-                half3 tint = lerp(_ShadeColor.rgb * (1 + stroke * 0.55), half3(1, 1, 1), lit) * lightColor;
+                half3 shadeC = _ShadeColor.rgb * (1 + stroke * 0.55);
+                half midMask = 0;
+            #if defined(_SCENERY)
+                // 중간 명암: 그림자 안에 한 단계 밝은 톤이 획 모양(빗금)으로 칠해짐. 명암 경계에 가까울수록 빽빽하고 멀수록 성김
+                if (painted && _CrayonMain.y > 0)
+                {
+                    float w = _CrayonLook.z;
+                    float dens = smoothstep(_ShadeThreshold - w * 2.2, _ShadeThreshold + 0.02, ndl);
+                    // 날아온 그림자(해를 마주 보는데 가려진 곳)는 경계까지의 거리를 몰라 중간 밀도
+                    float cast = saturate(ndl - _ShadeThreshold) * (1 - smoothstep(0.3, 0.7, light.shadowAttenuation));
+                    dens = max(dens, cast * 0.25);
+                    midMask = smoothstep(0.46, 0.56, stone.hatch + dens * 0.55 - 0.27) * (1 - lit) * _CrayonMain.y * stone.nearS;
+                }
+            #endif
+                half3 midC = lerp(shadeC, half3(1, 1, 1), 0.4);
+                half3 tint = lerp(lerp(shadeC, midC, saturate(midMask)), half3(1, 1, 1), lit) * lightColor;
                 half3 sky = SampleSH(n);
                 half3 color = albedo * lerp(tint, tint + sky, _Ambient);
+            #if defined(_SCENERY)
+                if (painted) color = CrayonWax(color, lit, stone);
+            #endif
 
                 // 테두리 빛: 그림자 쪽에서도 보이도록 조금은 남김
                 float rim = smoothstep(1 - _RimPower, 1 - _RimPower + 0.08, 1 - saturate(dot(n, v)));
