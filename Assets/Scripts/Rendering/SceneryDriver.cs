@@ -125,6 +125,9 @@ public class SceneryDriver : MonoBehaviour
         var key = (_look.archPosition, _look.shaftDirection, _look.shaftLength, _look.archWidth, _look.dustCount, _look.glowPosition);
         if (!_air || !key.Equals(_built)) { Build(); _built = key; }
         if (_air.gameObject.activeSelf != _look.shafts) _air.gameObject.SetActive(_look.shafts);
+        // 빛줄기만 따로 끔 (먼지 · 통로 끝 번짐은 그대로)
+        var beams = _air.Find("Shafts");
+        if (beams && beams.gameObject.activeSelf != _look.shaftBeams) beams.gameObject.SetActive(_look.shaftBeams);
         if (_shaftMaterial) _shaftMaterial.SetFloat("_Intensity", 0.36f * _look.shaftStrength);
     }
 

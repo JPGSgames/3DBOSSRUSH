@@ -22,6 +22,8 @@ public class SceneryLook : ScriptableObject
 
     [Header("3. 빛줄기 · 먼지")]
     public bool shafts = true;
+    [Tooltip("아치 입구 양옆으로 비스듬히 뻗는 빛줄기 (먼지 · 통로 끝 빛 번짐은 위 체크를 따로 씀). 사용자 요청으로 기본값 끔, 다시 켜려면 체크")]
+    public bool shaftBeams = false;
     [Range(0f, 2f)] public float shaftStrength = 1f;
     [Range(0, 600)] public int dustCount = 220;
     [Tooltip("아치 입구(빛이 들어오는 곳)의 가운데")]
