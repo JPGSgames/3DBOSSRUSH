@@ -83,11 +83,11 @@ public class SimplePlayerMover : MonoBehaviour
     [Tooltip("낮게 미끄러지는 시간 (초)")]
     public float slideTime = 0.6f;
     [Tooltip("미끄러짐의 가장 빠른 속도 (m/s)")]
-    public float slideSpeed = 12f;
+    public float slideSpeed = 14.4f;
     [Tooltip("지금 속도에서 slideSpeed까지 붙는 시간 (초)")]
     public float slideKickTime = 0.1f;
     [Tooltip("미끄러짐이 끝날 때의 속도 (m/s). slideSpeed에서 고르게 줄어듦")]
-    public float slideEndSpeed = 6f;
+    public float slideEndSpeed = 7.2f;
     [Tooltip("멈춰 서며 일어서는 시간 (초)")]
     public float standTime = 0.4f;
     [Tooltip("이동 키를 누른 채 일어서며 달려 나가는 시간 (초)")]

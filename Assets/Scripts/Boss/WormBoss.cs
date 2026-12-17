@@ -193,37 +193,28 @@ public class WormBoss : MonoBehaviour
     Mesh _starMesh;
     float _starShow;
 
-    /// <summary>처음부터 있던 지렁이</summary>
-    public static WormBoss Main { get; private set; }
-    /// <summary>매우 어려움에서 쓰는 두 번째 지렁이. 평소에는 꺼져 있는 복사본 (게임 오브젝트)</summary>
-    public static GameObject Second { get; private set; }
-    static bool _cloning;
+    // 난이도에 따라 몸 크기가 바뀜: 처음 값을 기억해 두고 거기에 배율을 곱함
+    WormChase _chase;
+    float _baseScale;
+    Vector3 _model0;
+    float _body0, _eye0, _stand0, _head0, _thrash0;
 
-    /// <summary>
-    /// 두 번째 지렁이를 미리 만들어 둠: 아직 아무것도 손대지 않은 이 순간(Awake 맨 앞)에 꺼진 부모 아래로 복사하면
-    /// 복사본의 Awake가 돌지 않아, 켤 때 처음부터 똑같이 준비됨. 켜고 끄는 것은 GameMenu가 난이도에 맞춰 함
-    /// </summary>
-    void MakeSecond()
+    void ApplyScale()
     {
-        _cloning = true;
-        var holder = new GameObject("DormantWorm");
-        holder.SetActive(false);
-        var copy = Instantiate(gameObject, holder.transform);
-        copy.name = name + " 2";
-        copy.SetActive(false);
-        copy.transform.SetParent(transform.parent, true);
-        Destroy(holder);
-        Second = copy;
-        _cloning = false;
+        if (_baseScale <= 0f || !model) return;
+        float s = _baseScale * Difficulty.BossSize;
+        scale = s;
+        model.localScale = _model0 * s;
+        bodyRadius = _body0 * s;
+        eyeRadius = _eye0 * s;
+        standLength = Mathf.Min(_stand0 * s, Mathf.Max(_stand0, maxStandLength));
+        headPartLength = _head0 * s;
+        thrashWidth = _thrash0 * s;
+        if (TryGetComponent(out WormBurrow burrow)) burrow.Rescale(s);
     }
 
     void Awake()
     {
-        if (!_cloning && !Main)
-        {
-            Main = this;
-            MakeSecond();
-        }
         Target = GetComponent<BossTarget>();
         Target.useBodyTilt = false;
         _hole = GetComponent<WormHole>();
@@ -239,14 +230,16 @@ public class WormBoss : MonoBehaviour
         }
 
         // 크게: 모델을 키우고 몸 크기에 딸린 값도 같이 (뼈 사이 거리는 키운 모델에서 잼)
-        if (model && scale > 0f && !Mathf.Approximately(scale, 1f))
+        if (model && scale > 0f)
         {
-            model.localScale *= scale;
-            bodyRadius *= scale;
-            eyeRadius *= scale;
-            standLength = Mathf.Min(standLength * scale, Mathf.Max(standLength, maxStandLength));
-            headPartLength *= scale;
-            thrashWidth *= scale;
+            _baseScale = scale;
+            _model0 = model.localScale;
+            _body0 = bodyRadius;
+            _eye0 = eyeRadius;
+            _stand0 = standLength;
+            _head0 = headPartLength;
+            _thrash0 = thrashWidth;
+            ApplyScale();
         }
 
         // 등장할 때 솟구치는 높이(서 있는 길이의 1.3배)까지 담을 만큼
@@ -275,6 +268,7 @@ public class WormBoss : MonoBehaviour
         Target.Damaged += OnDamaged;
         Target.Restored += OnRestored;
         Target.Struck += OnStruck;
+        Difficulty.Changed += ApplyScale;
     }
 
     void OnDisable()
@@ -282,6 +276,7 @@ public class WormBoss : MonoBehaviour
         Target.Damaged -= OnDamaged;
         Target.Restored -= OnRestored;
         Target.Struck -= OnStruck;
+        Difficulty.Changed -= ApplyScale;
     }
 
     // ───────────────────────── 상태 ─────────────────────────
@@ -980,7 +975,13 @@ public class WormBoss : MonoBehaviour
             away += ahead.normalized;
         }
         else if (erupted && fromHole.sqrMagnitude > 0.01f) away = fromHole.normalized;
-        _vitals.TakeHit(Mathf.RoundToInt(touchDamage * strike * Difficulty.BossDamage), away, charged || erupted);
+        int touch = Mathf.RoundToInt(touchDamage * strike * Difficulty.BossDamage);
+        if (_vitals.TakeHit(touch, away, charged || erupted))
+        {
+            if (!_chase) _chase = GetComponent<WormChase>();
+            string how = charged ? "돌진에 부딪힘" : erupted ? "솟아오르는 몸에 맞음" : "몸에 스침";
+            Debug.Log($"[보스 피해] {how} / 패턴: {(_chase ? _chase.PatternName : "?")} / 피해 {touch}");
+        }
     }
 
     /// <summary>플레이어가 마디(a–b)에 파고든 만큼의 수평 방향</summary>

@@ -46,12 +46,26 @@ public class WormBurrow : MonoBehaviour
         _warnFill = Mathf.Clamp01(fill);
     }
 
+    float _usedScale;
+
+    /// <summary>보스 몸 크기가 바뀌면(난이도) 흙더미 · 경고 원도 같은 비율로</summary>
+    public void Rescale(float scale)
+    {
+        if (_usedScale <= 0f || scale <= 0f) return;
+        float r = scale / _usedScale;
+        moundRadius *= r;
+        moundHeight *= r;
+        warnRadius *= r;
+        _usedScale = scale;
+    }
+
     void Awake()
     {
         _hole = GetComponent<WormHole>();
         _boss = GetComponent<BossTarget>();
         if (TryGetComponent(out WormBoss worm) && worm.scale > 0f) // 큰 지렁이는 흙더미 · 예고도 크게
         {
+            _usedScale = worm.scale;
             moundRadius *= worm.scale;
             moundHeight *= worm.scale;
             warnRadius *= worm.scale;
@@ -79,7 +93,12 @@ public class WormBurrow : MonoBehaviour
 
     void Build()
     {
-        if (_mound) return;
+        // 흙더미가 있어도 돌이나 맞힘 판정이 사라졌으면(플레이 중 스크립트를 다시 불러온 뒤 등) 다시 만듦
+        if (_mound && _hitBox && _rocks[0]) return;
+        if (_mound) Destroy(_mound.gameObject);
+        if (_warn) Destroy(_warn.gameObject);
+        if (_warnMaterial) Destroy(_warnMaterial);
+        if (_quad) Destroy(_quad);
         // 보스가 맞아 빨개질 때 같이 물들지 않게 보스의 자식으로 두지는 않고, 맞힘 판정용 충돌체만 보스 아래에 둠
         _mound = new GameObject("WormMound").transform;
         var random = new System.Random(11);
@@ -154,12 +173,13 @@ public class WormBurrow : MonoBehaviour
             float time = Time.time;
             for (int i = 0; i < RockCount; i++)
             {
+                if (!_rocks[i]) continue;
                 // 흙이 들썩이는 느낌으로 조금씩 오르내림
                 float bob = 0.12f * Mathf.Sin(time * 14f + i * 1.7f) + 0.25f * _wobble * Mathf.Sin(time * 40f + i);
                 float lift = (i == 0 ? moundHeight : moundHeight * 0.55f) + bob;
                 _rocks[i].localPosition = _rockHome[i] + Vector3.up * (lift * _show - (1f - _show) * 0.6f);
             }
-            _hitBox.transform.position = _mound.position + Vector3.up * (moundHeight * 0.5f);
+            if (_hitBox) _hitBox.transform.position = _mound.position + Vector3.up * (moundHeight * 0.5f);
         }
 
         // 경고 원
