@@ -33,3 +33,25 @@ MonoBehaviour:
   bloom: 1
   bloomIntensity: 0.35
   bloomThreshold: 1
+  colorVariation: 1
+  variationStrength: 1
+  overpaintEdge: 1.2
+  midTone: 1
+  midToneStrength: 0.9
+  midToneWidth: 0.2
+  wax: 1
+  waxStrength: 1.1
+  waxGap: 0.4
+  waxStrokeScale: 1
+  paperBrightness: 0.95
+  paper: 1
+  paperStrength: 1.3
+  paperScale: 1.3
+  grade: 1
+  gradeStrength: 1
+  gradeWarm: 0.6
+  gradeSaturation: 0.1
+  gradeFade: 0.01
+  gradeContrast: 0.03
+  gradeVignette: 0.25
+  gradeGlow: 0.4
