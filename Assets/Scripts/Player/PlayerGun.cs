@@ -780,10 +780,6 @@ public class PlayerGun : MonoBehaviour
 
         var oldMatrix = GUI.matrix;
         GUIUtility.RotateAroundPivot(_cylinderAngle, center);
-        // 밝은 바닥 위에서도 보이게 같은 모양의 옅은 그림자만 아래에 깖
-        float drop = 2f * scale;
-        var shadow = new Color(0f, 0f, 0f, 0.35f * color.a);
-        UiTheme.Draw(new Rect(body.x + drop, body.y + drop, body.width, body.height), texture, shadow);
         UiTheme.Draw(body, texture, color);
         // 탄: 맨 위 약실(_spins 번째)부터 시계 방향으로 남은 수만큼, 실린더와 같은 색
         for (int k = 0; k < _ammo; k++)
