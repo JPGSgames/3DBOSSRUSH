@@ -544,6 +544,15 @@ public class PlayerGun : MonoBehaviour
     /// <summary>맞은 곳 하나의 처리: 보스면 피해 · 헤드샷 · 속성 효과, 어디든 파편</summary>
     void HitAt(RaycastHit hit, Vector3 direction, Element? element)
     {
+        // 지렁이가 솟을 때 튄 돌덩이: 총에 맞으면 부서짐
+        var rock = hit.collider.GetComponentInParent<BossRock>();
+        if (rock != null)
+        {
+            rock.Shatter();
+            SpawnHitParticles(hit.point, hit.normal, false, false, element);
+            HitEffects.Spawn(hit.point, hit.normal, false, element);
+            return;
+        }
         var boss = hit.collider.GetComponentInParent<BossTarget>();
         bool hitBoss = boss != null && !boss.IsDead;
         bool headshot = hitBoss && boss.IsHeadHit(hit, direction);
