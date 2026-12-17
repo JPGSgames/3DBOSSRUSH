@@ -368,14 +368,8 @@ public class GunIntroCutscene : MonoBehaviour
 
         if (_skipAt < 0f)
         {
-            var style = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = Mathf.RoundToInt(h * 0.022f),
-                alignment = TextAnchor.MiddleRight,
-            };
-            style.normal.textColor = new Color(1f, 1f, 1f, 0.6f);
             float labelH = Mathf.Max(bar, h * 0.07f);
-            GUI.Label(new Rect(0, h - labelH, w - h * 0.04f, labelH), "Space / ESC  건너뛰기", style);
+            UiTheme.SkipHint(new Rect(0, h - labelH, w - h * 0.04f, labelH), h / 720f);
         }
     }
 

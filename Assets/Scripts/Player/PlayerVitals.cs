@@ -285,7 +285,7 @@ public class PlayerVitals : MonoBehaviour
         if (red > 0f)
         {
             if (!_edge) _edge = MakeEdge();
-            GUI.color = new Color(0.75f, 0.04f, 0.06f, red);
+            GUI.color = new Color(0.78f, 0.05f, 0.12f, red);
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _edge);
         }
 
@@ -295,62 +295,85 @@ public class PlayerVitals : MonoBehaviour
         GUI.color = Color.white;
     }
 
-    static readonly Color Ready = new Color32(122, 176, 255, 255);
-    static readonly Color Tired = new Color32(84, 92, 150, 255);
+    static readonly Color Tired = new Color32(64, 118, 140, 255);
+    static readonly Color ManaFilling = new Color32(112, 84, 184, 255);
+
+    // 왼쪽 아래: 마름모 판 위의 하트, 그 오른쪽에 체력(굵은 막대) · 스태미나 · 마나(가는 막대)를 차례로. 모두 오른쪽으로 기울어짐
+    const float Left = 104f;
 
     void DrawHealth(float scale)
     {
         float share = (float)Health / maxHealth;
         bool danger = share <= dangerShare && !IsDead;
-        HealthBar.DrawHealth(new Rect(84f * scale, Screen.height - 78f * scale, 340f * scale, 26f * scale), scale, HealthBar.Heart, new HealthBar.Look
+        float beat = danger ? HealthBar.Beat(_beat) : 0f;
+        var look = new HealthBar.Look
         {
             share = share,
             shown = Shown(share),
             trail = Shown(_shownHealth / maxHealth),
             flash = _hitFlash,
             shake = barShake,
-            beat = danger ? HealthBar.Beat(_beat) : 0f,
+            beat = beat,
             danger = danger,
             dead = IsDead,
             alpha = 1f,
-        });
+        };
+        var bar = new Rect(Left * scale, Screen.height - 74f * scale, 320f * scale, 11f * scale);
+        HealthBar.DrawHealth(bar, scale, look, false);
+
+        // 하트 배지 (막대와 같이 흔들리고, 위험하면 뜀)
+        Rect shaken = HealthBar.Shaken(bar, scale, look);
+        var at = new Vector2(shaken.x - 38f * scale, shaken.center.y + 10f * scale);
+        float plate = 30f * scale;
+        UiTheme.Diamond(at, plate + 2f * scale, UiTheme.Fade(Color.white, 0.35f));
+        UiTheme.Diamond(at, plate, new Color(UiTheme.Ink.r, UiTheme.Ink.g, UiTheme.Ink.b, 0.85f));
+        float size = 19f * scale * (1f + 0.22f * beat + 0.25f * _hitFlash);
+        Color heart = IsDead ? UiTheme.Dim : Color.Lerp(UiTheme.Danger, Color.white, _hitFlash * 0.6f);
+        UiTheme.Draw(new Rect(at.x - size * 0.5f, at.y - size * 0.5f, size, size), UiTheme.Heart, heart);
     }
 
-    /// <summary>나눠지지 않은 막대 하나. 한 번 쓸 만큼이 안 남으면 어두워지고, 모자란데 쓰려고 하면 붉게 번쩍임</summary>
-    // 스태미나 칸 아래의 마나 칸. 정확히 절반에 선이 있고, 절반이 차면 선과 막대가 밝아져 Q를 쓸 수 있다는 걸 바로 알 수 있음
+    /// <summary>나눠지지 않은 막대 하나. 한 번 쓸 만큼이 안 남으면 어두워지고, 모자란데 쓰려고 하면 붉게 번쩍이며 흔들림</summary>
+    void DrawStamina(float scale)
+    {
+        float shake = barShake * 0.6f * _emptyFlash * _emptyFlash * scale;
+        var bar = new Rect((Left + 5f) * scale + shake * Mathf.Sin(Time.time * 95f), Screen.height - 54f * scale, 240f * scale, 5f * scale);
+        Color color = _stamina >= slideCost - 0.01f ? UiTheme.Stamina : Tired;
+        color = Color.Lerp(color, UiTheme.Danger, _emptyFlash);
+        UiTheme.Bar(bar, scale, new UiTheme.BarLook
+        {
+            fill = _stamina / maxStamina,
+            trail = _shownStamina / maxStamina,
+            fillTop = color,
+            fillBottom = color,
+            trailColor = new Color(1f, 1f, 1f, 0.45f),
+            alpha = 1f,
+        });
+        if (_emptyFlash > 0f) UiTheme.Skewed(bar, UiTheme.Fade(UiTheme.Danger, 0.5f * _emptyFlash), UiTheme.BarSkew);
+    }
+
+    // 스태미나 아래의 마나. 정확히 절반에 눈금이 있고, 절반이 차면 막대가 밝아지고 눈금이 노랗게 바뀌어 Q를 쓸 수 있다는 걸 바로 알 수 있음
     void DrawMana(float scale)
     {
         _shownMana = Mathf.MoveTowards(_shownMana, _mana, maxMana * 1.2f * Time.unscaledDeltaTime);
         _manaFlash = Mathf.MoveTowards(_manaFlash, 0f, Time.unscaledDeltaTime * 3f);
-        var bar = new Rect(84f * scale, Screen.height - 20f * scale, 250f * scale, 11f * scale);
+        var bar = new Rect((Left + 9f) * scale, Screen.height - 42f * scale, 200f * scale, 5f * scale);
         bool ready = CanCast;
-        HealthBar.Frame(bar, scale, Color.Lerp(HealthBar.Border, ManaLight, _manaFlash * 0.7f), 1f);
-        HealthBar.Fill(HealthBar.Part(bar, _shownMana / maxMana), new Color(1f, 1f, 1f, 0.35f), 1f, bar.height * 0.5f);
-        Rect now = HealthBar.Part(bar, _mana / maxMana);
-        if (now.width > 0f) HealthBar.Liquid(now, ready ? ManaReady : ManaFilling, 1f);
+        Color color = Color.Lerp(ready ? UiTheme.Mana : ManaFilling, Color.white, _manaFlash * 0.6f);
+        UiTheme.Bar(bar, scale, new UiTheme.BarLook
+        {
+            fill = _mana / maxMana,
+            trail = _shownMana / maxMana,
+            fillTop = color,
+            fillBottom = color,
+            trailColor = new Color(1f, 1f, 1f, 0.35f),
+            alpha = 1f,
+        });
 
-        // 절반 표시 선 (막대보다 살짝 위아래로 튀어나오게)
+        // 절반 표시 (막대보다 살짝 위아래로 튀어나오게)
         float x = bar.x + bar.width * Difficulty.SkillManaCost;
         float over = 3f * scale;
-        var oldColor = GUI.color;
-        GUI.color = ready ? new Color(1f, 1f, 1f, 1f) : new Color(1f, 1f, 1f, 0.75f);
-        GUI.DrawTexture(new Rect(x - 1f * scale, bar.y - over, 2f * scale, bar.height + over * 2f), Texture2D.whiteTexture);
-        GUI.color = oldColor;
-    }
-
-    static readonly Color ManaReady = new Color32(176, 120, 255, 255);
-    static readonly Color ManaFilling = new Color32(104, 78, 176, 255);
-    static readonly Color ManaLight = new Color32(220, 190, 255, 255);
-
-    void DrawStamina(float scale)
-    {
-        float shake = barShake * 0.6f * _emptyFlash * _emptyFlash * scale;
-        var bar = new Rect(84f * scale + shake * Mathf.Sin(Time.time * 95f), Screen.height - 36f * scale, 250f * scale, 11f * scale);
-        HealthBar.Frame(bar, scale, Color.Lerp(HealthBar.Border, HealthBar.Low, _emptyFlash), 1f);
-        if (_emptyFlash > 0f) HealthBar.Fill(bar, new Color(HealthBar.Low.r, HealthBar.Low.g, HealthBar.Low.b, 0.5f * _emptyFlash), 1f, bar.height * 0.5f);
-        HealthBar.Fill(HealthBar.Part(bar, _shownStamina / maxStamina), HealthBar.Trail, 1f, bar.height * 0.5f);
-        Rect now = HealthBar.Part(bar, _stamina / maxStamina);
-        if (now.width > 0f) HealthBar.Liquid(now, _stamina >= slideCost - 0.01f ? Ready : Tired, 1f);
+        UiTheme.Skewed(new Rect(x - 1f * scale, bar.y - over, 2f * scale, bar.height + over * 2f),
+            ready ? UiTheme.Accent : new Color(1f, 1f, 1f, 0.6f), UiTheme.BarSkew);
     }
 
     /// <summary>막대에 보이는 비율. 체력이 적을 때는 실제보다 더 적게 보여 아슬아슬하게 (순서는 바뀌지 않음)</summary>

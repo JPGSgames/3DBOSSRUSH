@@ -714,6 +714,15 @@ public class PlayerGun : MonoBehaviour
             GUI.DrawTexture(new Rect(c.x - gap - length - o, c.y - thick / 2 - o, length + o * 2, thick + o * 2), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(c.x + gap - o, c.y - thick / 2 - o, length + o * 2, thick + o * 2), Texture2D.whiteTexture);
         }
+        // 가운데 노란 점 (A안 조준선)
+        if (!marked && !IsReloading)
+        {
+            float dot = 3f * scale;
+            GUI.color = new Color(0f, 0f, 0f, 0.6f);
+            GUI.DrawTexture(new Rect(c.x - dot * 0.5f - outline, c.y - dot * 0.5f - outline, dot + outline * 2f, dot + outline * 2f), UiTheme.Disc);
+            GUI.color = UiTheme.Accent;
+            GUI.DrawTexture(new Rect(c.x - dot * 0.5f, c.y - dot * 0.5f, dot, dot), UiTheme.Disc);
+        }
         // 헤드샷 직후: 가운데에 빨간 X
         if (marked)
         {
@@ -735,16 +744,70 @@ public class PlayerGun : MonoBehaviour
         if (GameMenu.IsOpen || BeamCutscene.Playing) return;
         float scale = Screen.height / 720f;
         if (!_mover || !_mover.Dead) DrawCrosshair(scale);
-        var style = new GUIStyle(GUI.skin.label)
+        if (Event.current.type == EventType.Repaint) DrawAmmo(scale);
+    }
+
+    // 탄 실린더 회전: 쏠 때마다 한 칸(360°/탄창)씩 돌아 다음 약실이 맨 위로 옴
+    int _shownAmmo = -1;
+    int _spins;          // 지금까지 돈 칸 수 (재장전해도 되돌리지 않음)
+    float _cylinderAngle;
+
+    static readonly Color CylinderColor = new Color32(222, 225, 231, 255); // 실린더 단색
+
+    /// <summary>
+    /// 오른쪽 아래: 리볼버 실린더 모양 탄 표시. 실린더는 한 가지 색이고 약실 구멍과 테두리 홈만 뚫려 있음.
+    /// 탄이 든 약실은 같은 색 원으로 채워지고(가는 틈만 남음), 쏜 약실은 뚫린 구멍으로 보임.
+    /// 쏠 때마다 실린더가 한 칸 돌아감. 그 왼쪽에 "남은 탄 / 탄창" 숫자, 재장전 중이면 "재장전 중".
+    /// </summary>
+    void DrawAmmo(float scale)
+    {
+        int size = Mathf.Max(1, magazineSize);
+        if (_shownAmmo < 0) _shownAmmo = _ammo;
+        if (_ammo < _shownAmmo) _spins += _shownAmmo - _ammo;
+        _shownAmmo = _ammo;
+        float step = 360f / size;
+        float target = -_spins * step;
+        // 빠르게 돌다가 살짝 감속하며 자리에 멈춤
+        _cylinderAngle = Mathf.Lerp(_cylinderAngle, target, 1f - Mathf.Exp(-22f * Time.unscaledDeltaTime));
+        if (Mathf.Abs(_cylinderAngle - target) < 0.05f) _cylinderAngle = target;
+
+        float r = 46f * scale;
+        var center = new Vector2(Screen.width - 40f * scale - r, Screen.height - 26f * scale - r);
+        var body = new Rect(center.x - r, center.y - r, r * 2f, r * 2f);
+        Color color = IsReloading ? UiTheme.Fade(CylinderColor, 0.55f) : CylinderColor;
+        var texture = UiTheme.Cylinder(size);
+        float orbit = r * UiTheme.ChamberOrbit, round = r * UiTheme.ChamberRadius * 0.78f;
+
+        var oldMatrix = GUI.matrix;
+        GUIUtility.RotateAroundPivot(_cylinderAngle, center);
+        UiTheme.Draw(body, texture, color);
+        // 탄: 맨 위 약실(_spins 번째)부터 시계 방향으로 남은 수만큼, 실린더와 같은 색
+        for (int k = 0; k < _ammo; k++)
         {
-            fontSize = Mathf.RoundToInt(28 * scale),
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.LowerRight
-        };
-        style.normal.textColor = IsReloading ? new Color(1f, 0.6f, 0.3f) : Color.white;
-        string text = IsReloading ? "재장전 중..." : _ammo + " / " + magazineSize;
-        var rect = new Rect(0f, 0f, Screen.width - 30f * scale, Screen.height - 24f * scale);
-        GUI.Label(rect, text, style);
+            int chamber = (_spins + k) % size;
+            float angle = chamber * Mathf.PI * 2f / size;
+            var at = center + new Vector2(Mathf.Sin(angle), -Mathf.Cos(angle)) * orbit;
+            UiTheme.Draw(new Rect(at.x - round, at.y - round, round * 2f, round * 2f), UiTheme.Disc, color);
+        }
+        GUI.matrix = oldMatrix;
+
+        float right = body.x - 14f * scale;
+        if (IsReloading)
+        {
+            var style = UiTheme.Style(UiTheme.Face.Black, 18f * scale, TextAnchor.MiddleRight);
+            float blink = 0.7f + 0.3f * Mathf.Sin(Time.unscaledTime * 8f);
+            UiTheme.Label(new Rect(right - 200f * scale, center.y - 16f * scale, 200f * scale, 32f * scale), "재장전 중", style,
+                UiTheme.Fade(UiTheme.Accent, blink), 0.7f, 1.5f * scale);
+            return;
+        }
+        var small = UiTheme.Style(UiTheme.Face.DisplayItalic, 20f * scale, TextAnchor.LowerRight);
+        var big = UiTheme.Style(UiTheme.Face.DisplayItalic, 46f * scale, TextAnchor.LowerRight);
+        string total = "/ " + magazineSize;
+        float totalWidth = UiTheme.Width(total, small);
+        var line = new Rect(right - 200f * scale, center.y - 30f * scale, 200f * scale, 52f * scale);
+        UiTheme.Label(new Rect(line.x, line.y, line.width, line.height - 4f * scale), total, small, UiTheme.Muted, 0.6f, 1.5f * scale);
+        UiTheme.Label(new Rect(line.x, line.y, line.width - totalWidth - 5f * scale, line.height), _ammo.ToString(), big,
+            _ammo == 0 ? UiTheme.Danger : UiTheme.Text, 0.6f, 2f * scale);
     }
 
     /// <summary>자기 자신(플레이어와 그 자식)은 건너뛰고 가장 가까운 충돌체를 찾음</summary>

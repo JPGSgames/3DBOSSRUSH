@@ -93,7 +93,6 @@ public class BossTarget : MonoBehaviour
     float _barFlash;      // 맞은 직후 막대가 번쩍이는 정도
     float _beat;          // 위험할 때 박동의 위상
     float _barFade = 1f;  // 쓰러지면 체력바가 사라짐
-    GUIStyle _nameStyle;
 
     void Awake()
     {
@@ -371,21 +370,19 @@ public class BossTarget : MonoBehaviour
         if (alpha <= 0f) return;
 
         float scale = Screen.height / 720f;
-        float width = Mathf.Min(620f * scale, Screen.width * 0.7f), border = 2f * scale;
-        var bar = new Rect((Screen.width - width) / 2f, 50f * scale, width, 24f * scale);
+        float width = Mathf.Min(620f * scale, Screen.width * 0.7f);
+        var bar = new Rect((Screen.width - width) / 2f, 56f * scale, width, 12f * scale);
 
-        _nameStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerCenter, fontStyle = FontStyle.Bold, wordWrap = false };
-        _nameStyle.fontSize = Mathf.RoundToInt(21f * scale);
-        var nameRect = new Rect(bar.x, bar.y - 39f * scale, bar.width, 32f * scale);
-        _nameStyle.normal.textColor = _nameStyle.hover.textColor = new Color(0f, 0f, 0f, 0.8f * alpha);
-        GUI.Label(new Rect(nameRect.x + border, nameRect.y + border, nameRect.width, nameRect.height), bossName, _nameStyle);
-        _nameStyle.normal.textColor = _nameStyle.hover.textColor = new Color(0.97f, 0.94f, 0.88f, alpha);
-        GUI.Label(nameRect, bossName, _nameStyle);
+        // 이름: 막대 왼쪽 위에 붉은 마름모와 함께
+        var nameStyle = UiTheme.Style(UiTheme.Face.Black, 20f * scale, TextAnchor.LowerLeft);
+        UiTheme.Diamond(new Vector2(bar.x + 14f * scale, bar.y - 18f * scale), 9f * scale, UiTheme.Fade(UiTheme.Danger, alpha));
+        UiTheme.Label(new Rect(bar.x + 28f * scale, bar.y - 40f * scale, bar.width, 32f * scale), bossName, nameStyle,
+            UiTheme.Fade(UiTheme.Text, alpha), 0.7f, 1.5f * scale);
 
-        // 플레이어 막대와 같은 그림. 다만 길이는 늘 실제 체력 그대로
+        // 플레이어 막대와 같은 그림(붉은 막대 + 눈금). 다만 길이는 늘 실제 체력 그대로
         float share = (float)Health / maxHealth;
         bool danger = share <= DangerShare && !IsDead;
-        HealthBar.DrawHealth(bar, scale, HealthBar.Skull, new HealthBar.Look
+        HealthBar.DrawHealth(bar, scale, new HealthBar.Look
         {
             share = share,
             shown = share * barReveal,
@@ -396,33 +393,28 @@ public class BossTarget : MonoBehaviour
             danger = danger,
             dead = IsDead,
             alpha = alpha,
-        });
+        }, true);
         DrawStun(bar, scale, alpha);
     }
 
-    // 체력바 바로 아래 가는 기절 게이지. 기절하면 남은 시간이 줄어들며 "기절!"
+    // 체력바 바로 아래 가는 노란 기절 게이지. 기절하면 남은 시간이 줄어들며 게이지 오른쪽에 "기절!"
     void DrawStun(Rect bar, float scale, float alpha)
     {
         if (stunShare < 0f || IsDead) return;
-        var rect = new Rect(bar.x + bar.width * 0.15f, bar.yMax + 8f * scale, bar.width * 0.7f, 7f * scale);
-        float edge = 1.5f * scale;
-        var old = GUI.color;
-        GUI.color = new Color(0f, 0f, 0f, 0.6f * alpha);
-        GUI.DrawTexture(new Rect(rect.x - edge, rect.y - edge, rect.width + edge * 2f, rect.height + edge * 2f), Texture2D.whiteTexture);
-        float pulse = stunned ? 0.75f + 0.25f * Mathf.Sin(Time.time * 12f) : 1f;
-        GUI.color = (stunned ? new Color(1f, 0.85f, 0.25f) : new Color(1f, 0.75f, 0.2f, 0.85f)) * pulse;
-        GUI.color = new Color(GUI.color.r, GUI.color.g, GUI.color.b, alpha);
-        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width * Mathf.Clamp01(stunShare), rect.height), Texture2D.whiteTexture);
-        GUI.color = old;
+        var rect = new Rect(bar.x + 4f * scale, bar.yMax + 9f * scale, bar.width * 0.62f, 4f * scale);
+        float pulse = stunned ? 0.7f + 0.3f * Mathf.Sin(Time.time * 12f) : 1f;
+        Color color = stunned ? Color.Lerp(UiTheme.Accent, Color.white, 1f - pulse) : UiTheme.Accent;
+        UiTheme.Bar(rect, scale, new UiTheme.BarLook
+        {
+            fill = Mathf.Clamp01(stunShare),
+            fillTop = color,
+            fillBottom = color,
+            alpha = alpha,
+        });
         if (!stunned) return;
-        _nameStyle.fontSize = Mathf.RoundToInt(17f * scale);
-        var label = new Rect(rect.x, rect.yMax + 2f * scale, rect.width, 24f * scale);
-        _nameStyle.alignment = TextAnchor.UpperCenter;
-        _nameStyle.normal.textColor = new Color(0f, 0f, 0f, 0.8f * alpha);
-        GUI.Label(new Rect(label.x + edge, label.y + edge, label.width, label.height), "기절!", _nameStyle);
-        _nameStyle.normal.textColor = new Color(1f, 0.88f, 0.35f, alpha);
-        GUI.Label(label, "기절!", _nameStyle);
-        _nameStyle.alignment = TextAnchor.LowerCenter;
+        var style = UiTheme.Style(UiTheme.Face.Black, 16f * scale, TextAnchor.MiddleLeft);
+        UiTheme.Label(new Rect(rect.xMax + 12f * scale, rect.center.y - 12f * scale, 120f * scale, 24f * scale), "기절!", style,
+            UiTheme.Fade(UiTheme.Accent, alpha * pulse), 0.7f, 1.5f * scale);
     }
 
     void OnDrawGizmos()

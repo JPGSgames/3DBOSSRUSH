@@ -58,12 +58,17 @@ public class TimeStop : MonoBehaviour
         GUI.color = new Color(0.55f, 0.75f, 1f, 0.12f);
         GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
 
-        float w = 240f * scale, h = 8f * scale;
-        var bar = new Rect((Screen.width - w) * 0.5f, Screen.height * 0.24f, w, h);
-        GUI.color = new Color(0f, 0f, 0f, 0.5f);
-        GUI.DrawTexture(new Rect(bar.x - 2f * scale, bar.y - 2f * scale, bar.width + 4f * scale, bar.height + 4f * scale), Texture2D.whiteTexture);
-        GUI.color = new Color(0.75f, 0.88f, 1f, 0.95f);
-        GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * Remaining / Mathf.Max(0.1f, duration), bar.height), Texture2D.whiteTexture);
         GUI.color = old;
+        float w = 240f * scale, h = 6f * scale;
+        var bar = new Rect((Screen.width - w) * 0.5f, Screen.height * 0.24f, w, h);
+        var tint = new Color(0.75f, 0.88f, 1f, 0.95f);
+        UiTheme.Bar(bar, scale, new UiTheme.BarLook
+        {
+            fill = Remaining / Mathf.Max(0.1f, duration),
+            fillTop = tint,
+            fillBottom = tint,
+            frame = true,
+            alpha = 1f,
+        });
     }
 }
