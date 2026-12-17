@@ -102,6 +102,7 @@ public class SceneryLook : ScriptableObject
     [ContextMenu("Preset: A")] void PresetA() => ApplyPreset("A");
     [ContextMenu("Preset: B")] void PresetB() => ApplyPreset("B");
     [ContextMenu("Preset: C")] void PresetC() => ApplyPreset("C");
+    [ContextMenu("Preset: D")] void PresetD() => ApplyPreset("D");
 
     public void ApplyPreset(string name)
     {
@@ -128,6 +129,14 @@ public class SceneryLook : ScriptableObject
                 l.waxStrength = 1.1f; l.waxGap = 0.34f; l.waxStrokeScale = 0.85f;
                 l.paperStrength = 1.0f;
                 l.gradeWarm = 0.5f; l.gradeSaturation = 0.12f; l.gradeFade = 0.03f; l.gradeVignette = 0.3f; l.gradeGlow = 0f;
+                break;
+            case "D": // B의 풍경 결(짧고 흩어진 획, 키운 종이 틈) + C 색 보정을 약하게, 어두운 색 · 진한 색은 보정 제외
+                l.colorVariation = l.midTone = l.wax = l.paper = l.grade = true;
+                l.variationStrength = 1.0f; l.overpaintEdge = 1.2f;
+                l.midToneStrength = 0.9f; l.midToneWidth = 0.20f;
+                l.waxStrength = 1.1f; l.waxGap = 0.4f; l.waxStrokeScale = 1f;
+                l.paperStrength = 1.3f; l.paperScale = 1.3f;
+                l.gradeWarm = 0.6f; l.gradeSaturation = 0.1f; l.gradeFade = 0.01f; l.gradeContrast = 0.03f; l.gradeVignette = 0.25f; l.gradeGlow = 0.4f;
                 break;
             case "C": // 노을빛 따뜻한 종말 색 보정까지 강하게
                 l.colorVariation = l.midTone = l.wax = l.paper = l.grade = true;

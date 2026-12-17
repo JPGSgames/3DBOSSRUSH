@@ -52,6 +52,7 @@ public static class CrayonLookSetup
     [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset A thin grain, colour wobble")] static void A() => Preset("A");
     [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset B layered wax strokes")] static void B() => Preset("B");
     [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset C sunset warm apocalypse")] static void C() => Preset("C");
+    [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset D B strokes + weak C grade")] static void D() => Preset("D");
 
     static void Preset(string name)
     {
