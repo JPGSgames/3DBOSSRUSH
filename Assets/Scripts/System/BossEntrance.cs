@@ -34,7 +34,6 @@ public class BossEntrance : MonoBehaviour
     bool _burst, _faceShot;
     float _skipAt = -1f;
     float _returnFade = -1f;
-    GUIStyle _title, _hint;
 
     /// <summary>등장 연출을 시작합니다. 보스가 없으면 false를 돌려주고 아무것도 하지 않습니다.</summary>
     public static bool Play(Camera cam, Transform player, WormBoss boss, Action onFinished)
@@ -214,26 +213,33 @@ public class BossEntrance : MonoBehaviour
 
         // 포효할 때 보스 이름
         float show = Mathf.InverseLerp(RoarAt + 0.1f, RoarAt + 0.35f, _time) * (1f - Mathf.InverseLerp(ReturnAt - 0.2f, ReturnAt + 0.1f, _time));
-        if (show > 0f)
-        {
-            _title ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, wordWrap = false };
-            _title.fontSize = Mathf.RoundToInt(h * 0.085f);
-            var rect = new Rect(0f, h * 0.72f, w, h * 0.13f);
-            float o = h * 0.004f;
-            _title.normal.textColor = _title.hover.textColor = new Color(0f, 0f, 0f, 0.85f * show);
-            GUI.Label(new Rect(rect.x + o, rect.y + o, rect.width, rect.height), _boss.Target.bossName, _title);
-            _title.normal.textColor = _title.hover.textColor = new Color(0.97f, 0.93f, 0.86f, show);
-            GUI.Label(rect, _boss.Target.bossName, _title);
-        }
+        if (show > 0f) DrawTitle(w, h, show);
 
         if (_skipAt >= 0f) Fill(new Rect(0, 0, w, h), (_time - _skipAt) / SkipFade);
         else if (back <= 0f)
         {
-            _hint ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleRight };
-            _hint.fontSize = Mathf.RoundToInt(h * 0.022f);
-            _hint.normal.textColor = _hint.hover.textColor = new Color(1f, 1f, 1f, 0.6f);
-            GUI.Label(new Rect(0, h - bar, w - h * 0.04f, bar), "Space / ESC  건너뛰기", _hint);
+            UiTheme.SkipHint(new Rect(0, h - bar, w - h * 0.04f, bar), h / 720f);
         }
+    }
+
+    /// <summary>
+    /// 포효할 때 보스 이름: 왼쪽에서 밀려 들어오는 굵은 글자, 아래에 기울어진 노란 줄과 붉은 마름모 (A안 스타일)
+    /// </summary>
+    void DrawTitle(float w, float h, float show)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        float scale = h / 720f;
+        float slide = (1f - Mathf.SmoothStep(0f, 1f, show)) * 40f * scale;
+        var style = UiTheme.Style(UiTheme.Face.Black, 60f * scale, TextAnchor.MiddleCenter);
+        string name = _boss.Target.bossName;
+        var rect = new Rect(-slide, h * 0.72f, w, h * 0.13f);
+        UiTheme.Label(rect, name, style, UiTheme.Fade(UiTheme.Text, show), 0.85f, 3f * scale);
+
+        float textWidth = UiTheme.Width(name, style);
+        float lineWidth = textWidth * 0.6f * Mathf.SmoothStep(0f, 1f, show);
+        var line = new Rect(w * 0.5f - textWidth * 0.5f - slide, rect.yMax - 6f * scale, lineWidth, 5f * scale);
+        UiTheme.Skewed(line, UiTheme.Fade(UiTheme.Accent, show), 0.6f);
+        UiTheme.Diamond(new Vector2(w * 0.5f - textWidth * 0.5f - 26f * scale - slide, rect.center.y), 14f * scale, UiTheme.Fade(UiTheme.Danger, show));
     }
 
     static void Fill(Rect rect, float alpha)

@@ -783,9 +783,10 @@ public class PlayerOrbitCamera : MonoBehaviour
             GUI.DrawTexture(new Rect(sx < 0 ? cx : cx - len, cy - th * 0.5f, len, th), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(cx - th * 0.5f, sy < 0 ? cy : cy - len, th, len), Texture2D.whiteTexture);
         }
-        GUI.Label(new Rect(x - 60f, y + size + 4f, 120f, 20f), LockTarget.bossName,
-            new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold });
         GUI.color = old;
+        float scale = Screen.height / 720f;
+        UiTheme.Label(new Rect(x - 100f * scale, y + size + 4f, 200f * scale, 20f * scale), LockTarget.bossName,
+            UiTheme.Style(UiTheme.Face.Bold, 13f * scale, TextAnchor.MiddleCenter), reticleColor, 0.7f, 1f * scale);
     }
 
     void OnDrawGizmosSelected()

@@ -11,8 +11,10 @@ Material:
   m_Shader: {fileID: 4800000, guid: 9ad2040f1d4448741a067966df375648, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
-  m_InvalidKeywords: []
+  m_ValidKeywords:
+  - _SCENERY
+  m_InvalidKeywords:
+  - _OUTLINESMOOTH_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
@@ -24,12 +26,28 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _BandNormal:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BandTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _BaseMap:
         m_Texture: {fileID: 2800000, guid: 5c184913ba6cd224a97f8857de669c6f, type: 3}
         m_Scale: {x: 26, y: 26}
         m_Offset: {x: 0, y: 0}
+    - _BrushTex:
+        m_Texture: {fileID: 2800000, guid: a6ea4f3dbaed9e54d9ad8b9c57037843, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _BumpMap:
         m_Texture: {fileID: 2800000, guid: 9666262c9bd8cc64d8ecf247ceb376b9, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CrayonTex:
+        m_Texture: {fileID: 2800000, guid: 32fb4e57bfe96e04da1868cc50e19202, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DetailAlbedoMap:
@@ -64,6 +82,14 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SceneryNormal:
+        m_Texture: {fileID: 2800000, guid: 70db41f37f5f34740bb4f1504c68deb2, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SceneryTex:
+        m_Texture: {fileID: 2800000, guid: ba340d85d4be3ab40abf7f809f63625a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _SpecGlossMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -91,6 +117,7 @@ Material:
     - _BumpScale: 1
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
+    - _CrayonTile: 5
     - _Cull: 2
     - _Cutoff: 0.5
     - _DetailAlbedoMapScale: 1
@@ -106,11 +133,22 @@ Material:
     - _LineRatio: 0.8
     - _Metallic: 0
     - _OcclusionStrength: 1
+    - _OutlineMaxPx: 5
+    - _OutlineMinPx: 1
+    - _OutlineSmooth: 1
     - _OutlineWidth: 0
     - _Parallax: 0.005
     - _QueueOffset: 0
     - _ReceiveShadows: 1
     - _RimPower: 0.3
+    - _Scenery: 1
+    - _SceneryBandHeight: 0
+    - _SceneryBandY: 0
+    - _SceneryBrush: 1
+    - _SceneryContrast: 0.85
+    - _SceneryKind: 0
+    - _SceneryRelief: 0.6
+    - _SceneryTile: 11
     - _ShadeSoftness: 0.04
     - _ShadeThreshold: 0.42
     - _Smoothness: 0.12

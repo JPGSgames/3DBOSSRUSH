@@ -74,7 +74,6 @@ public class WormRider : MonoBehaviour
     float _nearAlong, _nearAngle;
     float _thrashIn, _thrashFor;
     float _fellAt = -10f;
-    GUIStyle _style;
 
     float FeetOffset => -_cc.center.y + 0.5f * _cc.height;
 
@@ -351,8 +350,8 @@ public class WormRider : MonoBehaviour
         {
             if (_worm.thrash > 0.3f) { text = "몸부림친다! 버티세요"; color = new Color(1f, 0.55f, 0.4f); }
             else if (Blasting) text = null;
-            else if (OnHead) { text = "머리 위! 쏘거나 F: 총구 대고 연사"; color = new Color(1f, 0.85f, 0.3f); }
-            else if (_worm.Stunned) { text = "기절했다! W로 머리까지 기어오르세요"; color = new Color(1f, 0.85f, 0.3f); }
+            else if (OnHead) { text = "머리 위! 쏘거나 F: 총구 대고 연사"; color = UiTheme.Accent; }
+            else if (_worm.Stunned) { text = "기절했다! W로 머리까지 기어오르세요"; color = UiTheme.Accent; }
             else text = "W/S 기어오르기 · A/D 돌기 · Space 뛰어내리기";
         }
         else if (_near && _nearStunned) text = "E 매달리기";
@@ -366,13 +365,9 @@ public class WormRider : MonoBehaviour
                     break;
                 }
         }
-        if (text == null) return;
-        if (_style == null) _style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-        _style.fontSize = Mathf.RoundToInt(Screen.height * 0.028f);
-        var rect = new Rect(0f, Screen.height * 0.72f, Screen.width, Screen.height * 0.06f);
-        _style.normal.textColor = new Color(0f, 0f, 0f, 0.7f);
-        GUI.Label(new Rect(rect.x + 2f, rect.y + 2f, rect.width, rect.height), text, _style);
-        _style.normal.textColor = color;
-        GUI.Label(rect, text, _style);
+        if (text == null || Event.current.type != EventType.Repaint) return;
+        float scale = Screen.height / 720f;
+        var rect = new Rect(0f, Screen.height * 0.72f, Screen.width, 40f * scale);
+        UiTheme.DrawBanner(rect, text, UiTheme.Style(UiTheme.Face.Bold, 19f * scale, TextAnchor.MiddleCenter), color, scale);
     }
 }
