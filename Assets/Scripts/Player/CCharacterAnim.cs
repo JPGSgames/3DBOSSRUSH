@@ -145,6 +145,7 @@ public class CCharacterAnim : MonoBehaviour
     Animator _animator;
     CCostumeSprings _springs;
     AimWalkPose _aimWalk;
+    CPoseInertia _inertia;
     float _aimPhase, _aimInTime, _aimWarp;
     int _aimDir;                  // 지금 걸음 클립 (AimWalks의 번호)
     CharacterController _body;
@@ -167,6 +168,8 @@ public class CCharacterAnim : MonoBehaviour
     // 날아감 · 일어나기 · 사망 · 움찔 (KnockdownClipSetup이 컨트롤러에 넣음)
     static readonly int DownTimeId = Animator.StringToHash("DownTime");
     const float FlinchLength = 0.4f;
+    const float SlideFollow = 0.16f, RiseFollow = 0.14f, ReverseFollow = 0.1f; // 초 (임시 값)
+    const float FlinchHalfLife = 0.02f;           // 맞는 순간은 둔해지지 않게 짧게 이음 (임시 값)
     PlayerVitals _vitals;         // 맞아 쓰러진 상태
     int _flinchLayer = -1;
     int _flinches;                // 지금까지 보여준 움찔
@@ -212,6 +215,7 @@ public class CCharacterAnim : MonoBehaviour
         if (!TryGetComponent<CGunArmSteady>(out _)) gameObject.AddComponent<CGunArmSteady>(); // 총 든 오른팔이 덜렁거리지 않게
         if (!TryGetComponent<CArmSkirtClear>(out _)) gameObject.AddComponent<CArmSkirtClear>(); // 손이 치마에 파묻히지 않게
         if (!TryGetComponent(out _aimWalk)) _aimWalk = gameObject.AddComponent<AimWalkPose>(); // 우클릭 조준 걸음
+        if (!TryGetComponent(out _inertia)) _inertia = gameObject.AddComponent<CPoseInertia>(); // 동작이 바뀌는 곳의 튐을 없앰
         _body = GetComponentInParent<CharacterController>();
         _mover = GetComponentInParent<SimplePlayerMover>();
         if (_mover) _vitals = PlayerVitals.Of(_mover);
@@ -390,7 +394,7 @@ public class CCharacterAnim : MonoBehaviour
         Vector3 velocity = _body.velocity;
         velocity.y = 0f;
         float speed = velocity.magnitude;
-        float travel = Mathf.Lerp(RunCycle, sprintClipSpeed * SprintLength, _sprint);
+        float travel = Mathf.Lerp(RunCycle, sprintClipSpeed * SprintLength, _sprint), was = _sprint;
         if (_shown == "Run" && speed >= SprintFrom)
         {
             float step = Mathf.Repeat(RunPhase(), 0.5f);
@@ -400,6 +404,7 @@ public class CCharacterAnim : MonoBehaviour
                 _sprint = Mathf.MoveTowards(_sprint, target, speed * dt / (travel * SwapShare));
         }
         else _sprint = Mathf.MoveTowards(_sprint, 0f, dt / SprintFade);
+        if (_inertia && _sprint != was) _inertia.Kick(_inertia.halfLife, dt); // 섞는 시간이 4프레임쯤이라 그대로 두면 급함
         _animator.SetFloat(SprintBlendId, _sprint);
         if (_springs) _springs.sprint = _sprint;
         // 블렌드 트리의 한 주기 길이와 가는 거리가 섞는 정도를 따라 바뀌므로, 배속 = 속도 × 길이 ÷ 거리
@@ -416,7 +421,12 @@ public class CCharacterAnim : MonoBehaviour
             Downed();
             return;
         }
-        if (IsDown(_shown)) Cut("Idle", 0f); // 다 일어섬 (클립 끝이 대기의 첫 자세) · 다시 도전
+        if (IsDown(_shown)) // 다 일어섬 (클립 끝이 대기의 첫 자세) · 다시 도전
+        {
+            bool revived = _shown == "Death" || _shown == "DownDie";
+            Cut("Idle", 0f);
+            if (revived && _inertia) _inertia.Reset(); // 누운 자세에서 이어지지 않게
+        }
         // 앞으로 가는 중인지. 방향 전환 중에는 몸이 아직 돌고 있으므로, 옆걸음일 때만 따짐
         bool forward = !_mover.Strafing || Vector3.Dot(velocity, _mover.transform.forward) > 0.7f * speed;
         bool blocked = pushing && speed < IdleBelow && _mover.Speed >= StartBelow; // 벽에 막혀 제자리
@@ -513,11 +523,12 @@ public class CCharacterAnim : MonoBehaviour
             _flinches = _vitals.Flinches;
             _flinchFor = 0f;
             _animator.Play("Flinch", _flinchLayer, 0f);
+            if (_inertia) _inertia.Kick(FlinchHalfLife);
         }
         if (_flinchFor >= 0f)
         {
             _flinchFor += dt;
-            if (_flinchFor >= FlinchLength || _mover.Down) _flinchFor = -1f;
+            if (_flinchFor >= FlinchLength || _mover.Down) { _flinchFor = -1f; if (_inertia) _inertia.Kick(); }
         }
         _animator.SetLayerWeight(_flinchLayer, _flinchFor >= 0f ? 1f : 0f);
     }
@@ -851,6 +862,7 @@ public class CCharacterAnim : MonoBehaviour
         float slid = ClipTopSpeed * _reverseTime - 0.5f * ClipReverseDecel * _reverseTime * _reverseTime;
         float leaves = Mathf.Repeat(PhaseNow() + (speed * dt - slid) / RunCycle, 1f);
         Cross(ReverseStates[Mathf.RoundToInt(leaves * Reverses) % Reverses], 0.06f);
+        Follow(ReverseFollow);
     }
 
     // 몸이 새 방향으로 돌아선 프레임: 미끄러짐 마지막 자세에서 박차기로 바로 이어짐
@@ -891,7 +903,11 @@ public class CCharacterAnim : MonoBehaviour
         bool first = time < SlideStartLength;
         _animator.SetFloat(SlideTimeId,
             first ? time / SlideStartLength : (time - SlideStartLength) / SlideHoldLength);
-        if (_mover.JustDodged || !IsDodge(_shown)) Cross(first ? "SlideStart" : "SlideHold", 0.1f);
+        if (_mover.JustDodged || !IsDodge(_shown))
+        {
+            Cross(first ? "SlideStart" : "SlideHold", 0.1f);
+            Follow(SlideFollow);
+        }
         else if (!first && _shown == "SlideStart") Cut("SlideHold", 0f);
     }
 
@@ -900,8 +916,10 @@ public class CCharacterAnim : MonoBehaviour
     {
         _animator.SetFloat(SlideTimeId, _mover.StandProgress);
         string state = pushing ? "SlideEndRun" : "SlideEnd";
+        if (_shown == state) return;
         if (_shown == "SlideStart" || _shown == "SlideHold") Cut(state, 0f);
         else Cross(state, 0.1f);
+        Follow(RiseFollow, true);
     }
 
     // 다 일어섬: 클립의 끝 자세에서 바로 이어짐
@@ -1018,13 +1036,21 @@ public class CCharacterAnim : MonoBehaviour
     void Cross(string state, float fade, float at = 0f)
     {
         if (state == _shown) return;
+        if (_inertia) _inertia.Kick(_inertia.halfLife, fade);
         _animator.CrossFadeInFixedTime(state, fade, 0, at);
         _shown = state;
+    }
+
+    // 클립 자체가 처음부터 빠르게 움직이는 동작: 섞는 시간보다 오래 이전 움직임에서 따라감
+    void Follow(float seconds, bool handOver = false)
+    {
+        if (_inertia) _inertia.Kick(_inertia.halfLife, seconds, handOver);
     }
 
     // 자세가 같은 지점에서 바로 바꿈
     void Cut(string state, float normalizedTime)
     {
+        if (_inertia) _inertia.Kick();
         _animator.Play(state, 0, normalizedTime);
         _shown = state;
     }

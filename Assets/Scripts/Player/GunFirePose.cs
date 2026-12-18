@@ -267,6 +267,13 @@ public class GunFirePose : MonoBehaviour
         return false;
     }
 
+    CPoseInertia _inertia;   // CCharacterAnim이 붙임
+
+    void KickInertia()
+    {
+        if (_inertia || TryGetComponent(out _inertia)) _inertia.Kick();
+    }
+
     /// <summary>발사 순간: 코드 자세는 총구가 튀어 오르고 팔이 밀림 (클립이 도는 중에는 클립이 반동을 가짐)</summary>
     public void Kick()
     {
@@ -282,6 +289,7 @@ public class GunFirePose : MonoBehaviour
     /// <summary>슬라이딩 · 점프가 시작됨: 격발을 끊고 빠르게 내림</summary>
     public void Cancel()
     {
+        if (!_cancelled && (_weight > 0f || _clipActive || TwoHanded)) KickInertia(); // 매 프레임 불리므로 끊기는 순간에만
         _cancelled = true;
         holdAim = false;
         _kick = 0f;
