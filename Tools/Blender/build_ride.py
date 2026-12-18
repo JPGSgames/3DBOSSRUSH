@@ -60,7 +60,7 @@ if NEW:
     CACHE["ride_idle"], CACHE["ride_air"] = from_action("Idle", 0), from_action("JumpAir", 14)
     for o in meshes:
         if o.data.shape_keys: o.data.shape_keys.animation_data_clear()
-    for a in [a for a in bpy.data.actions if a not in OLD_ACTIONS]: bpy.data.actions.remove(a)
+    for a in [a for a in bpy.data.actions if a not in OLD_ACTIONS and a.name not in globals().get("KEEP_ACTIONS", ())]: bpy.data.actions.remove(a)
 IDLE, AIR = CACHE["ride_idle"], CACHE["ride_air"]
 arm.animation_data_clear()
 
