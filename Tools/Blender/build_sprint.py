@@ -7,7 +7,9 @@
 고치지 않습니다. 달리기(GunRunLean)와 같이 0프레임이 왼발 착지, 절반이 오른발 착지라 발 위상은 같고,
 한 걸음은 더 길어(2.22 m, 달리기 1.75 m) 땅을 차고 날아가는 시간이 있습니다(접지 3프레임, 체공 11프레임).
 
-몸의 자세는 곡선 식이 아니라 아래의 프레임별 표로 정합니다(붙잡는 자세와 빠르게 넘기는 구간을 프레임마다 적음).
+몸의 자세는 아래의 프레임별 표로 정합니다. 어느 부위도 한 자세에서 멈추지 않고 빠르기만 바뀌며,
+골반 -> 가슴 -> 어깨 -> 팔꿈치 -> 손목 순서로 늦게 따라옵니다(멈췄다 확 넘기던 첫 표가 딱딱해 보여 바꿈, 2026-12-18).
+총 든 팔은 크게 흔들지 않고 허리 옆에 낮게 둡니다.
 
 `before`는 비교용: 지금 게임의 모습(GunRunLean을 9.5 m/s에서 1.36배속)을 같은 카메라로 렌더합니다. fbx는 쓰지 않습니다.
 """
@@ -42,43 +44,42 @@ wave, cyc, linger, span, sprung = G["wave"], G["cyc"], G["linger"], G["span"], G
 # 표는 0프레임 = 왼발 착지인 28프레임. 오른쪽 다리 · 팔은 14프레임 뒤 값을 씀. 각도는 도, 높이는 게임 cm
 HALF = FRAMES // 2
 CONTACT = 3                          # 접지 프레임 수 (0~3프레임이 땅, 3프레임에 발을 뗌)
-LEAN_PELVIS, LEAN_CHEST, LEAN_HEAD = 28.0, 46.0, 12.0
+LEAN_PELVIS, LEAN_CHEST, LEAN_HEAD = 25.0, 40.0, 10.0
 HIPS_DROP, HIPS_BACK = 0.035, 0.016  # 모델 단위
 B0 = 0.02                            # 착지 때 발볼이 몸 중심보다 앞선 거리 (달리기 0.26): 몸 뒤에서 밀어냄
 
 STANCE_PITCH = [14, 10, 34, 70]      # 접지 프레임의 발 각도 (+ 발끝이 아래): 앞꿈치로 닿아 발끝까지 밈
 
-# 골반 높이 (한 걸음 14프레임): 착지에 눌렸다가, 차며 빠르게 오르고, 꼭대기에 잠깐 머문 뒤 떨어짐
-HIPS_CM = [-0.5, -2.2, -1.0, 1.2, 3.2, 5.0, 6.2, 6.8, 6.6, 5.8, 4.4, 2.8, 1.2, 0.0]
+# 골반 높이 (한 걸음 14프레임): 착지에 눌렸다가, 차며 오르고, 꼭대기를 둥글게 넘어 떨어짐
+HIPS_CM = [-1.0, -2.3, -1.6, 0.4, 2.5, 4.2, 5.4, 6.1, 6.2, 5.7, 4.7, 3.3, 1.8, 0.3]
 # 가슴 숙임의 변화: 착지에 조금 펴고 날 때 조금 더 숙여, 머리는 골반보다 덜 오르내림
-CHEST_ADD = [-1.0, -3.0, -2.0, 0.0, 1.0, 2.0, 2.0, 2.0, 1.0, 1.0, 0.0, 0.0, 0.0, -1.0]
+CHEST_ADD = [0.0, -1.5, -2.8, -3.2, -2.6, -1.3, 0.2, 1.6, 2.6, 3.0, 2.8, 2.2, 1.4, 0.7]
 # 어깨 비틀기 (앞으로 나간 팔의 어깨가 따라 나감). 뒤 14프레임은 부호를 뒤집음
-CHEST_YAW = [-15, -17, -18, -18, -17, -15, -12, -8, -2, 4, 9, 13, 15, 15]
+CHEST_YAW = [-14, -17, -18, -18, -17, -14.5, -11, -7, -2.5, 2, 6, 9.5, 12, 13.5]
 
 # 왼 다리, 발을 뗀 뒤 (4~27프레임): 허벅지 (+앞), 무릎 굽힘, 정강이 기준 발목 펴짐
-#  4~6  뒤로 쭉 편 자세를 붙잡음 (이때 오른 무릎이 앞에 높이 있음)
-#  7~10 뒤꿈치를 엉덩이까지 확 접어 올림
-# 11~15 접은 다리를 뒤에서 앞으로 잡아채듯 넘김
-# 16~19 무릎을 높이 든 자세를 붙잡음
-# 20~27 다리를 펴며 내려 몸 가까이에 찍음
+#  4~7  뒤로 차고 나간 다리가 속도를 줄이며 더 넘어감 (발끝까지 펴짐)
+#  8~13 뒤꿈치를 엉덩이로 접어 올리며 앞으로 넘어옴
+# 14~20 접은 채 무릎이 앞으로 높이 올라감. 발은 무릎 아래로 당겨 둠 (정강이가 곧게 서면 계단을 밟는 것처럼 보임)
+# 21~27 다리를 펴며 점점 빠르게 끌어내려 몸 가까이에 찍음
 SWING = {
-    4: (-36, 16, 34), 5: (-40, 18, 32), 6: (-39, 30, 28), 7: (-35, 58, 22), 8: (-30, 94, 14), 9: (-22, 114, 8),
-    10: (-13, 128, 6), 11: (-2, 136, 4), 12: (20, 136, 2), 13: (44, 128, -2), 14: (62, 120, -6), 15: (71, 112, -8),
-    16: (75, 104, -10), 17: (79, 98, -10), 18: (78, 93, -10), 19: (74, 86, -8), 20: (68, 74, -6), 21: (62, 60, -4),
-    22: (56, 48, -2), 23: (50, 40, 0), 24: (44, 35, 0), 25: (38, 35, 0), 26: (34, 49, 0), 27: (32, 57, 0),
+    4: (-36, 10, 36), 5: (-43, 20, 40), 6: (-46, 34, 38), 7: (-45, 52, 33), 8: (-41, 72, 27), 9: (-33, 92, 22),
+    10: (-22, 109, 18), 11: (-8, 122, 15), 12: (8, 130, 13), 13: (25, 133, 12), 14: (42, 132, 12), 15: (57, 128, 12),
+    16: (69, 123, 12), 17: (77, 118, 12), 18: (82, 112, 11), 19: (84, 105, 9), 20: (84, 96, 7), 21: (82, 85, 4),
+    22: (78, 73, 1), 23: (73, 63, -1), 24: (66, 55, -2), 25: (58, 49, -2), 26: (48, 46, -1), 27: (38, 47, 0),
 }
 TO_STANCE = {25: 0.25, 26: 0.5, 27: 0.75}   # 착지 직전: 발 각도를 착지 각도로
 
-# 왼팔 (가슴 기준 +앞 · -뒤, 팔꿈치 굽힘). 다리보다 2프레임쯤 먼저 끝까지 가서 붙잡음
-ARM_SWING = [72, 79, 83, 84, 82, 78, 72, 62, 48, 30, 10, -8, -20, -28, -33, -35, -36, -35, -33, -29, -22, -12,
-             0, 16, 33, 48, 60, 68]
-ARM_BEND = [92, 96, 98, 98, 96, 94, 90, 88, 78, 68, 62, 62, 66, 72, 76, 80, 82, 82, 80, 76, 70, 66, 66, 72,
-            78, 82, 86, 90]
-ARM_AWAY = 16.0                                   # 몸에서 벌어짐
-GUN_SWING_SCALE, GUN_SWING_SHIFT = 0.74, -6.0     # 총 든 팔은 왼팔보다 조금 작게
-GUN_BEND_SCALE = 0.84
+# 팔 흔들기 (1 = 가장 앞, -1 = 가장 뒤)와 팔꿈치 (1 = 가장 접힘): 왼팔 기준, 오른팔은 14프레임 뒤 값
+ARM_SWING = [0.70, 0.86, 0.96, 1.00, 0.98, 0.91, 0.79, 0.62, 0.42, 0.19, -0.05, -0.29, -0.51, -0.70, -0.84, -0.94,
+             -0.99, -1.00, -0.97, -0.90, -0.80, -0.66, -0.48, -0.27, -0.04, 0.19, 0.40, 0.57]
+ARM_BEND = [0.25, 0.75, 1.13, 1.38, 1.50, 1.38, 1.00, 0.38, -0.50, -1.25, -1.75, -1.88, -1.75, -1.38, -0.88, -0.50,
+            -0.13, 0.13, 0.25, 0.25, 0.13, -0.13, -0.38, -0.63, -0.75, -0.63, -0.38, -0.13]
+# (가슴 기준 각도의 중심 +앞, 폭, 팔꿈치 굽힘의 중심, 폭, 몸에서 벌어짐). 총 든 오른팔은 허리 옆에 낮게, 조금만 흔듦
+ARM_L = (22.0, 38.0, 102.0, 8.0, 12.0)
+ARM_R = (-12.0, 13.0, 42.0, 8.0, 17.0)
 GUN_LOW = Vector((0.0, -0.62, -0.78))             # 총구가 향하려는 쪽: 앞 · 아래
-GUN_LOW_SHARE, GUN_WRIST_MOST = 0.85, 66.0        # 그쪽으로 손목을 꺾는 비율, 최대 (도)
+GUN_LOW_SHARE, GUN_WRIST_MOST = 0.15, 66.0        # 그쪽으로 손목을 꺾는 비율, 최대 (도)
 
 CM = 0.01 / (1.8 / 1.22)             # 게임 cm → 모델 단위
 
@@ -91,8 +92,12 @@ def at(table, frame):
     return a + (b - a) * (frame - i)
 
 
-def late(table, u, frames=0.0):
-    return at(table, u * FRAMES - frames)
+def arm_swing(arm, frame):
+    return arm[0] + arm[1] * at(ARM_SWING, frame)
+
+
+def arm_bend(arm, frame):
+    return arm[2] + arm[3] * at(ARM_BEND, frame)
 
 
 def chest_yaw_at(frame):
@@ -111,16 +116,16 @@ def trunk(rig, u):
     """골반이 먼저, 가슴 · 머리가 뒤따름"""
     rig.P = {}
     frame = (u % 1.0) * FRAMES
-    pelvis_yaw = -0.7 * chest_yaw_at(frame + 1.0)
-    pelvis = wrot(pelvis_yaw, LEAN_PELVIS + 0.5 * at(CHEST_ADD, frame), -4 * cos(2 * pi * (u - 0.08)))
+    pelvis_yaw = -0.75 * chest_yaw_at(frame + 2.0)
+    pelvis = wrot(pelvis_yaw, LEAN_PELVIS + 0.5 * at(CHEST_ADD, frame), -6 * cos(2 * pi * (u - 0.07)))
     chest_yaw = -2 + chest_yaw_at(frame - 0.5)
-    chest_pitch = LEAN_CHEST + at(CHEST_ADD, frame - 1.0)
-    chest_roll = 2.5 * cos(2 * pi * (u - 0.16))
+    chest_pitch = LEAN_CHEST + 1.3 * at(CHEST_ADD, frame - 1.0)
+    chest_roll = 5 * cos(2 * pi * (u - 0.15))
     chest = wrot(chest_yaw, chest_pitch, chest_roll)
-    head = wrot(-1.0 + 0.12 * chest_yaw_at(frame - 2.0), LEAN_HEAD + 0.4 * at(CHEST_ADD, frame - 2.0),
-                2.0 * cos(2 * pi * (u - 0.2)))
+    head = wrot(-1.0 + 0.12 * chest_yaw_at(frame - 2.0), LEAN_HEAD - 0.9 * at(CHEST_ADD, frame - 3.0),
+                3.5 * cos(2 * pi * (u - 0.26)))
     rest = rig.rest["hips"].translation
-    hips = Vector((0.010 * cos(2 * pi * (u - 0.11)), rest.y + HIPS_BACK, rest.z - HIPS_DROP + at(HIPS_CM, frame) * CM))
+    hips = Vector((0.015 * cos(2 * pi * (u - 0.11)), rest.y + HIPS_BACK, rest.z - HIPS_DROP + at(HIPS_CM, frame) * CM))
     rig.set_rot("hips", pelvis @ rig.rest["hips"].to_3x3(), hips)
     rig.turn("spine.001", mix(pelvis, chest, 0.5))
     rig.turn("spine", chest)
@@ -227,23 +232,23 @@ def arms(rig, u, chest):
     curl, thumb = G["curl"], G["thumb"]
     frame = u * FRAMES
 
-    # 빈 왼팔: 어깨 → 위팔 → 아래팔 → 손목 순서로 한 프레임씩 늦게
-    lead = at(ARM_SWING, frame + 1.0)
-    rig.turn("shoulder.L", chest @ rot3('Z', -(2.0 + 0.11 * lead)) @ rot3('Y', -2.0 - 0.03 * lead))
-    arm_chain(rig, "L", chest, at(ARM_SWING, frame), ARM_AWAY, -12.0, at(ARM_BEND, frame - 1.0))
+    # 빈 왼팔: 어깨 → 위팔 → 아래팔 → 손목 순서로 늦게. 어깨는 골반이 눌렸다 오르는 것을 2프레임 뒤에 따라 들썩임
+    lead = arm_swing(ARM_L, frame + 1.0)
+    rig.turn("shoulder.L", chest @ rot3('Z', -(2.0 + 0.11 * lead)) @ rot3('Y', -2.0 - 0.03 * lead - 0.8 * at(HIPS_CM, frame - 2.0)))
+    arm_chain(rig, "L", chest, arm_swing(ARM_L, frame), ARM_L[4], -12.0, arm_bend(ARM_L, frame - 1.5))
     nat = rig.rot("fore_arm.L") @ rig.rel("fore_arm.L", "hand.L")
-    flop = (at(ARM_SWING, frame - 3.0) - at(ARM_SWING, frame - 1.0)) * 0.25
+    flop = (arm_swing(ARM_L, frame - 3.5) - arm_swing(ARM_L, frame - 1.0)) * 0.5
     rig.set_rot("hand.L", nat @ rot3('Y', 8) @ rot3('Z', -flop) @ rot3('X', -4))
     curl(rig, "L", {"index": (50, 72, 46), "middle": (60, 82, 50), "ring": (64, 84, 50), "pinky": (68, 84, 50)})
     thumb(rig, "L", [(0.37, 0.89, 0.25), (0.59, 0.81, -0.02), (0.65, 0.71, -0.27)])
 
-    # 총 든 오른팔: 반 주기 뒤, 총의 무게만큼 아래팔이 더 늦게
+    # 총 든 오른팔: 반 주기 뒤, 총의 무게만큼 더 늦고, 걸음마다 조금 처졌다 올라옴
     w = frame + HALF
-    lead = at(ARM_SWING, w + 1.0)
-    rig.turn("shoulder.R", chest @ rot3('Z', 2.0 + 0.09 * lead) @ rot3('Y', 2.0 + 0.03 * lead))
-    swing = GUN_SWING_SCALE * at(ARM_SWING, w - 0.5) + GUN_SWING_SHIFT
-    bend = GUN_BEND_SCALE * at(ARM_BEND, w - 2.0)
-    df = arm_chain(rig, "R", chest, swing, ARM_AWAY + 5.0, -10.0, bend)
+    lead = arm_swing(ARM_R, w + 1.0)
+    rig.turn("shoulder.R", chest @ rot3('Z', 2.0 + 0.09 * lead) @ rot3('Y', 2.0 + 0.03 * lead + 0.8 * at(HIPS_CM, frame - 2.5)))
+    swing = arm_swing(ARM_R, w - 1.5) + 1.2 * at(HIPS_CM, frame - 3.0)
+    bend = arm_bend(ARM_R, w - 3.0) - 1.5 * at(HIPS_CM, frame - 4.0)
+    df = arm_chain(rig, "R", chest, swing, ARM_R[4], -10.0, bend)
 
     # 총구는 아래팔에서 앞 · 아래로 조금 꺾음, 조준기는 위 · 바깥
     low = GUN_LOW.normalized()
@@ -281,6 +286,16 @@ def pose(rig, u, info=None):
             rig.set_rot(chain.name, rot3('X', angle) @ rig.carried(chain.name).to_3x3())
             chain = chain.children[0] if chain.children else None
             i += 1
+    # 망토 · 치마의 물결도 미리보기용이라 렌더할 때만 (내보내는 클립에는 넣지 않음)
+    if "render" in ARG:
+        for name, base, amp, lag in (("cloak", -2.0, 6.0, 0.10), ("skirt", 0.0, 5.0, 0.06)):
+            for b in rig.bones.values() if hasattr(rig.bones, "values") else rig.bones:
+                if not b.name.startswith(name) or b.name in (name, "skirt-root") or b.name.endswith("_end"):
+                    continue
+                depth, parent = 0, b.parent
+                while parent is not None and parent.name.startswith(name):
+                    depth, parent = depth + 1, parent.parent
+                rig.set_rot(b.name, rot3('X', base + amp * wave(u, 0.30 + lag * depth, 2)) @ rig.carried(b.name).to_3x3())
     return rig
 
 

@@ -5,7 +5,7 @@ using UnityEngine;
 /// 애니메이션이 정한 팔 각도를 그대로 쓰지 않고, 천천히 따라가는 "평균 자세"와 섞어 흔들리는 폭만 줄입니다.
 /// 자세가 바뀌는 것(대기 → 달리기 등)은 그대로 따라가고, 한 걸음마다 앞뒤로 휘두르는 움직임만 작아집니다.
 /// 점프 · 슬라이딩 · 회피 · 급반전 중에는 원래 동작을 그대로 보여 줍니다.
-/// 전력질주 중에도 풀어서 양팔을 힘차게 흔듭니다(섞는 정도는 CCharacterAnim.SprintBlend).
+/// 전력질주 중에도 풀어서 클립의 팔 동작을 그대로 보여 줍니다(섞는 정도는 CCharacterAnim.SprintBlend).
 /// CCharacterAnim이 Start에서 자동으로 붙이므로 씬을 고칠 필요가 없습니다.
 /// </summary>
 [DefaultExecutionOrder(75)] // CCharacterAnim(50)이 자세를 고친 뒤, CCostumeSprings(100)가 망토를 팔에 맞추기 전
