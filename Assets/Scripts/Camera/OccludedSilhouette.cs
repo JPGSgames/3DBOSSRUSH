@@ -3,10 +3,11 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// 벽 · 기둥이 캐릭터를 가리면, 가리는 벽 · 기둥은 새까맣게 칠하고 가려진 캐릭터는 하얀 실루엣으로 비쳐 보이게 합니다
+/// 벽 · 기둥 · 보스가 캐릭터를 가리면, 가리는 쪽은 새까맣게 칠하고 가려진 캐릭터는 하얀 실루엣으로 비쳐 보이게 합니다
 /// (PlayerOrbitCamera.seeThroughWalls와 짝). 벽은 C/OccluderBlack으로 위에 덧칠하고,
 /// 캐릭터는 스키닝 메시와 같은 뼈를 쓰는 복사본을 C/OccludedSilhouette 셰이더로 덧그리는 방식이라 원래 모델 · 재질은 건드리지 않고,
 /// 가려졌을 때만 그립니다. 신전 외벽은 안쪽 면만 있어 밖에서는 안 그려지므로, 카메라가 벽 밖에 있으면 화면 전체를 검게 덮고 캐릭터만 그립니다.
+/// 카메라가 보스 몸속에 들어가거나 바로 앞까지 붙어도(PlayerOrbitCamera.InsideBoss) 기둥 속과 똑같이 처리합니다.
 /// 플레이가 시작되면 카메라에 자동으로 붙어 씬은 고치지 않습니다. 수치는 모두 임시 값입니다.
 /// </summary>
 [DefaultExecutionOrder(130)] // 카메라 위치와 팔 · 의상이 다 정해진 뒤
@@ -32,6 +33,7 @@ public class OccludedSilhouette : MonoBehaviour
     class Spot
     {
         public Collider wall;
+        public BossTarget boss; // 보스 몸이면: 마디마다 충돌체가 달라도 한 자리로 묶고, 보스의 메시를 칠함
         public Vector3 position, wanted;
         public float weight;
         public bool seen;
@@ -59,6 +61,8 @@ public class OccludedSilhouette : MonoBehaviour
     readonly List<Spot> _spots = new List<Spot>();
     readonly List<Collider> _drawnWalls = new List<Collider>();
     readonly Vector4[] _spotValues = new Vector4[MaxSpots];
+    readonly List<BossTarget> _drawnBosses = new List<BossTarget>();
+    readonly Dictionary<SkinnedMeshRenderer, Mesh> _baked = new Dictionary<SkinnedMeshRenderer, Mesh>();
     Material _wallMaterial, _screenMaterial;
     Mesh _screenQuad;
     float _outside;          // 화면 전체를 덮는 세기
@@ -104,6 +108,8 @@ public class OccludedSilhouette : MonoBehaviour
         if (_wallMaterial) Destroy(_wallMaterial);
         if (_screenMaterial) Destroy(_screenMaterial);
         if (_screenQuad) Destroy(_screenQuad);
+        foreach (var mesh in _baked.Values) if (mesh) Destroy(mesh);
+        _baked.Clear();
     }
 
     void LateUpdate()
@@ -138,6 +144,8 @@ public class OccludedSilhouette : MonoBehaviour
         hidden |= Blocked(body + Vector3.down * 0.7f, target, ground, ref outside);
         hidden |= Blocked(body + side, target, ground, ref outside);
         hidden |= Blocked(body - side, target, ground, ref outside);
+        // 카메라가 보스 몸속(또는 바로 앞): 기둥 속에 들어간 것과 같음
+        if (_orbit.InsideBoss) hidden = outside = true;
         return hidden;
     }
 
@@ -177,21 +185,23 @@ public class OccludedSilhouette : MonoBehaviour
     }
 
     static bool IsWall(Collider c, Transform target, Collider ground) =>
-        c != null && c != ground && !c.transform.IsChildOf(target) && !c.GetComponentInParent<BossTarget>();
+        c != null && c != ground && !c.transform.IsChildOf(target);
 
-    /// <summary>같은 벽의 가까운 자리는 하나로 합침 (먼저 찾은 몸 가운데 쪽이 기준)</summary>
+    /// <summary>같은 벽(보스는 같은 보스)의 가까운 자리는 하나로 합침 (먼저 찾은 몸 가운데 쪽이 기준)</summary>
     void AddSpot(Collider wall, Vector3 point)
     {
+        var boss = wall.GetComponentInParent<BossTarget>();
         foreach (var spot in _spots)
         {
             Vector3 gap = spot.wanted - point;
             gap.y = 0f;
-            if (spot.wall != wall || gap.magnitude > wallRadius) continue;
-            if (!spot.seen) spot.wanted = point;
+            bool same = boss ? spot.boss == boss : spot.wall == wall;
+            if (!same || gap.magnitude > wallRadius) continue;
+            if (!spot.seen) { spot.wanted = point; spot.wall = wall; }
             spot.seen = true;
             return;
         }
-        if (_spots.Count < MaxSpots) _spots.Add(new Spot { wall = wall, position = point, wanted = point, seen = true });
+        if (_spots.Count < MaxSpots) _spots.Add(new Spot { wall = wall, boss = boss, position = point, wanted = point, seen = true });
     }
 
     /// <summary>카메라가 벽 밖에 있을 때: 화면 전체를 검게 덮고, 캐릭터는 깊이와 상관없이 모두 칠함.
@@ -225,12 +235,13 @@ public class OccludedSilhouette : MonoBehaviour
     {
         float dt = Time.unscaledDeltaTime;
         _drawnWalls.Clear();
+        _drawnBosses.Clear();
         for (int i = _spots.Count - 1; i >= 0; i--)
         {
             var spot = _spots[i];
             spot.weight = Mathf.MoveTowards(spot.weight, spot.seen ? 1f : 0f, dt / Mathf.Max(0.01f, fadeTime));
             spot.position = Vector3.Lerp(spot.position, spot.wanted, 1f - Mathf.Exp(-15f * dt));
-            if (!spot.wall || (spot.weight <= 0f && !spot.seen)) _spots.RemoveAt(i);
+            if ((spot.boss ? !spot.boss : !spot.wall) || (spot.weight <= 0f && !spot.seen)) _spots.RemoveAt(i);
         }
         if (_spots.Count == 0 || _wallMaterial == null) return;
 
@@ -248,6 +259,13 @@ public class OccludedSilhouette : MonoBehaviour
 
         foreach (var spot in _spots)
         {
+            if (spot.boss)
+            {
+                if (_drawnBosses.Contains(spot.boss)) continue;
+                _drawnBosses.Add(spot.boss);
+                DrawBoss(spot.boss);
+                continue;
+            }
             if (_drawnWalls.Contains(spot.wall)) continue;
             _drawnWalls.Add(spot.wall);
             // 투명한 벽(렌더러 없음)은 칠하지 않음. 정적 배칭으로 합쳐진 메시 대신 충돌 메시를 씀
@@ -257,6 +275,33 @@ public class OccludedSilhouette : MonoBehaviour
             if (!mesh) continue;
             for (int s = 0; s < mesh.subMeshCount; s++)
                 Graphics.DrawMesh(mesh, spot.wall.transform.localToWorldMatrix, _wallMaterial, spot.wall.gameObject.layer, _camera, s, null, false, false);
+        }
+    }
+
+    /// <summary>보스 몸을 벽처럼 검게 덧칠함. 움직이는 스키닝 메시는 이번 프레임 자세를 구워서 칠함</summary>
+    void DrawBoss(BossTarget boss)
+    {
+        foreach (var r in boss.GetComponentsInChildren<Renderer>())
+        {
+            if (!r.enabled || !r.gameObject.activeInHierarchy || r.forceRenderingOff) continue;
+            Mesh mesh;
+            Matrix4x4 matrix;
+            if (r is SkinnedMeshRenderer skinned)
+            {
+                if (!skinned.sharedMesh) continue;
+                if (!_baked.TryGetValue(skinned, out mesh) || !mesh)
+                    _baked[skinned] = mesh = new Mesh { name = skinned.name + " (OccluderBake)" };
+                skinned.BakeMesh(mesh, true); // 크기까지 구웠으니 위치 · 회전만 씀
+                matrix = Matrix4x4.TRS(skinned.transform.position, skinned.transform.rotation, Vector3.one);
+            }
+            else if (r is MeshRenderer && !r.isPartOfStaticBatch && r.TryGetComponent(out MeshFilter filter) && filter.sharedMesh)
+            {
+                mesh = filter.sharedMesh;
+                matrix = r.localToWorldMatrix;
+            }
+            else continue;
+            for (int s = 0; s < mesh.subMeshCount; s++)
+                Graphics.DrawMesh(mesh, matrix, _wallMaterial, r.gameObject.layer, _camera, s, null, false, false);
         }
     }
 
