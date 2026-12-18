@@ -54,6 +54,7 @@ public class ReloadAnim : MonoBehaviour
     Transform _muzzle, _chest;
     int _layer = -1;
     float _weight;
+    bool _wasOn;
     string _state;
 
     Mesh _round, _case, _spark;
@@ -104,6 +105,8 @@ public class ReloadAnim : MonoBehaviour
         }
 
         bool on = reloading && !broken;
+        if (on != _wasOn && TryGetComponent(out CPoseInertia inertia)) inertia.Kick(); // 재장전 자세의 시작 · 끝 · 끊김
+        _wasOn = on;
         float time = on ? fadeIn : broken ? breakTime : fadeOut;
         _weight = Mathf.MoveTowards(_weight, on ? 1f : 0f, dt / Mathf.Max(0.01f, time));
         float weight = Mathf.SmoothStep(0f, 1f, _weight);

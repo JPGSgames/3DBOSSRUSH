@@ -146,6 +146,15 @@ Shift 달리기가 달리기 클립의 배속으로만 보여 만든 전용 클�
 - 받은 모델에서는 치마 뼈 여덟 줄이 `skirt-root`에 붙어 있지 않아, 원본 프로젝트의 내보내기 스크립트에서 붙였습니다.
 - 위팔 뼈 이름이 `uper_arm`에서 `upper_arm`으로 바뀌었습니다.
 
+## 동작 사이 잇기 (관성 블렌딩)
+
+`Assets/Scripts/Player/CPoseInertia.cs`가 동작이 바뀌는 곳에서 자세와 속도가 튀지 않게 최종 자세를 잇습니다. `CCharacterAnim`이 시작할 때 모델에 붙입니다. 설계와 측정 값은 [`intent/pose-inertia.md`](intent/pose-inertia.md). 수치는 모두 임시 값입니다.
+
+- 자세를 고치는 순서(`LateUpdate`): `CCharacterAnim` 50 → `AimWalkPose` 55 → `GunFirePose` 60 → `CGunArmSteady` 75 → `TempleShotPose` 80 → `ClimbPose` 85 → **`CPoseInertia` 90** → `CCostumeSprings` 100 → `CArmSkirtClear` 105 → `ReloadAnim` 110.
+- 동작을 새로 바꾸는 코드를 넣을 때, 자세가 한 프레임에 바뀔 수 있으면 `Kick()`을 부릅니다. `CCharacterAnim.Cross` · `Cut`으로 바꾸면 따로 부를 것이 없습니다. 클립이 처음부터 빠르게 움직이면 `Follow(초)`로 더 오래 따라가게 합니다.
+- 디딘 발은 닿은 자리에 붙들고, 바닥 아래로 내려간 발은 들어 올립니다.
+- Inspector에서 컴포넌트를 끄면 이전 동작 그대로입니다. `halfLife`(기본 0.04초)를 키우면 부드럽지만 늦게 따라옵니다.
+
 ## 지금 게임에 연결된 것
 
 `SampleScene`의 `Player > C_Visual > C`에 모델이 있습니다.
