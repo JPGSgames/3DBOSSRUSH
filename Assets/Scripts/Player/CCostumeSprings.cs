@@ -85,6 +85,10 @@ public class CCostumeSprings : MonoBehaviour
     [NonSerialized] public bool sliding;
     /// <summary>전력질주 중인 정도 (0~1, CCharacterAnim이 정함): 망토를 cloak에서 cloakSprint 쪽으로 바꿈</summary>
     [NonSerialized] public float sprint;
+    /// <summary>앞으로 엎드린 정도 (0~1, 지렁이 등에 매달렸을 때 ClimbPose가 정함): 망토 · 치마가 아래로 늘어지는 대신 등을 덮고 누움</summary>
+    [NonSerialized] public float prone;
+    /// <summary>지렁이에 매달림 (ClimbPose가 정함): 다리를 올려 디디므로 속옷은 치마와 같은 어두운 색</summary>
+    [NonSerialized] public bool clinging;
     /// <summary>게임이 멈춰 있어도(timeScale 0) 실제 시간으로 흔들림 (컷신용)</summary>
     [NonSerialized] public bool useUnscaledTime;
     /// <summary>제자리에서도 부는 바람 (월드, m/s). 바람이 부는 방향으로 의상이 날림 (컷신용)</summary>
@@ -390,16 +394,28 @@ public class CCostumeSprings : MonoBehaviour
 
     // ---------------- 움직이기 ----------------
 
+    // 뼈가 향한 쪽의 수평 방향. 엎드리면 앞이 땅을 보므로 머리 쪽(뼈의 위)으로 앎
+    Vector3 Flat(Transform bone, Vector3 forwardInBone)
+    {
+        Vector3 f = bone.TransformDirection(forwardInBone);
+        if (prone > 0f)
+        {
+            Vector3 up = bone.TransformDirection(_bind[bone].inverse.MultiplyVector(Vector3.up)).normalized;
+            f = Vector3.Slerp(f, f * up.y - up * f.y, prone);
+        }
+        return Vector3.ProjectOnPlane(f, Vector3.up);
+    }
+
     Quaternion Heading()
     {
-        Vector3 f = Vector3.ProjectOnPlane(_hips.TransformDirection(_hipsForward), Vector3.up);
+        Vector3 f = Flat(_hips, _hipsForward);
         if (f.sqrMagnitude > 0.04f) _yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
         return Quaternion.Euler(0f, _yaw, 0f);
     }
 
     float ChestYaw()
     {
-        Vector3 f = Vector3.ProjectOnPlane(_chest.TransformDirection(_chestForward), Vector3.up);
+        Vector3 f = Flat(_chest, _chestForward);
         return f.sqrMagnitude > 0.04f ? Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg : _calm;
     }
 
@@ -462,7 +478,7 @@ public class CCostumeSprings : MonoBehaviour
     void LateUpdate()
     {
         if (!_outlined) Outline(); // ToonLook이 Start에서 셰이더를 씌운 뒤
-        if (_inner) _inner.SetColor("_BaseColor", sliding ? Covered : _innerColor);
+        if (_inner) _inner.SetColor("_BaseColor", sliding || clinging ? Covered : _innerColor);
         if (!simulate)
         {
             foreach (var group in _groups)
@@ -508,6 +524,7 @@ public class CCostumeSprings : MonoBehaviour
         float chestYaw = ChestYaw();
         _calm = Mathf.LerpAngle(_calm, chestYaw, 1f - Mathf.Exp(-dt / CalmTime));
         _untwist = Mathf.Clamp(Mathf.DeltaAngle(chestYaw, _calm), -35f, 35f);
+        _untwist *= 1f - prone; // 엎드린 몸에서는 위쪽 축으로 돌리면 망토가 등에서 옆으로 밀려남
         _calm = chestYaw + _untwist;
 
         float scale = _root.lossyScale.y;
@@ -530,7 +547,7 @@ public class CCostumeSprings : MonoBehaviour
                     j.vel = lag * j.vel;
                 }
 
-        if (_cape != null) _cape.style = sprint > 0f ? CapeFor(sprint) : cloak;
+        if (_cape != null) _cape.style = sprint > 0f || prone > 0f ? CapeFor(sprint) : cloak;
 
         // 걸음의 들썩임 · 몸의 젖힘으로 만든 모양이 옮겨 간 만큼, 끝점도 함께 옮김 (남는 몫만 흔들림이 됨)
         Quaternion intoBody = Quaternion.Inverse(heading);
@@ -578,6 +595,9 @@ public class CCostumeSprings : MonoBehaviour
         m.widen = Mix(a.widen, b.widen); m.thickness = Mix(a.thickness, b.thickness); m.steady = Mix(a.steady, b.steady);
         m.sideSpring = Mix(a.sideSpring, b.sideSpring); m.sideDamping = Mix(a.sideDamping, b.sideDamping);
         m.follow = Mix(a.follow, b.follow); m.maxSpeed = Mix(a.maxSpeed, b.maxSpeed); m.breeze = Mix(a.breeze, b.breeze);
+        // 엎드리면 망토가 옆으로 흘러내리거나 바람에 뜨지 않고 등에 붙어 있게. 치마가 비치지 않게 조금 더 띄움
+        m.spring *= 1f + 1.5f * prone; m.sideSpring *= 1f + 1.5f * prone; m.gravity *= 1f - 0.6f * prone; m.wind *= 1f - 0.8f * prone;
+        m.thickness += 0.014f * prone; m.follow = Mathf.Lerp(m.follow, 1f, prone); m.maxSpeed += 3f * prone; m.maxAngle = Mathf.Lerp(m.maxAngle, 35f, prone);
         return m;
     }
 
@@ -600,6 +620,7 @@ public class CCostumeSprings : MonoBehaviour
         float sideKeep = Mathf.Exp(-s.sideDamping * h);
         // 빠르게 떨어질 때는 망토가 위로 부풀 수 있게 상한을 풂
         float rise = Mathf.Min(90f, s.maxRise + Mathf.Clamp01((-_velocity.y - 2f) / 8f) * 40f);
+        if (prone > 0f && (group.behindBack || group.outward)) rise = Mathf.Lerp(rise, group.behindBack ? 40f : 5f, prone); // 누운 몸을 덮으려면 수평으로도 놓여야 함
 
         int levels = 0;
         foreach (var chain in group.chains) levels = Mathf.Max(levels, chain.Count);

@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 234df8f5d5a982445b3336f918cd3225
+guid: 8b0f2da624e646dfbc4a31ea82c9f429
 ModelImporter:
   serializedVersion: 22200
   internalIDToNameTable: []
@@ -31,11 +31,11 @@ ModelImporter:
     extraUserProperties: []
     clipAnimations:
     - serializedVersion: 16
-      name: ClimbUp
-      takeName: Scene
+      name: RideSideR
+      takeName: C_Ride
       internalID: -623603649343465320
       firstFrame: 0
-      lastFrame: 72
+      lastFrame: 48
       wrapMode: 0
       orientationOffsetY: 0
       level: 0

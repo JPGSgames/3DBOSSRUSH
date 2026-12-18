@@ -153,8 +153,10 @@ public class SimplePlayerMover : MonoBehaviour
     Vector3 _shove;
 
     /// <summary>지렁이에서 내려올 때: 이 속도로 튀어 나감 (공중에서 시작)</summary>
-    public void Launch(Vector3 velocity)
+    public void Launch(Vector3 velocity, float keepFacing = 0f)
     {
+        _keepFacing = keepFacing > 0f;
+        _keepFacingUntil = Time.time + keepFacing;
         Vector3 flat = new Vector3(velocity.x, 0f, velocity.z);
         _speed = flat.magnitude;
         if (_speed > 0.01f) _moveDir = flat / _speed;
@@ -173,6 +175,8 @@ public class SimplePlayerMover : MonoBehaviour
         offset.y = 0f;
         _shove += offset;
     }
+    bool _keepFacing;        // 보던 쪽을 본 채 뒤로 날아감 (지렁이에서 뛰어내림)
+    float _keepFacingUntil;
     float _speed;
     Vector3 _moveDir;
     float _turnVelocity; // 몸이 지금 도는 속도 (도/초)
@@ -333,7 +337,7 @@ public class SimplePlayerMover : MonoBehaviour
         // 착지는 같은 프레임에 알림
         if (Airborne && _verticalVelocity <= 0f && _cc.isGrounded)
         {
-            Airborne = _jumping = false;
+            Airborne = _jumping = _keepFacing = false;
             _airEntrySpeed = -1f;
             _groundedAt = Time.time;
             _verticalVelocity = -1f;
@@ -532,6 +536,8 @@ public class SimplePlayerMover : MonoBehaviour
         _speed = flat.magnitude;
         if (_speed > 0.01f) _moveDir = flat / _speed;
 
+        if (_keepFacing && (!Pushing || Time.time < _keepFacingUntil)) return;
+        _keepFacing = false;
         if (_speed > 0.5f && !inputLocked) Turn(_moveDir);
     }
 
