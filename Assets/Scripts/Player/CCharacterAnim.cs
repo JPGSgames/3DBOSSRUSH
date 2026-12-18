@@ -14,7 +14,7 @@ using UnityEngine;
 /// - RunReverse0..3: 급반전의 미끄러짐. 달리기 주기의 지점에 맞는 것을 골라, 지금 속도로 재생 위치를 정함
 /// - RunReverseGo: 돌아선 뒤 박차고 나가기. 이동한 거리로 재생 위치를 정함
 /// - AirL0/R0/L1/R1: 점프의 공중 동작(JumpAir와 JumpAirL/R을 속도로 섞음). 수직 속도로 재생 위치를 정함
-/// - Land: 제자리 착지. 떨어진 속도로 깊이를 섞고 시계대로. 이동 키를 누르면 바로 끝남
+/// - Land: 제자리 착지(한 발을 앞에 딛고 받은 뒤 뒷발을 모음). 떨어진 속도로 깊이를 섞고 시계대로. 이동 키를 누르면 바로 끝남
 /// - LandRunL/R: 달리며 착지해 한 걸음 디디고 달리기로. 이동한 거리로 재생 위치를 정함
 /// - SlideStart, SlideHold: 회피 슬라이딩. 이동 코드의 슬라이딩 진행 비율로 재생
 /// - SlideEnd, SlideEndRun: 일어서기. 이동 키를 놓았으면 대기로, 누르고 있으면 달리기로
@@ -76,11 +76,12 @@ public class CCharacterAnim : MonoBehaviour
     const float AirLength = 72f / 60f, LandRunLength = 18f / 60f;
     const float AirFallFrom = 0.41f;     // 발판에서 걸어 떨어지면 공중 클립의 이 시각(내려오는 중)부터
     const float AirCatchUp = 3f;         // 짧게 뛴 점프는 클립을 이 배속까지 당겨 따라감
-    const float AirReady = 0.45f;        // 이 시각부터는 착지 자세와 거의 같음
+    const float AirReady = 0.45f;        // 이 시각부터는 달리는 착지(LandRun)의 첫 자세와 거의 같음
+    const float AirStepReady = 0.55f;    // 제자리 점프(JumpAirStep)는 이 시각부터 착지(LandStep)의 첫 자세와 같음
     const float AirStandBelow = 1.5f, AirRunAbove = 5f;  // m/s: 아래면 제자리 점프, 위면 달리는 점프
     const float LandMin = 3f;            // m/s: 이보다 살살 닿으면 착지 동작 없음
     const float LandLight = 6f, LandHard = 12f;          // m/s: 가장 얕은 ~ 가장 깊은 착지
-    const float LandShort = 0.28f, LandLong = 0.38f;     // 제자리 착지에서 일어서는 시간 (초)
+    const float LandShort = 0.4f, LandLong = 0.6f;       // 제자리 착지에서 뒷발을 모아 일어서는 시간 (초, 임시 값)
     const float LandRunAbove = 3f;       // m/s: 이보다 빠르게 이동 키를 누른 채 닿으면 달려 나감
 
     // 출발 · 정지 클립이 만들어진 값. 클립을 다시 만들지 않으면 바꾸지 않습니다.
@@ -834,7 +835,7 @@ public class CCharacterAnim : MonoBehaviour
         if (_shown == "Run") return RunPhase();
         if (_shown == "RunStart") return StartPhase(StartTime(_startDist));
         if (_shown.StartsWith("RunStop")) return _stopPhase + Braked(_stopTime) / RunCycle;
-        if (_shown.StartsWith("LandRun")) return (_landSide == "L" ? 0f : 0.5f) + _landDist / RunCycle;
+        if (_shown.StartsWith("LandRun")) return LandRunPhase();
         if (_shown == "RunReverseGo") return ReverseEndPhase - (GoDist - _goDist) / RunCycle;
         return 0f;
     }
@@ -972,7 +973,7 @@ public class CCharacterAnim : MonoBehaviour
         {
             _landTime = 0f;
             _animator.SetFloat(LandTimeId, 0f);
-            Cross("Land", ready && running < 0.05f ? 0.04f : 0.1f);
+            Cross("Land", _airTime >= AirStepReady && running < 0.05f ? 0.04f : 0.1f);
         }
     }
 
@@ -994,14 +995,20 @@ public class CCharacterAnim : MonoBehaviour
         else _animator.SetFloat(LandTimeId, _landTime / length);
     }
 
+    // 달리는 착지가 달리기 주기의 어디에 있는지: 클립 하나가 딱 한 걸음(반 주기)이고, 끝나면 달리기와 같은 빠르기로 이어짐
+    float LandRunPhase()
+    {
+        float clip = runClipSpeed * LandRunLength;   // 클립이 가는 거리
+        return (_landSide == "L" ? 0f : 0.5f) + 0.5f * Mathf.Min(1f, _landDist / clip) + Mathf.Max(0f, _landDist - clip) / RunCycle;
+    }
+
     void LandingRun(float speed, bool pushing, bool forward, float dt)
     {
-        float from = _landSide == "L" ? 0f : 0.5f;
-        if (!pushing && forward && speed >= StopAbove) { Brake(from + _landDist / RunCycle, speed, dt); return; }
+        if (!pushing && forward && speed >= StopAbove) { Brake(LandRunPhase(), speed, dt); return; }
         if (speed < IdleBelow) { Cross("Idle", 0.2f); return; }
         _landDist += speed * dt;
         float time = _landDist / runClipSpeed;
-        if (time >= LandRunLength) Cut("Run", Mathf.Repeat(from + _landDist / RunCycle, 1f));
+        if (time >= LandRunLength) Cross("Run", 0.1f, Mathf.Repeat(LandRunPhase(), 1f) * RunLength);
         else _animator.SetFloat(LandTimeId, time / LandRunLength);
     }
 
