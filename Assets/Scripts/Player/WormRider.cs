@@ -4,7 +4,8 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// 지렁이 보스에 올라타기 (거대한 괴수에 매달려 기어올라 약점을 공격하는 방식).
 /// - 지렁이가 기절해 누워 있을 때(WormBoss.Stunned)만 몸 가까이에서 E로 매달릴 수 있음 (매달린 뒤 깨어나도 계속 버틸 수 있음).
-///   매달려 있는 동안은 몸에 붙어 벽을 타듯 기어오르는 동작(ClimbPose, Blender로 만든 클립)이고 손에 든 총은 숨김. 머리 위에 오르면 일어서서 쏨.
+///   E를 누르면 웅크렸다 옆면으로 뛰어올라 붙잡고(grabTime), 매달려 있는 동안의 동작은 ClimbPose(Blender로 만든 클립)가 맡음. 손에 든 총은 쏠 때만 보임.
+/// - 매달린 동안 머리는 늘 중력의 반대쪽(위)을 향함. 몸 위(등)처럼 위가 없는 자리에서는 지렁이 머리 쪽을 향해 엎드림.
 /// - 몸에 매달림. 매달린 동안 스태미나가 조금씩 줄고, 다 떨어지면 떨어짐
 /// - W/S: 몸을 따라 머리 쪽 / 꼬리 쪽으로 기어감, A/D: 몸 둘레로 돎. Space 또는 E: 뛰어내림
 /// - 타고 있으면 지렁이가 가끔 몸부림침: 그동안은 스태미나가 빨리 줄어듦
@@ -12,7 +13,7 @@ using UnityEngine.InputSystem;
 /// - 지렁이가 땅속으로 파고들어 매달린 자리가 땅에 닿으면 튕겨 나옴
 /// - 머리 위에서 F: 머리에 총구를 대고 남은 탄을 모두 쏨 (한 발씩 큰 피해, 다 쏘면 재장전하며 반동으로 바로 튕겨 떨어짐)
 /// - 지렁이가 기절해 누워 있으면(WormBoss.Stunned) 몸부림치지 않아 올라타기 쉬움
-/// 플레이가 시작되면 플레이어에 자동으로 붙습니다(씬은 고치지 않음). 매달리는 전용 동작 클립은 아직 없어 대기 자세로 붙어 있습니다. 수치는 모두 임시 값입니다.
+/// 플레이가 시작되면 플레이어에 자동으로 붙습니다(씬은 고치지 않음). 수치는 모두 임시 값입니다.
 /// </summary>
 public class WormRider : MonoBehaviour
 {
@@ -22,10 +23,20 @@ public class WormRider : MonoBehaviour
     public float climbSpeed = 3.2f;
     [Tooltip("몸 둘레로 도는 속도 (m/s)")]
     public float aroundSpeed = 2.6f;
-    [Tooltip("머리 위에 서 있을 때 A/D를 안 누르면 몸 위쪽으로 돌아 올라가는 속도 (도/초)")]
-    public float uprightSpeed = 50f;
-    [Tooltip("벽 타듯 매달렸을 때 몸 가운데와 살갗 사이 (m). 벽 타기 클립(ClimbPose)의 벽 거리에 맞춘 값")]
-    public float clingGap = 0.24f;
+    [Tooltip("벽 타듯 매달렸을 때 몸 가운데와 살갗 사이 (m). 올라타기 클립(ClimbPose)의 벽 거리 0.20(모델 단위)에 맞춘 값")]
+    public float clingGap = 0.295f;
+    [Tooltip("매달린 몸이 위쪽으로 돌아가는 최대 속도 (도/초)")]
+    public float rightingSpeed = 240f;
+
+    [Header("뛰어들기 · 내려오기 (클립 시간에 맞춘 값, 임시 값)")]
+    [Tooltip("E를 누른 뒤 땅을 박차기까지 · 두 손이 걸리기까지 · 움직일 수 있기까지 (초). RideGrab 클립의 6 · 19 · 27프레임")]
+    public float leapStart = 0.1f, leapCatch = 0.317f, grabTime = 0.45f;
+    [Tooltip("붙잡는 자리: 서 있던 높이에서 위로 (m). 몸 밑면이 아니라 옆면을 잡게 함")]
+    public float leapUp = 1.4f;
+    [Tooltip("뛰어내릴 때 움츠렸다 몸이 떠나기까지 (초). RideJump 클립의 6프레임")]
+    public float jumpPush = 0.1f;
+    [Tooltip("힘이 빠져 손이 미끄러지다 놓치기까지 (초). RideFall 클립의 14프레임")]
+    public float slipTime = 0.233f;
     [Tooltip("매달려 있는 동안 1초에 쓰는 스태미나")]
     public float gripCost = 5f;
     [Tooltip("몸부림칠 때 1초에 쓰는 스태미나")]
@@ -53,10 +64,17 @@ public class WormRider : MonoBehaviour
     public bool OnHead => Riding && _along <= headZone * Mathf.Max(0.1f, _worm.scale);
     /// <summary>머리에 총구를 대고 쏘는 중</summary>
     public bool Blasting => _blast >= 0f;
-    /// <summary>벽 타듯 몸에 붙은 정도 (0 = 머리 위에 서 있음, 1 = 매달림)</summary>
-    public float ClingWeight => Riding ? _cling : 0f;
-    /// <summary>매달린 뒤 기어간 거리 (m, 머리 쪽 · 옆으로 가면 늚, 꼬리 쪽으로 가면 줆). 벽 타기 클립을 이 거리에 맞춰 재생</summary>
-    public float ClimbDistance => _climbDistance;
+    /// <summary>매달린 뒤 지난 시간 (초). 앞부분은 뛰어들기</summary>
+    public float GrabTime => _grabFor;
+    /// <summary>매달린 뒤 몸 기준으로 기어간 거리 (m, x = 오른쪽, y = 위). 이동 클립을 이 거리에 맞춰 재생</summary>
+    public Vector2 Crawled => _crawled;
+    /// <summary>내려오는 중: 뛰어내리려 움츠림(Jump) · 힘이 빠져 미끄러짐(Fall). 몸에서 떨어진 뒤에도 다음에 매달릴 때까지 마지막 값이 남음</summary>
+    public Leave Leaving { get; private set; }
+    /// <summary>내려오기 시작한 뒤 지난 시간 (초)</summary>
+    public float LeavingFor { get; private set; }
+    /// <summary>몸에서 떨어지는 순간의 몸 방향. 이 방향에서 바로 선 자세로 부드럽게 돌아옴 (ClimbPose)</summary>
+    public Quaternion LeaveRotation { get; private set; }
+    public enum Leave { None, Jump, Fall }
     /// <summary>지렁이가 몸부림치는 정도</summary>
     public float Thrash => Riding ? _worm.thrash : 0f;
 
@@ -64,7 +82,11 @@ public class WormRider : MonoBehaviour
     CharacterController _cc;
     PlayerVitals _vitals;
     PlayerGun _gun;
-    float _cling, _climbDistance;
+    float _grabFor;
+    Vector2 _crawled;
+    Vector3 _fromPos;              // 뛰어들기 전 자리 · 방향
+    Quaternion _fromRot;
+    Vector3 _upLocal;              // 매달린 몸의 위쪽 (등뼈 방향 기준)
     bool _nearStunned;
     float _blast = -1f;   // 총구를 댄 뒤 지난 시간 (음수면 안 함)
     int _blastShots;
@@ -105,6 +127,7 @@ public class WormRider : MonoBehaviour
         var kb = Keyboard.current;
         if (!Riding)
         {
+            if (Leaving != Leave.None) LeavingFor += Time.deltaTime;
             _near = null;
             if (kb == null || Blocked || _mover.Dodging || Time.time - _fellAt < 0.4f) return;
             FindGrab();
@@ -131,8 +154,19 @@ public class WormRider : MonoBehaviour
             if (kb.aKey.isPressed) input.x -= 1f;
         }
         // 타고 있는 동안은 늘 벽 타듯 몸에 붙음 (머리 위에서도). 쏠 때는 매달린 채 오른팔만 뻗음 (ClimbPose)
-        // (전에는 머리 위에서 일어섰는데, 서 있는 대기 자세가 몸 위에서 어색하고 그대로 미끄러지듯 움직였음)
-        _cling = Mathf.MoveTowards(_cling, 1f, dt / 0.3f);
+        _grabFor += dt;
+        if (_grabFor < grabTime)   // 뛰어들어 붙잡는 중: 총 · 이동 · 뛰어내리기 없음
+        {
+            if (_gun) _gun.holstered = true;
+            return;
+        }
+        if (Leaving != Leave.None)   // 움츠리거나 미끄러지는 중: 때가 되면 몸에서 떨어짐
+        {
+            if (_gun) _gun.holstered = true;
+            LeavingFor += dt;
+            if (LeavingFor >= (Leaving == Leave.Jump ? jumpPush : slipTime)) Detach(LaunchFrom(radial));
+            return;
+        }
         if (_gun) { _gun.holstered = false; _gun.clinging = true; }
         if (Blasting) { Blast(dt); return; }
         if (kb != null && kb.fKey.wasPressedThisFrame && OnHead && _gun && !_gun.IsReloading && _gun.Ammo > 0 && !BeamSkill.AnyActive)
@@ -145,25 +179,21 @@ public class WormRider : MonoBehaviour
         }
         if (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame))
         {
-            Detach(radial * jumpOut + Vector3.up * jumpUp);
+            StartLeaving(Leave.Jump);
             return;
         }
 
         // 기어가기: 땅에 닿는 자리로는 가지 않음
         float along = Mathf.Clamp(_along - input.y * climbSpeed * dt, 0.3f, _worm.SpineLength - 0.5f);
         float angle = _angle + input.x * aroundSpeed / (_worm.bodyRadius + 0.5f) * dt;
-        if (input.x == 0f && _cling < 0.5f)
-        {
-            // 머리 위에 서 있을 때 A/D를 안 누르면 몸 위쪽(등)으로 천천히 돌아 올라감: 옆에 가로로 서 있지 않게 (매달린 동안은 옆면을 벽처럼 탐)
-            Vector3 up = Quaternion.Inverse(_worm.SpineFrame(along)) * Vector3.up;
-            if (new Vector2(up.x, up.y).magnitude > 0.4f)
-                angle = Mathf.MoveTowardsAngle(angle * Mathf.Rad2Deg, Mathf.Atan2(up.x, up.y) * Mathf.Rad2Deg, uprightSpeed * dt) * Mathf.Deg2Rad;
-        }
-        float beforeAlong = _along, beforeAngle = _angle;
-        if (Surface(along, angle).y > _worm.Ground + 0.3f) { _along = along; _angle = angle; }
-        else if (Surface(along, _angle).y > _worm.Ground + 0.3f) _along = along;
-        // 기어간 거리: 벽 타기 클립을 이만큼 진행 (꼬리 쪽으로 가면 거꾸로)
-        _climbDistance += (beforeAlong - _along) + Mathf.Abs(Mathf.DeltaAngle(beforeAngle * Mathf.Rad2Deg, _angle * Mathf.Rad2Deg)) * Mathf.Deg2Rad * _worm.bodyRadius;
+        Vector3 before = Surface(_along, _angle);
+        float clear = Mathf.Min(0.05f, FeetHeight(_along, _angle) - 1e-4f);   // 이미 땅에 가까우면 더 내려가지만 않게
+        if (FeetHeight(along, angle) > clear) { _along = along; _angle = angle; }
+        else if (FeetHeight(along, _angle) > clear) _along = along;
+        else if (FeetHeight(_along, angle) > clear) _angle = angle;
+        // 기어간 거리를 몸 기준 오른쪽 · 위로 나눔: 이동 클립을 이만큼 진행
+        Vector3 moved = Surface(_along, _angle) - before;
+        _crawled += new Vector2(Vector3.Dot(moved, transform.right), Vector3.Dot(moved, transform.up));
 
         // 몸부림: 가끔 크게 흔들어 떨어뜨리려 함 (기절해 있으면 안 함)
         if (_worm.Stunned)
@@ -191,7 +221,7 @@ public class WormRider : MonoBehaviour
         float cost = (_worm.thrash > 0.3f ? thrashCost : gripCost) * dt;
         if (!_vitals.DrainStamina(cost))
         {
-            Detach(radial * 2f);
+            StartLeaving(Leave.Fall);
             return;
         }
         _worm.riderOnHead = OnHead;
@@ -213,16 +243,34 @@ public class WormRider : MonoBehaviour
         if (spent && _blast >= blastWindup + _blastShots * blastInterval + 0.1f)
         {
             Vector3 radial = Radial(_worm.SpineFrame(_along), _angle);
-            Detach(radial * jumpOut + Vector3.up * jumpUp);
+            Recoil(radial * jumpOut + Vector3.up * jumpUp);
             return;
         }
         if (!OnHead) EndBlast();
         else
         {
             float cost = (_worm.thrash > 0.3f ? thrashCost : gripCost) * dt;
-            if (!_vitals.DrainStamina(cost)) Detach(Radial(_worm.SpineFrame(_along), _angle) * 2f);
+            if (!_vitals.DrainStamina(cost)) StartLeaving(Leave.Fall);
         }
         if (Riding) _worm.riderOnHead = OnHead;
+    }
+
+    void StartLeaving(Leave how)
+    {
+        EndBlast();
+        Leaving = how;
+        LeavingFor = 0f;
+    }
+
+    Vector3 LaunchFrom(Vector3 radial) =>
+        Leaving == Leave.Jump ? radial * jumpOut + Vector3.up * jumpUp : radial * 2f;
+
+    /// <summary>움츠릴 틈 없이 바로 튕겨 나감 (F 연사의 반동, 몸이 땅에 닿음): 뛰어내리기 클립을 몸이 떠나는 데부터 재생</summary>
+    void Recoil(Vector3 velocity)
+    {
+        Leaving = Leave.Jump;
+        LeavingFor = jumpPush;
+        Detach(velocity);
     }
 
     void EndBlast()
@@ -243,6 +291,13 @@ public class WormRider : MonoBehaviour
 
     Vector3 Surface(float along, float angle) =>
         _worm.SpinePoint(along) + Radial(_worm.SpineFrame(along), angle) * _worm.bodyRadius;
+
+    /// <summary>그 자리에 매달렸을 때 발끝이 땅에서 떨어진 높이 (m). 발은 몸 가운데에서 아래로 FeetOffset</summary>
+    float FeetHeight(float along, float angle)
+    {
+        float lean = Radial(_worm.SpineFrame(along), angle).y;
+        return Surface(along, angle).y + lean * clingGap - FeetOffset * Mathf.Sqrt(Mathf.Max(0f, 1f - lean * lean)) - _worm.Ground;
+    }
 
     void FindGrab()
     {
@@ -267,6 +322,14 @@ public class WormRider : MonoBehaviour
                 Vector3 up = Quaternion.Inverse(frame) * Vector3.up; // 땅에 닿은 밑면이면 등 쪽으로
                 angle = Mathf.Atan2(up.x, up.y);
             }
+            // 누워 있는 몸의 밑면은 잡지 않고, 뛰어올라 닿을 높이의 옆면을 잡음
+            for (int k = 0; k < 60; k++)
+            {
+                Vector3 radial = Radial(frame, angle);
+                if (radial.y > -0.02f || spine.y + radial.y * (worm.bodyRadius + clingGap) >= body.y + leapUp) break;
+                Vector3 up = Quaternion.Inverse(frame) * Vector3.up;
+                angle = Mathf.MoveTowardsAngle(angle * Mathf.Rad2Deg, Mathf.Atan2(up.x, up.y) * Mathf.Rad2Deg, 2f) * Mathf.Deg2Rad;
+            }
             best = gap;
             _near = worm;
             _nearStunned = worm.Stunned;
@@ -282,7 +345,12 @@ public class WormRider : MonoBehaviour
         _angle = angle;
         _thrashFor = 0f;
         _thrashIn = Random.Range(thrashEvery.x, thrashEvery.y);
-        _cling = 0f;
+        _grabFor = 0f;
+        _crawled = Vector2.zero;
+        Leaving = Leave.None;
+        _fromPos = transform.position;
+        _fromRot = transform.rotation;
+        _upLocal = Vector3.zero;
         worm.ridden = true;
         worm.Posed += Place;
         _mover.riding = true;
@@ -295,7 +363,7 @@ public class WormRider : MonoBehaviour
     {
         EndBlast();
         if (_gun) _gun.holstered = _gun.clinging = false;
-        _cling = 0f;
+        LeaveRotation = transform.rotation;
         var worm = _worm;
         _worm = null;
         _fellAt = Time.time;
@@ -314,7 +382,7 @@ public class WormRider : MonoBehaviour
         transform.SetPositionAndRotation(at, Quaternion.LookRotation(forward, Vector3.up));
         _cc.enabled = true;
         _mover.riding = false;
-        _mover.Launch(velocity);
+        _mover.Launch(velocity, Leaving != Leave.None ? 0.3f : 0f);   // 지렁이를 본 채 뒤로 날아감. 이동 키를 누르면 잠시 뒤 그쪽으로 돎
     }
 
     // 지렁이가 몸을 다 놓은 직후: 매달린 자리에 서게 함 (몸의 바깥이 발밑)
@@ -327,18 +395,39 @@ public class WormRider : MonoBehaviour
         // 매달린 자리가 땅에 닿음 (파고듦): 튕겨 나옴
         if ((spine + radial * _worm.bodyRadius).y < _worm.Ground + 0.1f)
         {
-            Detach(Vector3.ProjectOnPlane(radial, Vector3.up).normalized * jumpOut + Vector3.up * (jumpUp + 2f));
+            Recoil(Vector3.ProjectOnPlane(radial, Vector3.up).normalized * jumpOut + Vector3.up * (jumpUp + 2f));
             return;
         }
-        Vector3 forward = Vector3.ProjectOnPlane(frame * Vector3.forward, radial);
-        if (forward.sqrMagnitude < 1e-4f) forward = Vector3.ProjectOnPlane(Vector3.up, radial);
-        forward.Normalize();
-        // 서 있기: 살갗이 발밑. 매달리기: 살갗을 마주 보고 머리 쪽이 위
-        Vector3 standAt = spine + radial * (_worm.bodyRadius + FeetOffset);
-        Vector3 clingAt = spine + radial * (_worm.bodyRadius + clingGap);
-        float w = Mathf.SmoothStep(0f, 1f, _cling);
-        transform.SetPositionAndRotation(Vector3.Lerp(standAt, clingAt, w),
-            Quaternion.Slerp(Quaternion.LookRotation(forward, radial), Quaternion.LookRotation(-radial, forward), w));
+        // 살갗을 마주 보고 매달림. 위쪽은 중력의 반대쪽, 몸 위(등)에 가까우면 지렁이 머리 쪽
+        Vector3 climbUp = Vector3.ProjectOnPlane(Vector3.up, radial);
+        Vector3 headward = Vector3.ProjectOnPlane(frame * Vector3.forward, radial).normalized;
+        Vector3 want = climbUp + headward * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.6f, climbUp.magnitude)));
+        if (want.sqrMagnitude < 0.01f) want = headward;
+        Vector3 upward = want;
+        if (_upLocal != Vector3.zero)
+        {
+            // 지렁이가 움직여도 몸에 붙은 채 천천히 바로 섬
+            Vector3 now = Vector3.ProjectOnPlane(frame * _upLocal, radial);
+            upward = Quaternion.AngleAxis(Mathf.Clamp(Vector3.SignedAngle(now, want, radial), -rightingSpeed * Time.deltaTime, rightingSpeed * Time.deltaTime), radial) * now;
+        }
+        upward.Normalize();
+        _upLocal = Quaternion.Inverse(frame) * upward;
+        Vector3 at = spine + radial * (_worm.bodyRadius + clingGap);
+        Quaternion facing = Quaternion.LookRotation(-radial, upward);
+        if (_grabFor < leapCatch) Leap(ref at, ref facing, radial);
+        transform.SetPositionAndRotation(at, facing);
+    }
+
+    // 뛰어들기: 그 자리에서 몸을 지렁이 쪽으로 돌리며 웅크리고, 박찬 뒤 먼저 솟고 나중에 살갗으로 다가감
+    void Leap(ref Vector3 at, ref Quaternion facing, Vector3 radial)
+    {
+        Vector3 toward = Vector3.ProjectOnPlane(-radial, Vector3.up);
+        Quaternion ground = toward.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toward, Vector3.up) : _fromRot;
+        ground = Quaternion.Slerp(_fromRot, ground, Mathf.SmoothStep(0f, 1f, _grabFor / Mathf.Max(0.01f, leapStart)));
+        float k = Mathf.InverseLerp(leapStart, leapCatch, _grabFor);
+        float rise = 1f - Mathf.Pow(1f - k, 1.7f), near = Mathf.SmoothStep(0f, 1f, k);
+        at = new Vector3(Mathf.Lerp(_fromPos.x, at.x, near), Mathf.Lerp(_fromPos.y, at.y, rise), Mathf.Lerp(_fromPos.z, at.z, near));
+        facing = Quaternion.Slerp(ground, facing, Mathf.SmoothStep(0f, 1f, (k - 0.3f) / 0.7f));
     }
 
     void OnGUI()
