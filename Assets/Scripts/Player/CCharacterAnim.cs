@@ -326,6 +326,8 @@ public class CCharacterAnim : MonoBehaviour
         Vector3 atL = footL.position, atR = footR.position;
         Quaternion turnL = footL.rotation, turnR = footR.rotation;
         float follow = 1f - Mathf.Exp(-Mathf.Lerp(EaseSlow, EaseFast, _easeAge / EaseRise) * dt);
+        // 끝날 때까지 남은 늦음을 다 없앰 (안 그러면 끝나는 프레임에 팔이 튐. 팔이 빠른 전력질주에서 크게 보였음)
+        follow = Mathf.Lerp(follow, 1f, Mathf.InverseLerp(EaseRise, EaseEnd, _easeAge));
         _easedHips = Vector3.Lerp(_easedHips, _easeBones[0].localPosition, follow);
         _easeBones[0].localPosition = _easedHips;
         for (int i = 0; i < _easeBones.Length; i++)
