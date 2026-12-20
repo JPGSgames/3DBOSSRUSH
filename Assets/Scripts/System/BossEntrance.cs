@@ -223,7 +223,7 @@ public class BossEntrance : MonoBehaviour
     }
 
     /// <summary>
-    /// 포효할 때 보스 이름: 왼쪽에서 밀려 들어오는 굵은 글자, 아래에 기울어진 노란 줄과 붉은 마름모 (A안 스타일)
+    /// 포효할 때 보스 이름: 왼쪽에서 밀려 들어오는 굵은 글자, 아래에 분홍 줄과 붉은 마름모
     /// </summary>
     void DrawTitle(float w, float h, float show)
     {
@@ -238,7 +238,7 @@ public class BossEntrance : MonoBehaviour
         float textWidth = UiTheme.Width(name, style);
         float lineWidth = textWidth * 0.6f * Mathf.SmoothStep(0f, 1f, show);
         var line = new Rect(w * 0.5f - textWidth * 0.5f - slide, rect.yMax - 6f * scale, lineWidth, 5f * scale);
-        UiTheme.Skewed(line, UiTheme.Fade(UiTheme.Accent, show), 0.6f);
+        UiTheme.Card(line, UiTheme.Fade(UiTheme.Accent, show), line.height * 0.5f);
         UiTheme.Diamond(new Vector2(w * 0.5f - textWidth * 0.5f - 26f * scale - slide, rect.center.y), 14f * scale, UiTheme.Fade(UiTheme.Danger, show));
     }
 

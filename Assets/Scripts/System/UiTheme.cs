@@ -2,30 +2,31 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 모든 화면 UI(메뉴 · HUD · 안내 글자)가 같이 쓰는 A안 "서브컬처 액션" 스타일.
-/// 짙은 먹색 판 위의 흰 글자, 노란 포인트 색, 오른쪽으로 기울어진 얇은 막대와 버튼.
+/// 모든 화면 UI(메뉴 · HUD · 안내 글자)가 같이 쓰는 리볼버 스타일.
+/// C의 리볼버에서 가져온 진홍 · 검정 · 흰색과 트럼프 카드. 메뉴는 흰 카드 판, 게임 화면 위의 HUD는 먹색 판에 흰 글자.
+/// 메인메뉴 첫 화면(실린더와 탄)은 CylinderMenu · PaperCanvas가 그립니다.
 /// 글꼴: 한글은 Noto Sans KR(축소본), 숫자 · 라틴 제목은 Chakra Petch. 둘 다 SIL OFL 1.1 (Assets/Resources/Fonts/OFL-*.txt).
 /// 크기 값은 모두 720p 기준 픽셀이고 부르는 쪽이 화면 배율(scale)을 곱해 넘깁니다.
 /// </summary>
 public static class UiTheme
 {
     // ───────────────────────── 색 ─────────────────────────
-    public static readonly Color Ink = new Color32(11, 12, 16, 255);          // 가장 어두운 글자 · 판
-    public static readonly Color Plate = new Color32(9, 10, 15, 214);          // 반투명 판
+    public static readonly Color Ink = new Color32(11, 8, 10, 255);            // 가장 어두운 글자 · 판
+    public static readonly Color Plate = new Color32(11, 8, 10, 214);          // HUD의 반투명 판
     public static readonly Color Line = new Color(1f, 1f, 1f, 0.28f);          // 가는 테두리
-    public static readonly Color Text = new Color32(244, 245, 247, 255);
-    public static readonly Color Muted = new Color32(201, 205, 213, 255);
-    public static readonly Color Dim = new Color32(158, 163, 174, 255);
-    public static readonly Color Accent = new Color32(242, 225, 76, 255);       // 노란 포인트
-    public static readonly Color AccentDeep = new Color32(138, 111, 0, 255);
-    public static readonly Color Danger = new Color32(255, 59, 85, 255);        // 보스 체력 · 위험
+    public static readonly Color Text = new Color32(250, 246, 248, 255);
+    public static readonly Color Muted = new Color32(217, 203, 209, 255);
+    public static readonly Color Dim = new Color32(166, 148, 156, 255);
+    public static readonly Color Accent = new Color32(255, 132, 168, 255);     // 분홍 포인트 (보스 체력 · 위험의 빨강과 구분되게 밝음)
+    public static readonly Color Crimson = new Color32(205, 61, 103, 255);     // 리볼버 바탕의 진홍
+    public static readonly Color Hot = new Color32(242, 51, 99, 255);          // 카드 위의 제목 · 누르는 버튼
+    public static readonly Color Red = new Color32(255, 0, 64, 255);           // 하트 · 다이아 무늬
+    public static readonly Color CardRow = new Color32(245, 237, 240, 255);    // 흰 카드 위의 버튼 · 줄
+    public static readonly Color CardMute = new Color32(227, 213, 218, 255);   // 흰 카드 위의 선 · 꺼진 스위치
+    public static readonly Color CardSub = new Color32(122, 102, 109, 255);    // 흰 카드 위의 흐린 글자
+    public static readonly Color Danger = new Color32(255, 59, 85, 255);       // 보스 체력 · 위험
     public static readonly Color Stamina = new Color32(77, 227, 255, 255);
     public static readonly Color Mana = new Color32(176, 124, 255, 255);
-
-    /// <summary>메뉴 버튼 · 판이 기우는 정도 (tan 14°)</summary>
-    public const float MenuSkew = 0.25f;
-    /// <summary>HUD 막대가 기우는 정도 (tan 24°)</summary>
-    public const float BarSkew = 0.45f;
 
     // ───────────────────────── 글꼴 ─────────────────────────
     public enum Face { Body, Bold, Black, Display, DisplayItalic }
@@ -110,38 +111,18 @@ public static class UiTheme
         Fill(new Rect(r.xMax - width, r.y + width, width, r.height - width * 2f), color);
     }
 
-    /// <summary>
-    /// 이 안에서 그린 것은 pivotY 높이를 기준으로 오른쪽으로 기울어짐 (위가 오른쪽).
-    /// 반드시 EndSkew(돌려받은 값)으로 닫을 것.
-    /// </summary>
-    public static Matrix4x4 BeginSkew(float pivotY, float skew)
+    /// <summary>모서리가 둥근 판 (트럼프 카드 · 버튼 · 막대)</summary>
+    public static void Card(Rect rect, Color color, float radius)
     {
-        // GUI.matrix는 GUILayout 영역(BeginArea)의 위치를 더한 뒤 화면 좌표에 적용되므로 기준 높이도 화면 좌표로 바꿈
-        Matrix4x4 old = GUI.matrix;
-        float screenY = GUIUtility.GUIToScreenPoint(new Vector2(0f, pivotY)).y;
-        Matrix4x4 shear = Matrix4x4.identity;
-        shear.m01 = -skew; // x' = x - skew * (y - pivotY): 위로 갈수록 오른쪽
-        shear.m03 = skew * screenY;
-        GUI.matrix = shear * old;
-        return old;
+        if (rect.width <= 0f || rect.height <= 0f || color.a <= 0f) return;
+        GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, 0f, Mathf.Min(radius, rect.width * 0.5f, rect.height * 0.5f));
     }
 
-    public static void EndSkew(Matrix4x4 old) => GUI.matrix = old;
-
-    /// <summary>기울어진 평행사변형 (rect의 세로 가운데를 기준으로 기울임)</summary>
-    public static void Skewed(Rect rect, Color color, float skew)
+    /// <summary>모서리가 둥근 테두리 선만</summary>
+    public static void CardOutline(Rect rect, Color color, float width, float radius)
     {
-        var old = BeginSkew(rect.center.y, skew);
-        Fill(rect, color);
-        EndSkew(old);
-    }
-
-    /// <summary>기울어진 테두리</summary>
-    public static void SkewedOutline(Rect rect, Color color, float width, float skew)
-    {
-        var old = BeginSkew(rect.center.y, skew);
-        Outline(rect, color, width);
-        EndSkew(old);
+        if (color.a <= 0f) return;
+        GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, width, Mathf.Min(radius, rect.width * 0.5f, rect.height * 0.5f));
     }
 
     /// <summary>45° 돌린 정사각형 (마름모)</summary>
@@ -155,7 +136,7 @@ public static class UiTheme
 
     // ───────────────────────── 막대 ─────────────────────────
 
-    /// <summary>기울어진 막대 하나. trail = 방금 잃은 만큼(밝은 색), fill = 지금 값</summary>
+    /// <summary>가로 막대 하나. trail = 방금 잃은 만큼(밝은 색), fill = 지금 값</summary>
     public struct BarLook
     {
         public float fill, trail;
@@ -167,16 +148,15 @@ public static class UiTheme
 
     public static void Bar(Rect bar, float scale, BarLook look)
     {
-        float a = look.alpha;
-        var old = BeginSkew(bar.center.y, BarSkew);
-        if (look.frame) Outline(Grow(bar, 3f * scale), Fade(Line, a), Mathf.Max(1f, 1f * scale));
-        Fill(bar, Fade(Plate, a * 0.85f));
-        if (look.trail > look.fill) Fill(Part(bar, look.trail), Fade(look.trailColor, a));
+        float a = look.alpha, round = 2f * scale;
+        if (look.frame) CardOutline(Grow(bar, 3f * scale), Fade(Line, a), Mathf.Max(1f, 1f * scale), 4f * scale);
+        Card(bar, Fade(Plate, a * 0.85f), round);
+        if (look.trail > look.fill) Card(Part(bar, look.trail), Fade(look.trailColor, a), round);
         Rect now = Part(bar, look.fill);
         if (now.width > 0f)
         {
-            Fill(now, Fade(look.fillBottom, a));
-            Fill(new Rect(now.x, now.y, now.width, now.height * 0.5f), Fade(look.fillTop, a));
+            Card(now, Fade(look.fillBottom, a), round);
+            Card(new Rect(now.x, now.y, now.width, now.height * 0.5f), Fade(look.fillTop, a), round);
         }
         if (look.ticks > 1f)
         {
@@ -185,7 +165,6 @@ public static class UiTheme
             for (int i = 1; i < n; i++)
                 Fill(new Rect(bar.x + bar.width * i / n - w * 0.5f, bar.y, w, bar.height), Fade(Ink, a * 0.55f));
         }
-        EndSkew(old);
     }
 
     public static Rect Part(Rect bar, float share) => new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(share), bar.height);
@@ -193,7 +172,7 @@ public static class UiTheme
     public static Rect Grow(Rect r, float by) => new Rect(r.x - by, r.y - by, r.width + by * 2f, r.height + by * 2f);
 
     /// <summary>
-    /// 화면 가운데 안내 글자: 글자 폭에 맞춘 기울어진 어두운 띠 위에, 띠 왼쪽 끝에 짧은 노란 표시.
+    /// 화면 가운데 안내 글자: 글자 폭에 맞춘 어두운 카드 위에, 양쪽 끝에 작은 분홍 ♦.
     /// rect는 가로 전체(가운데 정렬 기준)와 띠 높이. color.a로 전체가 사라짐.
     /// </summary>
     public static void DrawBanner(Rect rect, string text, GUIStyle style, Color color, float scale)
@@ -202,14 +181,13 @@ public static class UiTheme
         float a = color.a;
         float width = Mathf.Min(rect.width - 20f * scale, Width(text, style) + 64f * scale);
         var plate = new Rect(rect.center.x - width * 0.5f, rect.y, width, rect.height);
-        Skewed(plate, Fade(Plate, a * 0.8f), MenuSkew);
-        var old = BeginSkew(plate.center.y, MenuSkew);
-        Fill(new Rect(plate.x, plate.y, 4f * scale, plate.height), Fade(Accent, a));
-        EndSkew(old);
+        Card(plate, Fade(Plate, a * 0.8f), 8f * scale);
+        DrawSuit(PaperCanvas.Suit.Diamond, new Vector2(plate.x + 16f * scale, plate.center.y), 14f * scale, Fade(Accent, a));
+        DrawSuit(PaperCanvas.Suit.Diamond, new Vector2(plate.xMax - 16f * scale, plate.center.y), 14f * scale, Fade(Accent, a));
         Label(plate, text, style, color, 0.6f, 1.5f * scale);
     }
 
-    /// <summary>연출 중 오른쪽 아래 "Space / ESC 건너뛰기": 키 이름은 기울어진 테두리 상자, 설명은 흐린 글자. rect 오른쪽 끝에 맞춤</summary>
+    /// <summary>연출 중 오른쪽 아래 "Space / ESC 건너뛰기": 키 이름은 둥근 테두리 상자, 설명은 흐린 글자. rect 오른쪽 끝에 맞춤</summary>
     public static void SkipHint(Rect rect, float scale)
     {
         if (Event.current.type != EventType.Repaint) return;
@@ -220,89 +198,44 @@ public static class UiTheme
         Label(rect, label, words, new Color(1f, 1f, 1f, 0.7f), 0.5f, 1f * scale);
         float keyWidth = Width(key, keys) + 18f * scale;
         var box = new Rect(rect.xMax - labelWidth - 12f * scale - keyWidth, rect.center.y - 11f * scale, keyWidth, 22f * scale);
-        SkewedOutline(box, new Color(1f, 1f, 1f, 0.5f), Mathf.Max(1f, 1f * scale), MenuSkew);
+        CardOutline(box, new Color(1f, 1f, 1f, 0.5f), Mathf.Max(1f, 1f * scale), 5f * scale);
         Label(box, key, keys, new Color(1f, 1f, 1f, 0.85f), 0f);
     }
 
     // ───────────────────────── 버튼 ─────────────────────────
 
-    public enum ButtonKind { Normal, Primary, Selected }
+    public enum ButtonKind { Normal, Primary, Dark }
 
     /// <summary>
-    /// 기울어진 버튼. 누르면 true. 글자는 똑바로, 판만 기울어짐.
-    /// Primary = 흰 판에 검은 글자(마우스를 올리면 노랑), Selected = 노란 판(켜진 탭), Normal = 어두운 판에 왼쪽 선.
+    /// 흰 카드 위의 버튼. 누르면 true.
+    /// Normal = 옅은 판에 검은 글자, Primary = 진홍 판에 흰 글자, Dark = 검은 판에 흰 글자. 마우스를 올리면 진해짐.
     /// </summary>
-    public static bool Button(Rect rect, string text, ButtonKind kind, float scale, float fontSize, string number = null, float skew = MenuSkew)
+    public static bool Button(Rect rect, string text, ButtonKind kind, float scale, float fontSize)
     {
-        bool enabled = GUI.enabled;
-        bool hover = enabled && rect.Contains(Event.current.mousePosition);
-        bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
-        if (Event.current.type != EventType.Repaint) return clicked;
-
-        float a = enabled ? 1f : 0.35f;
-        Color plate, textColor, numberColor;
-        switch (kind)
-        {
-            case ButtonKind.Primary:
-                plate = hover ? Accent : Text;
-                textColor = Ink;
-                numberColor = AccentDeep;
-                break;
-            case ButtonKind.Selected:
-                plate = Accent;
-                textColor = Ink;
-                numberColor = AccentDeep;
-                break;
-            default:
-                plate = hover ? new Color(1f, 1f, 1f, 0.15f) : new Color(1f, 1f, 1f, 0.06f);
-                textColor = hover ? Text : Muted;
-                numberColor = Dim;
-                break;
-        }
-        // 뒤에 얇은 어두운 판을 깔아 밝은 배경 위에서도 보이게
-        Skewed(rect, Fade(Plate, a * 0.6f), skew);
-        Skewed(rect, Fade(plate, a), skew);
-        if (kind == ButtonKind.Normal)
-        {
-            var old = BeginSkew(rect.center.y, skew);
-            Fill(new Rect(rect.x, rect.y, 3f * scale, rect.height), Fade(hover ? Accent : new Color(1f, 1f, 1f, 0.35f), a));
-            EndSkew(old);
-        }
-
-        var face = kind == ButtonKind.Normal ? Face.Bold : Face.Black;
-        if (number != null)
-        {
-            var numStyle = Style(Face.Display, fontSize * 0.68f, TextAnchor.MiddleLeft);
-            float pad = 22f * scale;
-            Label(new Rect(rect.x + pad, rect.y, 40f * scale, rect.height), number, numStyle, Fade(numberColor, a), 0f);
-            Label(new Rect(rect.x + pad + 34f * scale, rect.y, rect.width - pad - 34f * scale, rect.height), text,
-                Style(face, fontSize, TextAnchor.MiddleLeft), Fade(textColor, a), 0f);
-            if (kind == ButtonKind.Primary) Arrow(new Vector2(rect.xMax - 34f * scale, rect.center.y), scale, Fade(Ink, a));
-        }
-        else
-        {
-            Label(rect, text, Style(face, fontSize, TextAnchor.MiddleCenter), Fade(textColor, a), 0f);
-        }
+        bool clicked = Plain(rect, kind, scale, out Color textColor);
+        if (Event.current.type == EventType.Repaint)
+            Label(rect, text, Style(kind == ButtonKind.Normal ? Face.Bold : Face.Black, fontSize, TextAnchor.MiddleCenter), textColor, 0f);
         return clicked;
     }
 
-    /// <summary>오른쪽 화살표 (→)</summary>
-    public static void Arrow(Vector2 at, float scale, Color color)
+    /// <summary>글자 없는 버튼 판. textColor는 위에 쓸 글자색</summary>
+    public static bool Plain(Rect rect, ButtonKind kind, float scale, out Color textColor)
     {
-        float t = 2.4f * scale;
-        Fill(new Rect(at.x - 9f * scale, at.y - t * 0.5f, 16f * scale, t), color);
-        var old = GUI.matrix;
-        GUIUtility.RotateAroundPivot(45f, new Vector2(at.x + 7f * scale, at.y));
-        Fill(new Rect(at.x + 7f * scale - 8f * scale, at.y - t * 0.5f, 8f * scale, t), color);
-        GUI.matrix = old;
-        GUIUtility.RotateAroundPivot(-45f, new Vector2(at.x + 7f * scale, at.y));
-        Fill(new Rect(at.x + 7f * scale - 8f * scale, at.y - t * 0.5f, 8f * scale, t), color);
-        GUI.matrix = old;
+        bool enabled = GUI.enabled;
+        bool hover = enabled && rect.Contains(Event.current.mousePosition);
+        float a = enabled ? 1f : 0.4f;
+        textColor = Fade(kind == ButtonKind.Normal && !hover ? Ink : Color.white, a);
+        bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        if (Event.current.type != EventType.Repaint) return clicked;
+
+        Color plate = kind == ButtonKind.Primary ? (hover ? Red : Hot) : kind == ButtonKind.Dark ? (hover ? Hot : Ink) : hover ? Ink : CardRow;
+        Card(rect, Fade(plate, a), 8f * scale);
+        return clicked;
     }
 
     // ───────────────────────── 그림 ─────────────────────────
 
-    static Texture2D _disc, _ring, _heart, _vignette;
+    static Texture2D _disc, _ring, _heart;
 
     // ───────────────────────── 리볼버 실린더 ─────────────────────────
     /// <summary>약실 중심이 놓이는 반지름 (실린더 반지름 1 기준)</summary>
@@ -358,25 +291,26 @@ public static class UiTheme
         return Mathf.Clamp01(-d * 40f);
     });
 
-    /// <summary>왼쪽이 짙고 오른쪽으로 옅어지는 가로 그라데이션 (메인 메뉴 배경)</summary>
-    public static Texture2D MenuShade
+    static readonly Texture2D[] _suits = new Texture2D[4];
+
+    /// <summary>카드 무늬 그림을 미리 만들어 둠. OnGUI 안에서 만들면 그리던 화면 상태가 바뀌므로 시작할 때 부름</summary>
+    public static void PrepareSuits()
     {
-        get
-        {
-            if (_vignette) return _vignette;
-            const int w = 256;
-            _vignette = new Texture2D(w, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-            for (int x = 0; x < w; x++)
-            {
-                float t = x / (w - 1f);
-                float alpha = t < 0.42f ? Mathf.Lerp(0.94f, 0.86f, t / 0.42f)
-                    : t < 0.7f ? Mathf.Lerp(0.86f, 0.3f, (t - 0.42f) / 0.28f)
-                    : Mathf.Lerp(0.3f, 0.55f, (t - 0.7f) / 0.3f);
-                _vignette.SetPixel(x, 0, new Color(Ink.r, Ink.g, Ink.b, alpha));
-            }
-            _vignette.Apply();
-            return _vignette;
-        }
+        for (int i = 0; i < _suits.Length; i++)
+            if (!_suits[i]) _suits[i] = PaperCanvas.BakeSuit((PaperCanvas.Suit)i);
+    }
+
+    /// <summary>카드 무늬. upsideDown이면 카드 오른쪽 아래 귀퉁이처럼 뒤집음</summary>
+    public static void DrawSuit(PaperCanvas.Suit suit, Vector2 centre, float size, Color color, bool upsideDown = false)
+    {
+        var picture = _suits[(int)suit];
+        if (!picture || Event.current.type != EventType.Repaint) return;
+        float half = size * PaperCanvas.SuitMargin * 0.5f;
+        var old = GUI.color;
+        GUI.color = color;
+        GUI.DrawTextureWithTexCoords(new Rect(centre.x - half, centre.y - half, half * 2f, half * 2f), picture,
+            upsideDown ? new Rect(1f, 1f, -1f, -1f) : new Rect(0f, 0f, 1f, 1f));
+        GUI.color = old;
     }
 
     public static void Draw(Rect rect, Texture2D texture, Color color)

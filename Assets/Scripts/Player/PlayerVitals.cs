@@ -363,10 +363,10 @@ public class PlayerVitals : MonoBehaviour
             trailColor = new Color(1f, 1f, 1f, 0.45f),
             alpha = 1f,
         });
-        if (_emptyFlash > 0f) UiTheme.Skewed(bar, UiTheme.Fade(UiTheme.Danger, 0.5f * _emptyFlash), UiTheme.BarSkew);
+        if (_emptyFlash > 0f) UiTheme.Card(bar, UiTheme.Fade(UiTheme.Danger, 0.5f * _emptyFlash), 2f * scale);
     }
 
-    // 스태미나 아래의 마나. 정확히 절반에 눈금이 있고, 절반이 차면 막대가 밝아지고 눈금이 노랗게 바뀌어 Q를 쓸 수 있다는 걸 바로 알 수 있음
+    // 스태미나 아래의 마나. 정확히 절반에 눈금이 있고, 절반이 차면 막대가 밝아지고 눈금이 분홍으로 바뀌어 Q를 쓸 수 있다는 걸 바로 알 수 있음
     void DrawMana(float scale)
     {
         _shownMana = Mathf.MoveTowards(_shownMana, _mana, maxMana * 1.2f * Time.unscaledDeltaTime);
@@ -387,8 +387,8 @@ public class PlayerVitals : MonoBehaviour
         // 절반 표시 (막대보다 살짝 위아래로 튀어나오게)
         float x = bar.x + bar.width * Difficulty.SkillManaCost;
         float over = 3f * scale;
-        UiTheme.Skewed(new Rect(x - 1f * scale, bar.y - over, 2f * scale, bar.height + over * 2f),
-            ready ? UiTheme.Accent : new Color(1f, 1f, 1f, 0.6f), UiTheme.BarSkew);
+        UiTheme.Fill(new Rect(x - 1f * scale, bar.y - over, 2f * scale, bar.height + over * 2f),
+            ready ? UiTheme.Accent : new Color(1f, 1f, 1f, 0.6f));
     }
 
     /// <summary>막대에 보이는 비율. 체력이 적을 때는 실제보다 더 적게 보여 아슬아슬하게 (순서는 바뀌지 않음)</summary>

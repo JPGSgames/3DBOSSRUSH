@@ -14,11 +14,12 @@ public class GameMenu : MonoBehaviour
     public static bool IsOpen { get; private set; }
 
     Screen_ _screen = Screen_.Main;
+    CylinderMenu _cylinder;  // 메인메뉴 첫 화면 (실린더와 탄)
+    LoadingScreen _loading;  // 게임을 켠 직후와 저장한 게임을 불러올 때 덮는 검은 화면
     bool _mainSettings;      // 메인메뉴에서 설정을 연 상태
-    bool _confirmNewGame;
     SlotMode _slotMode;      // 슬롯 선택 화면
     int _overwriteSlot = -1; // 덮어쓰기 확인 중인 슬롯
-    readonly string[] _slotLabels = new string[SaveSystem.ManualSlotCount + 1];
+    readonly string[] _slotStates = new string[SaveSystem.ManualSlotCount + 1];
 
     SimplePlayerMover _player;
     PlayerVitals _vitals;
@@ -58,8 +59,29 @@ public class GameMenu : MonoBehaviour
         GameSettings.Load();
         GameSettings.Apply(_camera);
         _initialState = Capture();
+
+        UiTheme.PrepareSuits();
+        _cylinder = gameObject.AddComponent<CylinderMenu>();
+        _cylinder.needsConfirm = () => GameSettings.AutoSave && SaveSystem.Has(SaveSystem.AutoSlot);
+        _cylinder.onNewGame = () => NewGame(true);
+        _cylinder.onOpen = round =>
+        {
+            if (round == CylinderMenu.Settings) _mainSettings = true;
+            else OpenSlots(SlotMode.Load);
+        };
+        _cylinder.onClosed = () =>
+        {
+            _mainSettings = false;
+            _slotMode = SlotMode.None;
+        };
+        _cylinder.onQuit = Quit;
+        _loading = gameObject.AddComponent<LoadingScreen>();
         SetScreen(Screen_.Main);
+        _cylinder.Locked = true; // 로딩 화면 뒤에서 미리 그려 두되 입력은 받지 않음
+        _loading.Run(true, _loading.Warm(), () => _cylinder.Locked = false);
     }
+
+    Camera MainCamera => _camera ? _camera.GetComponent<Camera>() : Camera.main;
 
     void OnDestroy()
     {
@@ -72,10 +94,11 @@ public class GameMenu : MonoBehaviour
         _screen = screen;
         IsOpen = screen != Screen_.Playing;
         Time.timeScale = IsOpen ? 0f : 1f;
-        _confirmNewGame = false;
         _mainSettings = false;
         _slotMode = SlotMode.None;
         _overwriteSlot = -1;
+        if (screen == Screen_.Main) _cylinder.Show();
+        else if (screen == Screen_.Playing) _cylinder.Hide(); // 컷신으로 넘어갈 때는 발사 연출이 위에 남아 있다가 스스로 꺼짐
         UpdateCursor();
     }
 
@@ -89,11 +112,12 @@ public class GameMenu : MonoBehaviour
         }
         bool locked = !IsOpen && _camera && _camera.lockCursor && !_camera.requireRightMouse;
         Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
-        Cursor.visible = !locked;
+        Cursor.visible = !locked && !_loading.Showing;
     }
 
     void Update()
     {
+        if (_loading.Showing) return;
         if (_screen == Screen_.Cutscene) return; // 컷신 중 입력(건너뛰기)은 GunIntroCutscene · BossEntrance가 처리
 
         if (_screen == Screen_.Playing && _vitals.IsDead)
@@ -106,7 +130,11 @@ public class GameMenu : MonoBehaviour
         var kb = Keyboard.current;
         if (kb != null && kb.escapeKey.wasPressedThisFrame)
         {
-            if (_slotMode != SlotMode.None)
+            if (_screen == Screen_.Main)
+            {
+                CloseMainPanel();
+            }
+            else if (_slotMode != SlotMode.None)
             {
                 // 슬롯 화면에서는 한 단계 뒤로
                 if (_overwriteSlot >= 0) _overwriteSlot = -1;
@@ -121,12 +149,6 @@ public class GameMenu : MonoBehaviour
                 GameSettings.Save();
                 SetScreen(Screen_.Playing);
             }
-            else
-            {
-                if (_mainSettings) GameSettings.Save();
-                _mainSettings = false;
-                _confirmNewGame = false;
-            }
         }
 
         if (_screen == Screen_.Playing && GameSettings.AutoSave)
@@ -134,6 +156,13 @@ public class GameMenu : MonoBehaviour
             _autoSaveTimer += Time.deltaTime;
             if (_autoSaveTimer >= GameSettings.AutoSaveInterval) AutoSaveNow();
         }
+    }
+
+    /// <summary>메인메뉴의 설정 · 불러오기 판을 닫음. 탄이 약실에서 다시 빠져나옴</summary>
+    void CloseMainPanel()
+    {
+        if (_mainSettings) GameSettings.Save();
+        _cylinder.Close();
     }
 
     void LateUpdate()
@@ -210,20 +239,20 @@ public class GameMenu : MonoBehaviour
         bool ok = SaveSystem.Write(slot, Capture());
         Show(ok ? $"{SaveSystem.NameOf(slot)}에 저장했습니다" : "저장에 실패했습니다");
         _overwriteSlot = -1;
-        RefreshSlotLabels();
+        RefreshSlotStates();
     }
 
     void OpenSlots(SlotMode mode)
     {
         _slotMode = mode;
         _overwriteSlot = -1;
-        RefreshSlotLabels();
+        RefreshSlotStates();
     }
 
     // OnGUI는 자주 호출되므로 파일은 화면을 열거나 저장할 때만 읽음
-    void RefreshSlotLabels()
+    void RefreshSlotStates()
     {
-        for (int i = 0; i < _slotLabels.Length; i++)
+        for (int i = 0; i < _slotStates.Length; i++)
         {
             string state = "비어 있음";
             if (SaveSystem.Has(i))
@@ -231,7 +260,7 @@ public class GameMenu : MonoBehaviour
                 var data = SaveSystem.Read(i);
                 state = data != null ? data.savedAt : "손상된 파일";
             }
-            _slotLabels[i] = $"{SaveSystem.NameOf(i)}    {state}";
+            _slotStates[i] = state;
         }
     }
 
@@ -243,19 +272,25 @@ public class GameMenu : MonoBehaviour
             Show("저장 파일을 읽을 수 없습니다");
             return;
         }
-        Restore(data);
-        SetScreen(Screen_.Playing);
-        Show($"{SaveSystem.NameOf(slot)} 불러오기 완료");
+        _cylinder.Locked = true;
+        _loading.Run(false, LoadingScreen.Once(() => Restore(data)), () =>
+        {
+            _cylinder.Locked = false;
+            SetScreen(Screen_.Playing);
+            if (_camera) _camera.SnapToTarget();
+            Show($"{SaveSystem.NameOf(slot)} 불러오기 완료");
+        });
     }
 
-    void NewGame()
+    /// <summary>fromShot: 메인메뉴의 발사 연출에 이어서 시작</summary>
+    void NewGame(bool fromShot)
     {
         Restore(_initialState);
 
         // 게임 시작 전에 총 컷신 → 보스 등장 연출 → 플레이 시작
         var worm = FindFirstObjectByType<WormBoss>();
         if (worm) worm.Hide(); // 총 컷신 뒤로 보이지 않게
-        PlayIntro(() => PlayBossEntrance(worm));
+        PlayIntro(() => PlayBossEntrance(worm), fromShot);
     }
 
     /// <summary>쓰러진 뒤: 처음 상태로 되돌려 연출 없이 바로 시작</summary>
@@ -279,12 +314,11 @@ public class GameMenu : MonoBehaviour
     /// <summary>현재 위치에서 컷신만 다시 재생 (카메라 조정 확인용)</summary>
     public void ReplayIntro() => PlayIntro(StartPlaying);
 
-    void PlayIntro(System.Action then)
+    void PlayIntro(System.Action then, bool fromShot = false)
     {
         if (_screen == Screen_.Cutscene || GunIntroCutscene.IsPlaying) return;
         SetScreen(Screen_.Cutscene);
-        var cam = _camera ? _camera.GetComponent<Camera>() : Camera.main;
-        if (!GunIntroCutscene.Play(cam, _player.transform, then))
+        if (!GunIntroCutscene.Play(MainCamera, _player.transform, then, fromShot))
             then();
     }
 
@@ -292,8 +326,7 @@ public class GameMenu : MonoBehaviour
     {
         SetScreen(Screen_.Cutscene);
         FaceBoss(worm); // 연출이 끝나면 이 시점에서 시작
-        var cam = _camera ? _camera.GetComponent<Camera>() : Camera.main;
-        if (BossEntrance.Play(cam, _player.transform, worm, StartPlaying)) Time.timeScale = 1f; // 돌 · 먼지가 움직이게
+        if (BossEntrance.Play(MainCamera, _player.transform, worm, StartPlaying)) Time.timeScale = 1f; // 돌 · 먼지가 움직이게
         else StartPlaying();
     }
 
@@ -320,52 +353,36 @@ public class GameMenu : MonoBehaviour
     }
 
     // ───────────────────────── UI ─────────────────────────
-    // A안 "서브컬처 액션" 스타일 (UiTheme). 크기는 1280×720 기준 값에 _s(화면 배율)를 곱해 씀.
+    // 리볼버 스타일 (UiTheme): 흰 트럼프 카드 판에 검은 글자, 진홍 포인트. 크기는 1280×720 기준 값에 _s(화면 배율)를 곱해 씀.
     // GUI.matrix로 통째로 키우면 글자가 흐려지므로, 글자 크기와 칸 크기를 직접 키움.
-
-    const string GameTitle = "3D BOSS RUSH";
 
     float _s = -1f;          // 지금 화면 배율 (1280×720 = 1)
     GUIStyle _label, _small, _dim, _value, _cell, _sliderTrack, _sliderThumb;
-    Texture2D _trackTex, _thumbTex;
 
     float S(float v) => v * _s;
 
     void InitStyles(float scale)
     {
-        // 화면 크기가 바뀌었거나 텍스처가 해제된 경우(씬 전환 등)에만 다시 만듦
-        if (Mathf.Approximately(scale, _s) && _trackTex != null) return;
+        // 화면 크기가 바뀌었을 때만 다시 만듦
+        if (Mathf.Approximately(scale, _s) && _label != null) return;
         _s = scale;
 
         _label = new GUIStyle(UiTheme.Style(UiTheme.Face.Bold, S(18f), TextAnchor.MiddleLeft, true));
-        _label.normal.textColor = UiTheme.Text;
+        _label.normal.textColor = UiTheme.Ink;
         _small = new GUIStyle(UiTheme.Style(UiTheme.Face.Body, S(16f), TextAnchor.MiddleLeft));
-        _small.normal.textColor = UiTheme.Muted;
+        _small.normal.textColor = UiTheme.CardSub;
         _dim = new GUIStyle(UiTheme.Style(UiTheme.Face.Bold, S(13f), TextAnchor.MiddleLeft));
-        _dim.normal.textColor = UiTheme.Dim;
+        _dim.normal.textColor = UiTheme.CardSub;
         _value = new GUIStyle(UiTheme.Style(UiTheme.Face.Display, S(17f), TextAnchor.MiddleRight));
-        _value.normal.textColor = UiTheme.Text;
+        _value.normal.textColor = UiTheme.Ink;
         _cell = new GUIStyle { margin = new RectOffset(Mathf.RoundToInt(S(5f)), Mathf.RoundToInt(S(5f)), Mathf.RoundToInt(S(4f)), Mathf.RoundToInt(S(4f))) };
 
-        if (_trackTex == null) _trackTex = Solid(new Color(1f, 1f, 1f, 0.2f));
-        if (_thumbTex == null) _thumbTex = Solid(UiTheme.Accent);
-        _sliderTrack = new GUIStyle { fixedHeight = Mathf.Max(2f, S(4f)) };
-        _sliderTrack.normal.background = _trackTex;
-        _sliderThumb = new GUIStyle { fixedWidth = S(12f), fixedHeight = S(18f) };
-        _sliderThumb.normal.background = _sliderThumb.hover.background = _sliderThumb.active.background = _thumbTex;
-        _sliderThumb.margin = new RectOffset(0, 0, 0, 0);
-        _sliderThumb.overflow = new RectOffset(0, 0, Mathf.RoundToInt(S(7f)), -Mathf.RoundToInt(S(7f)));
+        // 슬라이더의 줄과 ♦ 손잡이는 Slider에서 직접 그림
+        _sliderTrack = new GUIStyle { fixedHeight = S(24f) };
+        _sliderThumb = new GUIStyle { fixedWidth = S(24f), fixedHeight = S(24f) };
     }
 
-    static Texture2D Solid(Color color)
-    {
-        var tex = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
-        tex.SetPixel(0, 0, color);
-        tex.Apply();
-        return tex;
-    }
-
-    /// <summary>레이아웃 안의 기울어진 버튼</summary>
+    /// <summary>레이아웃 안의 버튼</summary>
     bool Button(string text, float height = 46f, UiTheme.ButtonKind kind = UiTheme.ButtonKind.Normal, float width = 0f)
     {
         Rect rect = width > 0f
@@ -379,176 +396,144 @@ public class GameMenu : MonoBehaviour
     void OnGUI()
     {
         GUI.depth = -100;
+        if (_loading.Showing && Event.current.type != EventType.Repaint && Event.current.type != EventType.Layout) return; // 뒤의 버튼이 눌리지 않게
         float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
         InitStyles(scale);
         float w = Screen.width, h = Screen.height;
 
+        _cylinder.Present();
         if (IsOpen && _screen != Screen_.Cutscene)
         {
-            if (_screen == Screen_.Main)
-            {
-                // 메인메뉴: 뒤의 신전 화면 위에 왼쪽이 짙은 그늘
-                GUI.DrawTexture(new Rect(0, 0, w, h), UiTheme.MenuShade);
-                // 슬롯 · 설정 · 확인 창은 가운데 판이라 뒤를 한 번 더 어둡게
-                if (_slotMode != SlotMode.None || _mainSettings || _confirmNewGame)
-                    UiTheme.Fill(new Rect(0, 0, w, h), new Color(UiTheme.Ink.r, UiTheme.Ink.g, UiTheme.Ink.b, 0.55f));
-                DrawMain(w, h);
-            }
+            if (_screen == Screen_.Main) DrawMainPanel(w, h);
             else
             {
-                UiTheme.Fill(new Rect(0, 0, w, h), new Color(UiTheme.Ink.r, UiTheme.Ink.g, UiTheme.Ink.b, 0.72f));
+                UiTheme.Fill(new Rect(0, 0, w, h), UiTheme.Fade(UiTheme.Ink, 0.72f));
                 if (_screen == Screen_.GameOver) DrawGameOver(w, h);
                 else DrawPause(w, h);
             }
         }
 
         if (_message != null && Time.unscaledTime < _messageUntil) DrawToast(w, h);
+        _loading.Present();
     }
 
-    /// <summary>오른쪽 아래 알림: 기울어진 어두운 판에 노란 선</summary>
+    /// <summary>오른쪽 위 알림: 작은 카드 한 장 (오른쪽 아래는 탄창 자리)</summary>
     void DrawToast(float w, float h)
     {
         if (Event.current.type != EventType.Repaint) return;
         var style = UiTheme.Style(UiTheme.Face.Bold, S(16f), TextAnchor.MiddleLeft);
-        float width = UiTheme.Width(_message, style) + S(44f);
-        var plate = new Rect(w - S(32f) - width, h - S(70f), width, S(40f));
-        UiTheme.Skewed(plate, UiTheme.Plate, UiTheme.MenuSkew);
-        var old = UiTheme.BeginSkew(plate.center.y, UiTheme.MenuSkew);
-        UiTheme.Fill(new Rect(plate.x, plate.y, S(4f), plate.height), UiTheme.Accent);
-        UiTheme.EndSkew(old);
-        UiTheme.Label(new Rect(plate.x + S(22f), plate.y, width - S(22f), plate.height), _message, style, UiTheme.Text, 0f);
+        float width = UiTheme.Width(_message, style) + S(64f);
+        var plate = new Rect(w - S(32f) - width, S(32f), width, S(42f));
+        UiTheme.Card(new Rect(plate.x + S(4f), plate.y + S(5f), plate.width, plate.height), UiTheme.Crimson, S(8f));
+        UiTheme.Card(plate, Color.white, S(8f));
+        UiTheme.DrawSuit(PaperCanvas.Suit.Spade, new Vector2(plate.x + S(24f), plate.center.y), S(20f), UiTheme.Ink);
+        UiTheme.Label(new Rect(plate.x + S(44f), plate.y, width - S(44f), plate.height), _message, style, UiTheme.Ink, 0f);
     }
 
-    /// <summary>제목과 판을 한 덩어리로 화면 가운데에 놓고 판 안쪽(여백 뺀) 자리를 돌려줌. 제목은 판 왼쪽 위에 맞춤</summary>
-    Rect TitledPanel(float w, float h, string title, float width, float height)
+    /// <summary>
+    /// 화면 가운데에 흰 카드 한 장을 놓고 제목 아래 안쪽 자리를 돌려줌.
+    /// 왼쪽 위와 오른쪽 아래 귀퉁이에 카드 무늬, 뒤에 색종이 그림자.
+    /// </summary>
+    Rect TitledPanel(float w, float h, string title, float width, float height, PaperCanvas.Suit suit, Color shadow)
     {
-        const float titleArea = 74f;
+        const float titleArea = 62f;
         width = S(width);
-        height = S(height);
-        float top = (h - S(titleArea) - height) / 2f;
-        var panel = new Rect((w - width) / 2f, top + S(titleArea), width, height);
+        height = S(height + titleArea);
+        var panel = new Rect((w - width) / 2f, (h - height) / 2f, width, height);
 
         if (Event.current.type == EventType.Repaint)
         {
-            var titleStyle = UiTheme.Style(title == GameTitle ? UiTheme.Face.DisplayItalic : UiTheme.Face.Black, S(36f), TextAnchor.LowerLeft);
-            UiTheme.Label(new Rect(panel.x + S(4f), top, width, S(54f)), title, titleStyle, UiTheme.Text, 0.6f, S(2f));
-            UiTheme.Skewed(new Rect(panel.x + S(8f), top + S(60f), S(72f), S(4f)), UiTheme.Accent, 0.6f);
-
-            UiTheme.Fill(panel, UiTheme.Plate);
-            UiTheme.Outline(panel, UiTheme.Line, Mathf.Max(1f, S(1f)));
-            UiTheme.Fill(new Rect(panel.x, panel.y, S(48f), S(3f)), UiTheme.Accent);
-            UiTheme.Fill(new Rect(panel.xMax - S(14f), panel.yMax - S(3f), S(14f), S(3f)), UiTheme.Accent);
+            bool red = suit == PaperCanvas.Suit.Heart || suit == PaperCanvas.Suit.Diamond;
+            Color ink = red ? UiTheme.Red : UiTheme.Ink;
+            UiTheme.Card(new Rect(panel.x + S(14f), panel.y + S(16f), panel.width, panel.height), shadow, S(20f));
+            UiTheme.Card(panel, Color.white, S(20f));
+            UiTheme.DrawSuit(suit, new Vector2(panel.x + S(40f), panel.y + S(42f)), S(36f), ink);
+            UiTheme.DrawSuit(suit, new Vector2(panel.xMax - S(32f), panel.yMax - S(34f)), S(30f), ink, true);
+            UiTheme.Label(new Rect(panel.x + S(70f), panel.y + S(16f), width, S(52f)), title,
+                UiTheme.Style(UiTheme.Face.Black, S(32f), TextAnchor.MiddleLeft), UiTheme.Ink, 0f);
         }
-        float pad = S(24f), padTop = S(22f);
-        return new Rect(panel.x + pad, panel.y + padTop, panel.width - pad * 2f, panel.height - padTop * 2f);
+        float pad = S(28f), padTop = S(22f);
+        return new Rect(panel.x + pad, panel.y + padTop + S(titleArea), panel.width - pad * 2f, panel.height - S(titleArea) - padTop * 2f);
     }
 
     // 판 높이를 내용에 맞춰 빈 공간이 생기지 않게 함
     float SlotPanelHeight() => _overwriteSlot >= 0 ? 236f : _slotMode == SlotMode.Save ? 430f : 484f;
 
-    void DrawMain(float w, float h)
+    /// <summary>메인메뉴의 불러오기 · 설정 판. 실린더가 굴러 나간 자리로 카드가 미끄러져 들어옴</summary>
+    void DrawMainPanel(float w, float h)
     {
-        if (_slotMode != SlotMode.None)
+        float share = _cylinder.PanelShare;
+        bool slots = _slotMode != SlotMode.None;
+        if (share <= 0f || (!slots && !_mainSettings)) return;
+        // 들어오고 나가는 동안에는 눌리지 않게
+        if (!_cylinder.PanelOpen && (Event.current.isMouse || Event.current.isKey || Event.current.type == EventType.ScrollWheel)) return;
+
+        var size = slots ? new Vector2(560f, SlotPanelHeight()) : new Vector2(940f, 500f);
+        if (share < 1f && Event.current.type == EventType.Repaint)
         {
-            GUILayout.BeginArea(TitledPanel(w, h, GameTitle, 560, SlotPanelHeight()));
-            DrawSlots();
-            GUILayout.EndArea();
+            // 뒤따라 들어와 그림자 자리에 겹치는 카드 두 장
+            SlideCard(w, h, size, share - 0.34f * (1f - share) * 1.4f, (1f - share) * 0.52f, UiTheme.Ink);
+            SlideCard(w, h, size, share - 0.17f * (1f - share) * 1.4f, (1f - share) * 0.36f, UiTheme.Hot);
         }
-        else if (_mainSettings)
+
+        var old = GUI.matrix;
+        GUI.matrix = Slide(w, h, share, (1f - share) * 0.2f) * old;
+        GUILayout.BeginArea(slots
+            ? TitledPanel(w, h, "불러오기", size.x, size.y, PaperCanvas.Suit.Heart, UiTheme.Ink)
+            : TitledPanel(w, h, "설정", size.x, size.y, PaperCanvas.Suit.Club, UiTheme.Ink));
+        if (slots) DrawSlots();
+        else
         {
-            GUILayout.BeginArea(TitledPanel(w, h, "설정", 920, 520));
             GUILayout.BeginHorizontal();
             DrawSettingsColumns();
             GUILayout.EndHorizontal();
-            GUILayout.Space(S(12f));
-            if (Button("뒤로"))
-            {
-                GameSettings.Save();
-                _mainSettings = false;
-            }
-            GUILayout.EndArea();
+            GUILayout.FlexibleSpace();
+            if (BackButton()) CloseMainPanel();
         }
-        else if (_confirmNewGame)
-        {
-            GUILayout.BeginArea(TitledPanel(w, h, GameTitle, 440, 186));
-            GUILayout.Label("새 게임을 진행하면\n자동 저장 기록을 덮어씁니다.", _label);
-            GUILayout.Space(S(12f));
-            GUILayout.BeginHorizontal();
-            if (Button("취소")) _confirmNewGame = false;
-            if (PrimaryButton("새 게임 시작")) NewGame();
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
-        }
-        else DrawHome(w, h);
+        GUILayout.EndArea();
+        GUI.matrix = old;
     }
 
-    /// <summary>메인메뉴 첫 화면: 왼쪽에 큰 제목, 난이도, 번호 붙은 기울어진 메뉴. 오른쪽으로 노란 사선</summary>
-    void DrawHome(float w, float h)
+    /// <summary>화면 오른쪽 밖에서 가운데로 미끄러지는 자리</summary>
+    Matrix4x4 Slide(float w, float h, float share, float radians)
     {
-        float top = Mathf.Max(0f, (h - S(720f)) * 0.5f);
-        float left = S(88f);
+        var centre = new Vector3(w * 0.5f, h * 0.5f);
+        return Matrix4x4.Translate(centre + new Vector3((1f - share) * (w * 0.5f + S(260f)), 0f))
+            * Matrix4x4.Rotate(Quaternion.Euler(0f, 0f, radians * Mathf.Rad2Deg)) * Matrix4x4.Translate(-centre);
+    }
 
-        if (Event.current.type == EventType.Repaint)
-        {
-            // 사선 두 줄 (화면 위아래를 넘게 길게)
-            var pivot = new Vector2(S(560f), h * 0.5f);
-            var old = GUI.matrix;
-            GUIUtility.RotateAroundPivot(14f, pivot);
-            UiTheme.Fill(new Rect(pivot.x - S(9f), -h, S(18f), h * 3f), UiTheme.Fade(UiTheme.Accent, 0.9f));
-            UiTheme.Fill(new Rect(pivot.x + S(24f), -h, S(3f), h * 3f), UiTheme.Fade(UiTheme.Accent, 0.5f));
-            GUI.matrix = old;
-            UiTheme.Fill(new Rect(0f, h - S(3f), w * 0.22f, S(3f)), UiTheme.Accent);
+    void SlideCard(float w, float h, Vector2 size, float share, float radians, Color color)
+    {
+        var old = GUI.matrix;
+        GUI.matrix = Slide(w, h, Mathf.Clamp01(share), radians) * old;
+        float width = S(size.x), height = S(size.y + 62f);
+        UiTheme.Card(new Rect((w - width) * 0.5f, (h - height) * 0.5f, width, height), color, S(20f));
+        GUI.matrix = old;
+    }
 
-            var titleStyle = UiTheme.Style(UiTheme.Face.DisplayItalic, S(76f), TextAnchor.UpperLeft);
-            UiTheme.Label(new Rect(left, top + S(86f), S(460f), S(170f)), "3D BOSS\nRUSH", titleStyle, UiTheme.Text, 0.5f, S(3f));
-            UiTheme.Skewed(new Rect(left + S(4f), top + S(262f), S(120f), S(4f)), UiTheme.Accent, 0.6f);
-
-            UiTheme.Label(new Rect(left, top + S(330f), S(200f), S(20f)), "난이도", _dim, UiTheme.Dim, 0f);
-        }
-
-        // 난이도 탭
-        var levels = new[] { Difficulty.Level.Easy, Difficulty.Level.Normal, Difficulty.Level.Hard, Difficulty.Level.VeryHard };
-        float[] widths = { 1f, 1f, 1f, 1.3f };
-        float tabY = top + S(356f), tabH = S(36f), gap = S(6f), total = S(400f);
-        float unit = (total - gap * (levels.Length - 1)) / 4.3f, x = left;
-        for (int i = 0; i < levels.Length; i++)
-        {
-            var rect = new Rect(x, tabY, unit * widths[i], tabH);
-            bool on = Difficulty.Current == levels[i];
-            if (UiTheme.Button(rect, Difficulty.Name(levels[i]), on ? UiTheme.ButtonKind.Selected : UiTheme.ButtonKind.Normal, _s, S(14f)))
-                Difficulty.Current = levels[i];
-            x += rect.width + gap;
-        }
-
-        // 메뉴
-        float y = top + S(414f), itemH = S(52f), step = S(62f);
-        if (UiTheme.Button(new Rect(left - S(6f), y, total, itemH), "새 게임", UiTheme.ButtonKind.Primary, _s, S(21f), "01"))
-        {
-            if (GameSettings.AutoSave && SaveSystem.Has(SaveSystem.AutoSlot)) _confirmNewGame = true;
-            else NewGame();
-        }
-        GUI.enabled = SaveSystem.HasAny;
-        if (UiTheme.Button(new Rect(left - S(6f), y + step, total, itemH), "불러오기", UiTheme.ButtonKind.Normal, _s, S(19f), "02"))
-            OpenSlots(SlotMode.Load);
-        GUI.enabled = true;
-        if (UiTheme.Button(new Rect(left - S(6f), y + step * 2f, total, itemH), "설정", UiTheme.ButtonKind.Normal, _s, S(19f), "03"))
-            _mainSettings = true;
-        if (UiTheme.Button(new Rect(left - S(6f), y + step * 3f, total, itemH), "나가기", UiTheme.ButtonKind.Normal, _s, S(19f), "04"))
-            Quit();
+    /// <summary>판 아래 가운데의 검은 "뒤로" 버튼</summary>
+    bool BackButton()
+    {
+        GUILayout.BeginHorizontal();
+        GUILayout.FlexibleSpace();
+        bool clicked = Button("뒤로", 46f, UiTheme.ButtonKind.Dark, 190f);
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+        return clicked;
     }
 
     void DrawPause(float w, float h)
     {
         if (_slotMode != SlotMode.None)
         {
-            GUILayout.BeginArea(TitledPanel(w, h, "일시정지", 560, SlotPanelHeight()));
+            GUILayout.BeginArea(TitledPanel(w, h, "일시정지", 560, SlotPanelHeight(), PaperCanvas.Suit.Spade, UiTheme.Crimson));
             DrawSlots();
             GUILayout.EndArea();
             return;
         }
 
         // 왼쪽: 게임 메뉴, 가운데와 오른쪽: 설정
-        GUILayout.BeginArea(TitledPanel(w, h, "일시정지", 1150, 500));
+        GUILayout.BeginArea(TitledPanel(w, h, "일시정지", 1170, 500, PaperCanvas.Suit.Spade, UiTheme.Crimson));
         GUILayout.BeginHorizontal();
         DrawPauseActions();
         VerticalDivider();
@@ -561,8 +546,8 @@ public class GameMenu : MonoBehaviour
     {
         bool slots = _slotMode != SlotMode.None;
         GUILayout.BeginArea(slots
-            ? TitledPanel(w, h, "쓰러졌습니다", 560, SlotPanelHeight())
-            : TitledPanel(w, h, "쓰러졌습니다", 380, 236));
+            ? TitledPanel(w, h, "쓰러졌습니다", 560, SlotPanelHeight(), PaperCanvas.Suit.Heart, UiTheme.Crimson)
+            : TitledPanel(w, h, "쓰러졌습니다", 400, 262, PaperCanvas.Suit.Heart, UiTheme.Crimson));
         if (slots) DrawSlots();
         else
         {
@@ -608,7 +593,7 @@ public class GameMenu : MonoBehaviour
 
         if (_overwriteSlot >= 0)
         {
-            GUILayout.Label($"{_slotLabels[_overwriteSlot]}\n이 슬롯을 덮어쓸까요?", _label);
+            GUILayout.Label($"{SaveSystem.NameOf(_overwriteSlot)}    {_slotStates[_overwriteSlot]}\n이 슬롯을 덮어쓸까요?", _label);
             GUILayout.Space(S(12f));
             GUILayout.BeginHorizontal();
             bool cancel = Button("취소");
@@ -623,7 +608,7 @@ public class GameMenu : MonoBehaviour
         for (int i = saving ? 1 : SaveSystem.AutoSlot; i <= SaveSystem.ManualSlotCount; i++)
         {
             GUI.enabled = saving || SaveSystem.Has(i);
-            if (Button(_slotLabels[i], 48f))
+            if (SlotButton(i))
             {
                 if (!saving) LoadGame(i);
                 else if (SaveSystem.Has(i)) _overwriteSlot = i;
@@ -633,25 +618,42 @@ public class GameMenu : MonoBehaviour
         }
 
         GUILayout.Space(S(8f));
-        if (Button("뒤로")) _slotMode = SlotMode.None;
+        if (BackButton())
+        {
+            if (_screen == Screen_.Main) CloseMainPanel();
+            else _slotMode = SlotMode.None;
+        }
     }
 
-    /// <summary>작은 제목 + 노란 점 + 가는 선</summary>
+    /// <summary>저장 슬롯 한 줄: 왼쪽에 카드 무늬와 이름, 오른쪽에 저장한 때</summary>
+    bool SlotButton(int slot)
+    {
+        Rect rect = GUILayoutUtility.GetRect(S(100f), S(48f), _cell, GUILayout.ExpandWidth(true), GUILayout.Height(S(48f)));
+        bool clicked = UiTheme.Plain(rect, UiTheme.ButtonKind.Normal, _s, out Color color);
+        if (Event.current.type != EventType.Repaint) return clicked;
+        var suit = slot == SaveSystem.AutoSlot ? PaperCanvas.Suit.Spade : PaperCanvas.Suit.Diamond;
+        UiTheme.DrawSuit(suit, new Vector2(rect.x + S(26f), rect.center.y), S(22f), slot == SaveSystem.AutoSlot ? color : UiTheme.Fade(UiTheme.Red, color.a));
+        UiTheme.Label(new Rect(rect.x + S(48f), rect.y, rect.width, rect.height), SaveSystem.NameOf(slot), UiTheme.Style(UiTheme.Face.Black, S(17f)), color, 0f);
+        UiTheme.Label(new Rect(rect.x, rect.y, rect.width - S(20f), rect.height), _slotStates[slot],
+            UiTheme.Style(UiTheme.Face.Bold, S(16f), TextAnchor.MiddleRight), UiTheme.Fade(color, 0.7f), 0f);
+        return clicked;
+    }
+
+    /// <summary>작은 진홍 제목 + 오른쪽으로 이어지는 가는 선</summary>
     void Header(string text)
     {
-        Rect rect = GUILayoutUtility.GetRect(S(100f), S(28f), GUILayout.ExpandWidth(true), GUILayout.Height(S(28f)));
-        if (Event.current.type == EventType.Repaint)
-        {
-            UiTheme.Skewed(new Rect(rect.x + S(2f), rect.center.y - S(5f), S(4f), S(10f)), UiTheme.Accent, UiTheme.MenuSkew);
-            UiTheme.Label(new Rect(rect.x + S(14f), rect.y, rect.width, rect.height), text, UiTheme.Style(UiTheme.Face.Black, S(16f)), UiTheme.Text, 0f);
-        }
-        Divider();
+        Rect rect = GUILayoutUtility.GetRect(S(100f), S(30f), GUILayout.ExpandWidth(true), GUILayout.Height(S(30f)));
+        if (Event.current.type != EventType.Repaint) return;
+        var style = UiTheme.Style(UiTheme.Face.Black, S(16f));
+        UiTheme.Label(rect, text, style, UiTheme.Hot, 0f);
+        float from = rect.x + UiTheme.Width(text, style) + S(12f);
+        UiTheme.Fill(new Rect(from, rect.center.y, rect.xMax - from, Mathf.Max(1f, S(2f))), UiTheme.CardMute);
     }
 
     void Divider()
     {
         Rect line = GUILayoutUtility.GetRect(1f, Mathf.Max(1f, S(1f)), GUILayout.ExpandWidth(true));
-        if (Event.current.type == EventType.Repaint) UiTheme.Fill(line, new Color(1f, 1f, 1f, 0.14f));
+        if (Event.current.type == EventType.Repaint) UiTheme.Fill(line, UiTheme.CardMute);
         GUILayout.Space(S(8f));
     }
 
@@ -659,7 +661,7 @@ public class GameMenu : MonoBehaviour
     {
         GUILayout.Space(S(14f));
         Rect line = GUILayoutUtility.GetRect(Mathf.Max(1f, S(1f)), 1f, GUILayout.Width(Mathf.Max(1f, S(1f))), GUILayout.ExpandHeight(true));
-        if (Event.current.type == EventType.Repaint) UiTheme.Fill(line, new Color(1f, 1f, 1f, 0.14f));
+        if (Event.current.type == EventType.Repaint) UiTheme.Fill(line, UiTheme.CardMute);
         GUILayout.Space(S(14f));
     }
 
@@ -686,7 +688,7 @@ public class GameMenu : MonoBehaviour
 
         VerticalDivider();
 
-        GUILayout.BeginVertical(GUILayout.Width(S(380f)));
+        GUILayout.BeginVertical(GUILayout.Width(S(404f)));
         Header("소리");
         GameSettings.MasterVolume = Slider("전체 음량", GameSettings.MasterVolume, 0f, 1f,
             $"{Mathf.RoundToInt(GameSettings.MasterVolume * 100)}%");
@@ -709,10 +711,15 @@ public class GameMenu : MonoBehaviour
         GUILayout.BeginHorizontal(GUILayout.Height(S(38f)));
         GUILayout.Label(name, _label, GUILayout.Width(S(150f)), GUILayout.Height(S(38f)));
         Rect rect = GUILayoutUtility.GetRect(S(100f), S(38f), GUILayout.ExpandWidth(true), GUILayout.Height(S(38f)));
-        var track = new Rect(rect.x, rect.center.y - _sliderTrack.fixedHeight * 0.5f, rect.width, _sliderTrack.fixedHeight);
+        float grip = S(24f);
+        value = GUI.HorizontalSlider(new Rect(rect.x, rect.center.y - grip * 0.5f, rect.width, grip), value, min, max, _sliderTrack, _sliderThumb);
         if (Event.current.type == EventType.Repaint)
-            UiTheme.Fill(new Rect(track.x, track.y, track.width * Mathf.InverseLerp(min, max, value), track.height), UiTheme.Fade(UiTheme.Accent, 0.55f));
-        value = GUI.HorizontalSlider(track, value, min, max, _sliderTrack, _sliderThumb);
+        {
+            float at = rect.x + grip * 0.5f + (rect.width - grip) * Mathf.InverseLerp(min, max, value), thick = Mathf.Max(2f, S(4f));
+            UiTheme.Fill(new Rect(rect.x, rect.center.y - thick * 0.5f, rect.width, thick), UiTheme.CardMute);
+            UiTheme.Fill(new Rect(rect.x, rect.center.y - thick * 0.5f, at - rect.x, thick), UiTheme.Hot);
+            UiTheme.DrawSuit(PaperCanvas.Suit.Diamond, new Vector2(at, rect.center.y), S(28f), UiTheme.Hot);
+        }
         GUILayout.Space(S(16f));
         GUILayout.Label(valueText, _value, GUILayout.Width(S(80f)), GUILayout.Height(S(38f)));
         GUILayout.EndHorizontal();
@@ -723,10 +730,20 @@ public class GameMenu : MonoBehaviour
     {
         GUILayout.BeginHorizontal(GUILayout.Height(S(38f)));
         GUILayout.Label(name, _label, GUILayout.Width(S(150f)), GUILayout.Height(S(38f)));
-        if (Button(value ? "켜짐" : "꺼짐", 32f, value ? UiTheme.ButtonKind.Selected : UiTheme.ButtonKind.Normal, 120f))
+        Rect rect = GUILayoutUtility.GetRect(S(100f), S(38f), GUILayout.ExpandWidth(true), GUILayout.Height(S(38f)));
+        // 알약 모양 스위치 안을 ♦가 오감
+        var pill = new Rect(rect.x, rect.center.y - S(13f), S(54f), S(26f));
+        if (GUI.Button(new Rect(pill.x, rect.y, S(130f), rect.height), GUIContent.none, GUIStyle.none))
         {
             value = !value;
             GUI.changed = true;
+        }
+        if (Event.current.type == EventType.Repaint)
+        {
+            UiTheme.Card(pill, value ? UiTheme.Hot : UiTheme.CardMute, pill.height * 0.5f);
+            UiTheme.DrawSuit(PaperCanvas.Suit.Diamond, new Vector2(value ? pill.xMax - S(14f) : pill.x + S(14f), pill.center.y), S(20f), value ? Color.white : UiTheme.CardSub);
+            UiTheme.Label(new Rect(pill.xMax + S(14f), rect.y, S(60f), rect.height), value ? "켜짐" : "꺼짐",
+                UiTheme.Style(UiTheme.Face.Bold, S(16f)), UiTheme.CardSub, 0f);
         }
         GUILayout.EndHorizontal();
         return value;

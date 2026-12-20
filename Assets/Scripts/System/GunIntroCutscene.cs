@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class GunIntroCutscene : MonoBehaviour
 {
-    const string ResourcePath = "Cutscenes/GunIntro";
+    public const string ResourcePath = "Cutscenes/GunIntro";
 
     const float FadeInTime = 0.4f;   // 시작 페이드 인
     float PreRoll => _shot ? _shot.preRoll : 0.35f;   // 첫 프레임에서 잠깐 멈춤
@@ -48,8 +48,13 @@ public class GunIntroCutscene : MonoBehaviour
     float _returnFade = -1f;
     Texture2D _black;
 
-    /// <summary>컷신을 시작합니다. 에셋이 없으면 false를 돌려주고 아무것도 하지 않습니다.</summary>
-    public static bool Play(Camera cam, Transform player, Action onFinished)
+    bool _fromShot; // 메인메뉴의 발사 연출에 이어서 시작: 검은 화면 없이 바로 보임
+
+    /// <summary>
+    /// 컷신을 시작합니다. 에셋이 없으면 false를 돌려주고 아무것도 하지 않습니다.
+    /// fromShot이면 앞의 발사 연출이 화면을 덮고 있으므로 페이드 인을 하지 않고, 연출이 끝날 때까지 클릭 건너뛰기를 막습니다.
+    /// </summary>
+    public static bool Play(Camera cam, Transform player, Action onFinished, bool fromShot = false)
     {
         if (cam == null || player == null) return false;
 
@@ -65,6 +70,7 @@ public class GunIntroCutscene : MonoBehaviour
 
         var go = new GameObject("GunIntroCutscene");
         var cs = go.AddComponent<GunIntroCutscene>();
+        cs._fromShot = fromShot;
         cs.Begin(prefab, clip, cam, player, onFinished);
         return true;
     }
@@ -250,7 +256,7 @@ public class GunIntroCutscene : MonoBehaviour
         if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
             return true;
         var mouse = Mouse.current;
-        return mouse != null && mouse.leftButton.wasPressedThisFrame && _time > 0.3f;
+        return mouse != null && mouse.leftButton.wasPressedThisFrame && _time > (_fromShot ? 0.9f : 0.3f);
     }
 
     Vector3 LookTarget()
@@ -361,7 +367,7 @@ public class GunIntroCutscene : MonoBehaviour
         DrawBlack(new Rect(0, h - bar, w, bar), 1f);
 
         // 페이드
-        float fade = 1f - Mathf.Clamp01(_time / FadeInTime);
+        float fade = _fromShot ? 0f : 1f - Mathf.Clamp01(_time / FadeInTime);
         float endStart = _skipAt >= 0f ? _skipAt : TotalLength;
         if (_time > endStart) fade = Mathf.Max(fade, Mathf.Clamp01((_time - endStart) / FadeOutTime));
         DrawBlack(new Rect(0, 0, w, h), fade);
@@ -369,7 +375,7 @@ public class GunIntroCutscene : MonoBehaviour
         if (_skipAt < 0f)
         {
             float labelH = Mathf.Max(bar, h * 0.07f);
-            UiTheme.SkipHint(new Rect(0, h - labelH, w - h * 0.04f, labelH), h / 720f);
+            if (!_fromShot || _time > 0.9f) UiTheme.SkipHint(new Rect(0, h - labelH, w - h * 0.04f, labelH), h / 720f);
         }
     }
 

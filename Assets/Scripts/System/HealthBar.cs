@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// 플레이어(PlayerVitals)와 보스(BossTarget)가 같이 쓰는 체력 막대 그림. OnGUI 안에서 부릅니다.
-/// A안 "서브컬처 액션" 스타일(UiTheme): 오른쪽으로 기울어진 얇은 막대, 가는 테두리, 잃은 만큼이 잠깐 남았다가 따라 줄어듦.
+/// 리볼버 스타일(UiTheme): 모서리가 둥근 얇은 막대, 가는 테두리, 잃은 만큼이 잠깐 남았다가 따라 줄어듦.
 /// 플레이어는 흰 막대 + 붉은 잔상(위험하면 막대가 붉게 뜀), 보스는 붉은 막대 + 흰 잔상 + 10칸 눈금.
 /// 맞으면 하얗게 번쩍이며 흔들립니다. 색과 크기는 모두 임시 값입니다.
 /// </summary>
@@ -79,6 +79,6 @@ public static class HealthBar
 
         // 위험할 때 테두리도 붉게 뜀
         if (look.danger && look.beat > 0.01f)
-            UiTheme.SkewedOutline(UiTheme.Grow(bar, 3f * scale), UiTheme.Fade(UiTheme.Danger, look.alpha * look.beat), Mathf.Max(1f, 1.5f * scale), UiTheme.BarSkew);
+            UiTheme.CardOutline(UiTheme.Grow(bar, 3f * scale), UiTheme.Fade(UiTheme.Danger, look.alpha * look.beat), Mathf.Max(1f, 1.5f * scale), 4f * scale);
     }
 }

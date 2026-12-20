@@ -397,7 +397,7 @@ public class BossTarget : MonoBehaviour
         DrawStun(bar, scale, alpha);
     }
 
-    // 체력바 바로 아래 가는 노란 기절 게이지. 기절하면 남은 시간이 줄어들며 게이지 오른쪽에 "기절!"
+    // 체력바 바로 아래 가는 분홍 기절 게이지. 기절하면 남은 시간이 줄어들며 게이지 오른쪽에 "기절!"
     void DrawStun(Rect bar, float scale, float alpha)
     {
         if (stunShare < 0f || IsDead) return;
@@ -414,7 +414,7 @@ public class BossTarget : MonoBehaviour
         if (!stunned) return;
         var style = UiTheme.Style(UiTheme.Face.Black, 16f * scale, TextAnchor.MiddleLeft);
         UiTheme.Label(new Rect(rect.xMax + 12f * scale, rect.center.y - 12f * scale, 120f * scale, 24f * scale), "기절!", style,
-            UiTheme.Fade(UiTheme.Accent, alpha * pulse), 0.7f, 1.5f * scale);
+            UiTheme.Fade(color, alpha), 0.7f, 1.5f * scale);
     }
 
     void OnDrawGizmos()

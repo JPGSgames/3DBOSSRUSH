@@ -723,7 +723,7 @@ public class PlayerGun : MonoBehaviour
             GUI.DrawTexture(new Rect(c.x - gap - length - o, c.y - thick / 2 - o, length + o * 2, thick + o * 2), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(c.x + gap - o, c.y - thick / 2 - o, length + o * 2, thick + o * 2), Texture2D.whiteTexture);
         }
-        // 가운데 노란 점 (A안 조준선)
+        // 가운데 분홍 점
         if (!marked && !IsReloading)
         {
             float dot = 3f * scale;
