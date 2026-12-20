@@ -179,6 +179,7 @@ public class WormChase : MonoBehaviour
         public WormHole.Ring ring;
         public bool open;
         public bool emerges; // 머리가 땅속에서 뚫고 나오는 자리
+        public bool warned;  // 예고 소리를 냈는지
     }
 
     readonly List<Crossing> _crossings = new List<Crossing>();
@@ -198,7 +199,7 @@ public class WormChase : MonoBehaviour
     float _windup, _windupAt;
     bool _passed;      // 돌진하는 머리가 플레이어를 지나쳤는지
     bool _feint;       // 이번 돌진에 페이크를 섞는지
-    bool _quakeBurst;
+    bool _quakeBurst, _quakeRoar;
     float _ripple;
     Vector3 _homePos;  // 맵 한가운데 (처음 서 있던 자리)
     int _sinceQuake;
@@ -278,6 +279,7 @@ public class WormChase : MonoBehaviour
         UpdateCrossings(dt);
         TrailDust(dt);
         ShakeCamera();
+        MoveSound();
         _boss.Path.Forget(_boss.headAt - _boss.BodyLength - 3f);
     }
 
@@ -467,6 +469,7 @@ public class WormChase : MonoBehaviour
         _boss.headAt += Mathf.Min(left, _speed * dt);
         if (_boss.Path.End - _boss.headAt > 0.05f) return;
         _act = Act.Windup;
+        _boss.Voice("Boss_Growl");
         _windup = 0f;
         _windupAt = _boss.headAt;
         _speed = 0f;
@@ -516,6 +519,8 @@ public class WormChase : MonoBehaviour
         _feintPhase = 0;
         _feintTime = 0f;
         _feintFrom = _boss.headAt;
+        Sfx.Stop("Boss_Growl", 0.06f);
+        _boss.Voice("Boss_Feint");
     }
 
     void Feint(float dt)
@@ -562,6 +567,7 @@ public class WormChase : MonoBehaviour
         _act = Act.Spit;
         _spitTime = 0f;
         _spitDone = 0;
+        Sfx.Stop("Boss_Growl", 0.06f);
         _boss.roar = 1f;
     }
 
@@ -591,7 +597,7 @@ public class WormChase : MonoBehaviour
         _act = Act.Quake;
         _quakeTime = 0f;
         _quakeDone = 0;
-        _quakeBurst = false;
+        _quakeBurst = _quakeRoar = false;
         _speed = 0f;
         _crossings.Clear();
         _boss.Hide();   // 길을 버리고 서 있는 동작으로 넘어감 (땅속에 숨음)
@@ -630,6 +636,11 @@ public class WormChase : MonoBehaviour
         float firstWave = roarStart + quakeStart;
         float lastWave = firstWave + (waves - 1) * quakeInterval;
         float roarEnd = lastWave + 0.6f;
+        if (!_quakeRoar && t >= roarStart)
+        {
+            _quakeRoar = true;
+            _boss.Voice("Boss_RoarLong");
+        }
         _boss.roar = Mathf.InverseLerp(roarStart, roarStart + 0.18f, t) * (1f - Mathf.InverseLerp(roarEnd - 0.35f, roarEnd, t));
         // 소리지르는 동안 입 주변에 투명한 고함 물결
         _ripple -= dt;
@@ -679,6 +690,7 @@ public class WormChase : MonoBehaviour
         Vector3 aim = Focus + Vector3.up * 1f;
         Vector3 from = _boss.HeadPosition + Flat(aim - _boss.HeadPosition) * (2.2f * S) + Vector3.up * (0.6f * S);
         float damage = Difficulty.BossDamage;
+        _boss.Voice("Boss_Spit");
         AcidShot.Fire(from, aim, acidSpeed, _player,
             Mathf.Max(1, Mathf.RoundToInt(acidDamage * damage)),
             Mathf.Max(1, Mathf.RoundToInt(acidPoison * damage)), acidPoisonTime, acidSize, acidPuddleTime);
@@ -708,6 +720,8 @@ public class WormChase : MonoBehaviour
         _boss.strike = chargeStrike;
         _passed = false;
         CameraEffects.Current?.Slam(0.75f); // 튀어나가는 순간
+        Sfx.Stop("Boss_Growl", 0.06f);
+        _boss.Voice("Boss_Lunge");
         var path = _boss.Path;
         Vector3 from = Ground(path.EndPoint);
         Vector3 to = Focus - from;
@@ -982,6 +996,13 @@ public class WormChase : MonoBehaviour
             {
                 bool coming = _under && i == _crossings.Count - 1;
                 if (coming && left < warnLead) _burrow.Warn(c.point, 1f - Mathf.Clamp01(left / warnLead));
+                if (coming && left < warnLead && !c.warned)
+                {
+                    // 바닥이 갈라지는 소리. 가장 커지는 때(1.25초)가 솟는 순간과 맞게 빠르기를 정함
+                    c.warned = true;
+                    float seconds = left / Mathf.Max(1f, _speed * dt / Mathf.Max(1e-4f, Time.deltaTime));
+                    Sfx.At("Boss_Warn", c.point, 1f, Mathf.Clamp(1.25f / Mathf.Max(0.1f, seconds), 0.75f, 1.35f));
+                }
                 const float rumbleLead = 16f;
                 if (coming && left < rumbleLead) // 나오기 전에 그 자리가 흔들려 피할 틈을 줌
                 {
@@ -992,6 +1013,7 @@ public class WormChase : MonoBehaviour
                 if (left > 0f) continue;
                 c.ring ??= _hole.Take(c.point);
                 _hole.Burst(c.ring, coming ? 1f : 0.45f);
+                Sfx.At(coming || c.emerges ? "Boss_Erupt" : "Boss_Dive", c.point);
                 if (c.emerges)
                 {
                     _boss.Erupt(c.point);
@@ -1050,6 +1072,22 @@ public class WormChase : MonoBehaviour
         if (_speed <= 1f) return;
         foreach (var c in _crossings)
             if (c.open && _boss.headAt - c.at < _boss.BodyLength) fx.Move(c.point, 0.75f);
+    }
+
+    /// <summary>움직이는 동안 이어지는 소리: 땅속이면 땅이 우는 소리, 위면 몸이 돌바닥을 쓰는 소리 (드나드는 구멍에서도)</summary>
+    void MoveSound()
+    {
+        if (_speed <= 1f) return;
+        float floor = transform.position.y;
+        Vector3 head = _boss.HeadPosition;
+        if (head.y < floor - 1f)
+            Sfx.Loop("Boss_Burrow", new Vector3(head.x, floor, head.z), Mathf.Clamp01(_speed / underSpeed), Mathf.Lerp(0.85f, 1.1f, _speed / underSpeed));
+        bool charging = _act == Act.Charge;
+        if (head.y >= floor - 1f && head.y < floor + 4f * S)
+            Sfx.Loop("Boss_Crawl", head, charging ? 1f : 0.6f * Mathf.Clamp01(_speed / leapSpeed), charging ? 1.25f : 1f);
+        if (charging) Sfx.Loop("Boss_Rumble", head, 0.8f, 1.15f);
+        foreach (var c in _crossings)
+            if (c.open && _boss.headAt - c.at < _boss.BodyLength) Sfx.Loop("Boss_Crawl", c.point, 0.7f * Mathf.Clamp01(_speed / leapSpeed));
     }
 
     void OnDrawGizmos()

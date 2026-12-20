@@ -204,6 +204,13 @@ public class CCharacterAnim : MonoBehaviour
     public string Shown => _shown;
     /// <summary>전력질주 클립을 섞는 정도 (0~1). CGunArmSteady가 읽음</summary>
     public float SprintBlend => _sprint;
+    /// <summary>발(0 왼쪽, 1 오른쪽)이 서 있을 때보다 얼마나 떠 있는지 (m). 발목과 발가락 중 낮은 쪽. CFootSounds가 읽음</summary>
+    public float FootLift(int side)
+    {
+        if (_legs == null || _soles == null) return 0f;
+        float floor = _visual.position.y;
+        return Mathf.Min(_legs[side][2].position.y - floor - _soles[side][0], _legs[side][3].position.y - floor - _soles[side][1]);
+    }
 
     float RunCycle => runClipSpeed * RunLength;   // 달리기 한 주기에 이동하는 거리 (m)
     float StopAbove => StopShare * _mover.moveSpeed;
@@ -216,6 +223,7 @@ public class CCharacterAnim : MonoBehaviour
         if (!TryGetComponent<CArmSkirtClear>(out _)) gameObject.AddComponent<CArmSkirtClear>(); // 손이 치마에 파묻히지 않게
         if (!TryGetComponent(out _aimWalk)) _aimWalk = gameObject.AddComponent<AimWalkPose>(); // 우클릭 조준 걸음
         if (!TryGetComponent(out _inertia)) _inertia = gameObject.AddComponent<CPoseInertia>(); // 동작이 바뀌는 곳의 튐을 없앰
+        if (!TryGetComponent<CFootSounds>(out _)) gameObject.AddComponent<CFootSounds>(); // 발소리
         _body = GetComponentInParent<CharacterController>();
         _mover = GetComponentInParent<SimplePlayerMover>();
         if (_mover) _vitals = PlayerVitals.Of(_mover);

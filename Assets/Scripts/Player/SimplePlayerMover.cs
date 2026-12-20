@@ -283,6 +283,7 @@ public class SimplePlayerMover : MonoBehaviour
                 && Vector3.Angle(transform.forward, wanted) > reverseAngle)
             {
                 Sliding = true;
+                Sfx.Play("Player_Skid");
                 _launching = false;
                 _turnVelocity = 0f;
                 _moveDir = transform.forward;
@@ -337,6 +338,7 @@ public class SimplePlayerMover : MonoBehaviour
         // 착지는 같은 프레임에 알림
         if (Airborne && _verticalVelocity <= 0f && _cc.isGrounded)
         {
+            Sfx.Play("Player_Land", Mathf.InverseLerp(1.5f, 10f, -_verticalVelocity));   // 세게 떨어질수록 크게
             Airborne = _jumping = _keepFacing = false;
             _airEntrySpeed = -1f;
             _groundedAt = Time.time;
@@ -399,6 +401,8 @@ public class SimplePlayerMover : MonoBehaviour
         _dodgeTime = 0f;
         _rising = false;
         JustDodged = true;
+        Sfx.Play("Player_Dodge");
+        Sfx.Play("Player_Slide");
         if (_vitals) _vitals.GrantSafe(slideInvincible);
         Sliding = _launching = false;
         _turnVelocity = 0f;
@@ -457,6 +461,7 @@ public class SimplePlayerMover : MonoBehaviour
     void EndDodge()
     {
         if (_dodgeTime < 0f) return;
+        if (!_rising) Sfx.Stop("Player_Slide", 0.08f);   // 점프 등으로 끊기면 끌리는 소리도 끊음
         _dodgeTime = -1f;
         _dodgeReadyAt = Time.time + slideCooldown;
         SetHeight(_standHeight);
@@ -514,6 +519,7 @@ public class SimplePlayerMover : MonoBehaviour
         _jumping = true;
         _jumpCutDone = false;
         JustJumped = true;
+        Sfx.Play("Player_Jump");
         Sliding = _launching = false;
         _verticalVelocity = JumpVelocity;
         if (_vitals) _vitals.SpendJump();

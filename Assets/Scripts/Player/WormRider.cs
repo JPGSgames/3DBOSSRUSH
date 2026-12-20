@@ -154,6 +154,7 @@ public class WormRider : MonoBehaviour
             if (kb.aKey.isPressed) input.x -= 1f;
         }
         // 타고 있는 동안은 늘 벽 타듯 몸에 붙음 (머리 위에서도). 쏠 때는 매달린 채 오른팔만 뻗음 (ClimbPose)
+        if (_grabFor < leapCatch && _grabFor + dt >= leapCatch) Sfx.Play("Climb_Grab");   // 두 손이 걸리는 순간
         _grabFor += dt;
         if (_grabFor < grabTime)   // 뛰어들어 붙잡는 중: 총 · 이동 · 뛰어내리기 없음
         {
@@ -203,7 +204,9 @@ public class WormRider : MonoBehaviour
         }
         else if (_thrashFor > 0f)
         {
+            bool half = _thrashFor > thrashTime * 0.5f;
             _thrashFor -= dt;
+            if (half && _thrashFor <= thrashTime * 0.5f) _worm.Voice("Boss_Thrash");
             _worm.thrash = Mathf.MoveTowards(_worm.thrash, 1f, 4f * dt);
         }
         else
@@ -213,6 +216,7 @@ public class WormRider : MonoBehaviour
             if (_thrashIn <= 0f)
             {
                 _thrashFor = thrashTime;
+                _worm.Voice("Boss_Thrash");
                 _thrashIn = Random.Range(thrashEvery.x, thrashEvery.y);
             }
         }
@@ -382,6 +386,7 @@ public class WormRider : MonoBehaviour
         transform.SetPositionAndRotation(at, Quaternion.LookRotation(forward, Vector3.up));
         _cc.enabled = true;
         _mover.riding = false;
+        if (Leaving == Leave.Jump) Sfx.Play("Player_Jump");
         _mover.Launch(velocity, Leaving != Leave.None ? 0.3f : 0f);   // 지렁이를 본 채 뒤로 날아감. 이동 키를 누르면 잠시 뒤 그쪽으로 돎
     }
 

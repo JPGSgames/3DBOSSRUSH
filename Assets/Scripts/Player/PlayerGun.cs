@@ -83,13 +83,12 @@ public class PlayerGun : MonoBehaviour
     public float tracerTime = 0.06f;
     public float flashTime = 0.05f;
 
-    [Header("소리 (비워 두면 Resources/Sounds의 리볼버 소리를 씀)")]
+    [Header("소리 (재장전 소리는 비워 두면 Resources/Sounds의 것을 씀. 발사 · 명중은 Sfx)")]
     [Range(0f, 1f)] public float volume = 1f;
     [Tooltip("총 발사 소리 크기 (전체 크기에 곱함)")]
     [Range(0f, 1f)] public float shotVolume = 0.7f;
     [Tooltip("재장전 때 탄을 하나 넣고 다음 탄까지의 간격 (초)")]
     public float bulletInterval = 0.42f;
-    public AudioClip shotClip;
     [Tooltip("재장전을 시작할 때 한 번")]
     public AudioClip reloadStartClip;
     [Tooltip("탄을 하나 넣을 때마다 한 번")]
@@ -99,7 +98,6 @@ public class PlayerGun : MonoBehaviour
 
     float _spread;           // 줌을 반영하기 전의 퍼짐
     float _headshotUntil;
-    AudioClip _headshotClip;
     Camera _camera;
     public float CurrentSpread => _spread * Mathf.Lerp(1f, zoomSpreadScale, _cam ? _cam.ZoomAmount : 0f);
 
@@ -164,11 +162,9 @@ public class PlayerGun : MonoBehaviour
         _audio = gameObject.AddComponent<AudioSource>();
         _audio.playOnAwake = false;
         _audio.spatialBlend = 0f;
-        if (shotClip == null) shotClip = Resources.Load<AudioClip>("Sounds/RevolverShot");
         if (reloadStartClip == null) reloadStartClip = Resources.Load<AudioClip>("Sounds/ReloadStart");
         if (reloadBulletClip == null) reloadBulletClip = Resources.Load<AudioClip>("Sounds/ReloadBullet");
         if (reloadEndClip == null) reloadEndClip = Resources.Load<AudioClip>("Sounds/ReloadEnd");
-        _headshotClip = Resources.Load<AudioClip>("Sounds/HeadshotImpact");
         _mover = GetComponent<SimplePlayerMover>();
         _cam = _mover ? _mover.orbitCamera : null;
         if (_cam == null) _cam = FindFirstObjectByType<PlayerOrbitCamera>();
@@ -432,6 +428,20 @@ public class PlayerGun : MonoBehaviour
         if (clip != null) _audio.PlayOneShot(clip, volume);
     }
 
+    /// <summary>총소리. 속성 탄환은 그 위에 속성 소리를 겹침</summary>
+    void ShotSound(Element? element)
+    {
+        Sfx.Play("Gun_Shot", volume * shotVolume);
+        if (element.HasValue) Sfx.Play("Shot_" + element.Value, volume * 0.8f);
+    }
+
+    /// <summary>헤드샷: 맑은 쇳소리와 함께 보스가 움찔하며 짧게 욺</summary>
+    void HeadshotSound(BossTarget boss, Collider part)
+    {
+        Sfx.Play("Gun_Headshot", volume * 0.85f);   // 머리 연사에서 총소리와 겹쳐 찌그러지지 않게
+        if (boss && !boss.IsDead) Sfx.On("Boss_Hurt", part ? part.transform : boss.transform);
+    }
+
     /// <summary>가만히 있으면 점점 좁아지고, 움직이거나 공중에 있으면 벌어짐</summary>
     void UpdateSpread()
     {
@@ -497,7 +507,7 @@ public class PlayerGun : MonoBehaviour
         StepCylinder();
         if (_cam) _cam.effects.Recoil();
         if (_pose != null) _pose.Kick();   // 코드 자세(움직일 때)의 반동. 서 있을 때는 클립이 반동을 가짐
-        _audio.PlayOneShot(shotClip, volume * shotVolume);
+        ShotSound(element);
         if (frozen) { }
         else if (element.HasValue)
             ShowTracer(origin, end, ElementalAmmo.ColorOf(element.Value), element == Element.Water ? waterWidth : tracerWidth * 1.5f);
@@ -519,13 +529,13 @@ public class PlayerGun : MonoBehaviour
         {
             ChargeMana(true);
             _headshotUntil = Time.time + headshotMarkTime;
-            Play(_headshotClip);
+            HeadshotSound(boss, part);
             if (_cam) _cam.HitImpact();
         }
         SpawnHitParticles(pressPoint, -direction, hit, hit);
         StepCylinder();
         if (_pose != null) _pose.Kick();
-        _audio.PlayOneShot(shotClip, volume * shotVolume);
+        ShotSound(null);
         ShowTracer(origin, pressPoint);
         _flash.enabled = true;
         _flashUntil = Time.time + flashTime;
@@ -579,11 +589,13 @@ public class PlayerGun : MonoBehaviour
             if (headshot)
             {
                 _headshotUntil = Time.time + headshotMarkTime;
-                Play(_headshotClip);
+                HeadshotSound(boss, hit.collider);
             }
             if (hitBoss) ChargeMana(headshot);
             if (hitBoss && _cam) _cam.effects.HitConfirm(headshot);
         }
+        if (hitBoss && !headshot) Sfx.At("Hit_Flesh", hit.point);
+        if (element.HasValue) Sfx.At("Hit_" + element.Value, hit.point, hitBoss ? 0.9f : 0.6f);
         SpawnHitParticles(hit.point, hit.normal, hitBoss, headshot, element);
         HitEffects.Spawn(hit.point, hit.normal, hitBoss, element);   // 맞은 자리의 번쩍임 · 고리 · 속성별 파편
     }

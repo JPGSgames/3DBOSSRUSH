@@ -314,13 +314,29 @@ public class WormBoss : MonoBehaviour
     }
 
     /// <summary>솟아오르기 전 땅이 흔들리며 먼지가 새어 나옴</summary>
-    public void Rumble(float strength) => _hole.Rumble(_hole.Home, strength);
+    public void Rumble(float strength)
+    {
+        _hole.Rumble(_hole.Home, strength);
+        Sfx.Loop("Boss_Rumble", transform.position, 0.25f + 0.75f * strength);
+    }
+
+    /// <summary>머리에서 나는 목소리</summary>
+    public void Voice(string sound, float volume = 1f, float pitch = 1f) =>
+        Sfx.On(sound, HeadCollider ? HeadCollider.transform : transform, volume, pitch);
+
+    /// <summary>내던 목소리를 끊음 (기절 · 쓰러짐이 다른 소리를 덮을 때)</summary>
+    void Hush()
+    {
+        foreach (string sound in Voices) Sfx.Stop(sound);
+    }
+    static readonly string[] Voices = { "Boss_Entrance", "Boss_RoarLong", "Boss_Growl", "Boss_Feint", "Boss_Lunge", "Boss_Hurt", "Boss_Stun", "Boss_Wake", "Boss_Thrash" };
 
     /// <summary>땅을 뚫고 나오는 순간</summary>
     public void BurstOut()
     {
         model.gameObject.SetActive(true);
         _hole.Burst(_hole.Home, 1f);
+        Sfx.At("Boss_Erupt", transform.position);
     }
 
     /// <summary>서 있는 자세 그대로 길을 만들어 따라가기 시작함. groundAt = 길이 구멍을 지나는 거리</summary>
@@ -384,6 +400,8 @@ public class WormBoss : MonoBehaviour
         _flop = -1f;
         thrash = stare = 0f;
         roar = 1f; // 비명: 눈을 부릅뜸
+        Hush();
+        Voice("Boss_Stun");
         _lastStunT = 0f;
         _hole.Dust(6, 4f, 1.5f, 3f, _points[0]);
 
@@ -416,6 +434,7 @@ public class WormBoss : MonoBehaviour
     {
         // 깨어나며 든 고개 그대로 길을 만듦 (든 고개가 바닥으로 튀지 않게)
         _stunLeft = 0f;
+        Voice("Boss_Wake");
         StunPose();
         Stunned = false;
         int tail = _count - 1;
@@ -511,6 +530,7 @@ public class WormBoss : MonoBehaviour
         if (_stunClip) SampleStun(clipT);
         // 일어나려다 털썩 쓰러지는 순간 먼지
         float drop = stunTime * StunDropAt;
+        if (_lastStunT < drop && t >= drop) Sfx.At("Boss_BodyFall", _points[0], 1f, 0.82f);
         if (_lastStunT < drop && t >= drop) _hole.Dust(6, 4f * scale, 1.5f, 3f, new Vector3(_points[0].x, Ground + 0.3f, _points[0].z));
         _lastStunT = t;
 
@@ -536,6 +556,7 @@ public class WormBoss : MonoBehaviour
                 if (!_stunLanded[i])
                 {
                     _stunLanded[i] = true;
+                    if (i % 2 == 0) Sfx.At("Boss_BodyFall", target, 0.85f);
                     if (i % 2 == 0) _hole.Dust(3, 3f * scale, 1.2f, 2.5f, new Vector3(target.x, Ground + 0.3f, target.z));
                 }
                 continue;
@@ -620,12 +641,16 @@ public class WormBoss : MonoBehaviour
     {
         _recoilVelocity += recoilAngle * 9f;
         _fallClock = 0f;
-        if (Target.IsDead) CameraEffects.Current?.BossDeath(); // 죽은 보스는 더 맞지 않으므로 한 번만 불림
+        if (!Target.IsDead) return;
+        CameraEffects.Current?.BossDeath(); // 죽은 보스는 더 맞지 않으므로 한 번만 불림
+        Hush();
+        Voice("Boss_Death");
     }
 
     void OnRestored()
     {
         _recoil = _recoilVelocity = 0f;
+        Sfx.Stop("Boss_Death");
         _fallClock = Target.IsDead ? fallTime : 0f;
         _fall = Target.IsDead ? 1f : 0f;
         Stand();
@@ -731,6 +756,7 @@ public class WormBoss : MonoBehaviour
     /// <summary>쓰러진 몸이 바닥에 닿는 순간의 먼지</summary>
     void Land()
     {
+        Sfx.At("Boss_Collapse", _points[0]);
         for (int i = 0; i < _count; i++)
         {
             if (_points[i].y < transform.position.y + 0.5f) continue;

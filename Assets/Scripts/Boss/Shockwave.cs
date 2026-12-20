@@ -53,6 +53,7 @@ public class Shockwave : MonoBehaviour
         wave._renderer = r;
         wave._block = new MaterialPropertyBlock();
         All.Add(wave);
+        Sfx.At("Boss_Shockwave", center);
     }
 
     public static void ClearAll()

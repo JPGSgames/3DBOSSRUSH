@@ -107,13 +107,13 @@ public class RandomSkill : MonoBehaviour
         if (kb == null || !kb[key].wasPressedThisFrame) return;
         if (_healing || Time.time < _nextReady || (_mover && _mover.Down)) return;
         if (_beam != null && !_beam.CanBegin) return;   // 빔을 쓰는 중이거나 식히는 중
-        if (Time.time < _cooldownUntil) { Announce("쿨타임 " + Mathf.CeilToInt(_cooldownUntil - Time.time) + "초", new Color(1f, 1f, 1f, 0.8f)); return; }
+        if (Time.time < _cooldownUntil) { Deny("쿨타임 " + Mathf.CeilToInt(_cooldownUntil - Time.time) + "초", new Color(1f, 1f, 1f, 0.8f)); return; }
 
         // 마나가 절반 이상 차 있어야 씀 (난이도와 상관없음). 마나는 보스를 맞혀야 참
         if (_vitals == null) _vitals = GetComponent<PlayerVitals>();
         if (_vitals != null && !_vitals.CanCast)
         {
-            Announce("마나가 부족해요 (절반 필요)", new Color(0.8f, 0.7f, 1f));
+            Deny("마나가 부족해요 (절반 필요)", new Color(0.8f, 0.7f, 1f));
             return;
         }
 
@@ -124,7 +124,7 @@ public class RandomSkill : MonoBehaviour
         {
             if (_gun.IsReloading || _gun.Ammo < ammoCost)
             {
-                Announce("탄환 " + ammoCost + "발이 필요해요", new Color(1f, 0.5f, 0.45f));
+                Deny("탄환 " + ammoCost + "발이 필요해요", new Color(1f, 0.5f, 0.45f));
                 return;
             }
             _gun.AddAmmo(-ammoCost);   // 0발이 되면 자동 재장전
@@ -147,6 +147,8 @@ public class RandomSkill : MonoBehaviour
         float stop = Mathf.Max(0f, stopWeight);
         float ammo = Mathf.Max(0f, ammoWeight);
         float pick = Random.value * (beam + bossHeal + playerHeal + decoy + elemental + stop + ammo);
+        // 무엇이 나오든 실린더를 돌리는 소리로 시작 (탄환 스킬은 그 소리에 실린더가 들어 있음)
+        if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop) Sfx.Play("Skill_Roll");
         if (pick < beam)
         {
             Announce("스킬: 빔", new Color(1f, 0.55f, 0.95f));
@@ -168,6 +170,7 @@ public class RandomSkill : MonoBehaviour
         // -6 ~ +6, 0은 나오지 않음 (13개 중 0을 뺀 12가지가 같은 확률)
         int amount = Random.Range(1, 7) * (Random.value < 0.5f ? 1 : -1);
         if (gun != null) gun.AddAmmo(amount);
+        Sfx.Play(amount > 0 ? "Ammo_Up" : "Ammo_Down");
         Announce(amount > 0 ? "스킬: 탄환 +" + amount : "스킬: 탄환 " + amount,
             amount > 0 ? new Color(1f, 0.9f, 0.4f) : new Color(1f, 0.45f, 0.4f));
         _nextReady = Time.time + 0.6f;
@@ -188,6 +191,7 @@ public class RandomSkill : MonoBehaviour
     void StartElemental()
     {
         var rolled = ElementalAmmo.Of(gameObject).Grant();
+        Sfx.Play("Element_Grant");
         var text = "스킬: 속성 탄환!";
         foreach (var element in rolled) text += "  [" + ElementalAmmo.NameOf(element) + " · " + ElementalAmmo.EffectOf(element) + "]";
         Announce(text, rolled.Count > 0 ? ElementalAmmo.ColorOf(rolled[0]) : Color.white);
@@ -220,6 +224,7 @@ public class RandomSkill : MonoBehaviour
                 _playerHealCarry = 0f;
                 _healFx.Add(MakeFx());
                 Announce("스킬: 체력 회복", healColor);
+                Sfx.Play("Heal_Player");
                 _healElapsed = 0f;
                 _healing = true;
                 return;
@@ -242,6 +247,7 @@ public class RandomSkill : MonoBehaviour
             _healFx.Add(MakeFx());
         }
 
+        Sfx.Play("Heal_Boss");
         Announce(revived > 0 ? "스킬: 보스 부활!!" : "스킬: 보스 회복!", new Color(1f, 0.45f, 0.4f));
         if (_healTargets.Count == 0) { _nextReady = Time.time + healCooldown; return; }
         _healElapsed = 0f;
@@ -312,6 +318,7 @@ public class RandomSkill : MonoBehaviour
         _messageUntil = 0f;
         if (PhantomDecoy.Current != null) Destroy(PhantomDecoy.Current.gameObject);
         if (TryGetComponent(out TimeStop stop)) stop.End();
+        Sfx.StopAll();
     }
 
     void EndHeal(bool cooldown)
@@ -410,6 +417,13 @@ public class RandomSkill : MonoBehaviour
         var rect = new Rect(Screen.width - 344f * scale, Screen.height - 212f * scale, 300f * scale, 24f * scale);
         Color color = cooling ? new Color(1f, 1f, 1f, 0.6f) : !mana ? UiTheme.Muted : UiTheme.Accent;
         UiTheme.Label(rect, text, style, color, 0.7f, 1f * scale);
+    }
+
+    /// <summary>스킬을 쓸 수 없을 때: 까닭과 빈 총 소리</summary>
+    void Deny(string text, Color color)
+    {
+        Sfx.Play("Skill_Denied");
+        Announce(text, color);
     }
 
     void Announce(string text, Color color)

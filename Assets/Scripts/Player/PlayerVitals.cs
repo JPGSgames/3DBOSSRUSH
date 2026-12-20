@@ -142,6 +142,7 @@ public class PlayerVitals : MonoBehaviour
         _trailWait = 0.5f;
         _hitFlash = 1f;
         if (_camera) _camera.effects.Damaged(pushed, damage);
+        Sfx.Play(heavy || IsDead ? "Player_Down" : "Player_Hit");
         if (IsDead) EnableBeam(false); // 쏘던 빔을 끊음
         return true;
     }

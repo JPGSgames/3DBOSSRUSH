@@ -116,6 +116,7 @@ public class AcidPuddle : MonoBehaviour
         go.transform.position = at;
         go.transform.localScale = new Vector3(radius * 2f, 0.02f, radius * 2f);
         var puddle = go.AddComponent<AcidPuddle>();
+        Sfx.At("Boss_AcidSplash", at);
         puddle._radius = radius;
         puddle._life = life;
         puddle._player = player;
@@ -150,6 +151,7 @@ public class AcidPuddle : MonoBehaviour
 
         if (!_player || !_vitals) return;
         Vector3 d = _player.position - transform.position;
+        Sfx.Loop("Boss_AcidSizzle", transform.position, shrink * Mathf.InverseLerp(22f, 4f, d.magnitude));   // 작은 소리라 가까이에서만
         float high = d.y;
         d.y = 0f;
         bool inside = d.magnitude < radius && high < 1.2f && high > -1.5f;   // 점프로 넘으면 밟지 않음

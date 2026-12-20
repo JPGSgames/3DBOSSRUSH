@@ -61,7 +61,11 @@ public class ElementalAmmo : MonoBehaviour
     {
         if (GameMenu.IsOpen || Time.timeScale <= 0f) return;
         var kb = UnityEngine.InputSystem.Keyboard.current;
-        if (kb != null && kb[key].wasPressedThisFrame && _queue.Count > 0) Armed = !Armed;
+        if (kb != null && kb[key].wasPressedThisFrame && _queue.Count > 0)
+        {
+            Armed = !Armed;
+            Sfx.Play(Armed ? "Element_Arm" : "Element_Disarm");
+        }
     }
 
     public static Color ColorOf(Element element)

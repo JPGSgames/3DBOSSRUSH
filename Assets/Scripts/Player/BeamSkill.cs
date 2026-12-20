@@ -223,6 +223,11 @@ public class BeamSkill : MonoBehaviour
 
     void OnDisable()
     {
+        if (_phase != Phase.Idle)
+        {
+            Sfx.Stop("Beam_Charge");
+            Sfx.Stop("Beam_Fire");
+        }
         if (_root) _root.gameObject.SetActive(false);
         _phase = Phase.Idle;
         _camWeight = 0f;
@@ -281,6 +286,7 @@ public class BeamSkill : MonoBehaviour
         _anchorLocal = transform.InverseTransformPoint(_shotOrigin);
         _anchorYVelocity = 0f;
         LockInput(true);
+        Sfx.Play("Beam_Charge");
         FaceBeam();
         _root.gameObject.SetActive(true);
         _core.gameObject.SetActive(false);
@@ -296,6 +302,8 @@ public class BeamSkill : MonoBehaviour
         switch (phase)
         {
             case Phase.Extend:
+                Sfx.Stop("Beam_Charge", 0.05f);
+                Sfx.Play("Beam_Fire");
                 _gather.Stop(true, ParticleSystemStopBehavior.StopEmitting);
                 _core.gameObject.SetActive(true);
                 _swirl.gameObject.SetActive(true);
@@ -609,6 +617,7 @@ public class BeamSkill : MonoBehaviour
         _blastSparks.Emit(Mathf.RoundToInt(160 * Mathf.Clamp(particleScale / 4f, 0.5f, 2f)));
         _blastFlash.Emit(1);
         if (_cam) _cam.HitImpact();
+        Sfx.At("Beam_Blast", at);
         UpdateBlast(0f);
 
         if (blastDamage <= 0) return;
