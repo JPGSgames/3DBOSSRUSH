@@ -101,7 +101,7 @@ public class ElementalAmmo : MonoBehaviour
         }
     }
 
-    // 남은 탄환을 화면 오른쪽 아래(탄 실린더 위)에 기울어진 칸으로 보여 줌. 맨 왼쪽이 다음에 나가는 탄환
+    // 남은 탄환을 화면 오른쪽 아래(탄 실린더 위)에 작은 카드로 보여 줌. 맨 왼쪽이 다음에 나가는 탄환
     void OnGUI()
     {
         if (_queue.Count == 0 || GameMenu.IsOpen || Event.current.type != EventType.Repaint) return;
@@ -117,9 +117,9 @@ public class ElementalAmmo : MonoBehaviour
             var rect = new Rect(x + i * (w + gap), y, w, h);
             Color c = ColorOf(_queue[i]);
             float a = Armed ? (i == 0 ? 1f : 0.8f) : 0.45f;
-            UiTheme.Skewed(UiTheme.Grow(rect, 1.5f * scale), new Color(UiTheme.Ink.r, UiTheme.Ink.g, UiTheme.Ink.b, 0.6f), UiTheme.MenuSkew);
-            UiTheme.Skewed(rect, new Color(c.r, c.g, c.b, a), UiTheme.MenuSkew);
-            if (i == 0 && Armed) UiTheme.SkewedOutline(UiTheme.Grow(rect, 3f * scale), UiTheme.Accent, Mathf.Max(1f, 1.5f * scale), UiTheme.MenuSkew);
+            UiTheme.Card(UiTheme.Grow(rect, 1.5f * scale), UiTheme.Fade(UiTheme.Ink, 0.6f), 6f * scale);
+            UiTheme.Card(rect, new Color(c.r, c.g, c.b, a), 5f * scale);
+            if (i == 0 && Armed) UiTheme.CardOutline(UiTheme.Grow(rect, 3f * scale), UiTheme.Accent, Mathf.Max(1f, 1.5f * scale), 7f * scale);
             UiTheme.Label(rect, NameOf(_queue[i]), style, UiTheme.Ink, 0f);
         }
 
