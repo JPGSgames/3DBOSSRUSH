@@ -37,6 +37,7 @@ public class PhantomDecoy : MonoBehaviour
         decoy.CloneLook(player);
         Current = decoy;
         PuffAt(root.transform.position + Vector3.up * 0.9f, 0.55f);
+        Sfx.Play("Decoy_Appear");
         return decoy;
     }
 
@@ -120,6 +121,7 @@ public class PhantomDecoy : MonoBehaviour
         {
             _done = true;
             PuffAt(transform.position + Vector3.up * 0.9f, 0.4f);
+            Sfx.At("Decoy_Fade", transform.position);
             Destroy(gameObject);
         }
     }
@@ -162,6 +164,7 @@ public class PhantomDecoy : MonoBehaviour
         }
 
         BlastFx(center, _blastRadius);
+        Sfx.At("Decoy_Blast", center);
         CameraEffects.Current?.Slam(0.8f);
         Destroy(gameObject);
     }

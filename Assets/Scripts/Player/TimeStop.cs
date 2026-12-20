@@ -32,19 +32,32 @@ public class TimeStop : MonoBehaviour
         _until = Time.time + duration;
         WorldScale = 0f;
         CameraEffects.Current?.Slam(0.5f);
+        _resumed = false;
+        Sfx.Play("Time_Stop");
+        Sfx.Play("Time_Tick");
     }
+
+    const float ResumeLead = 0.3f;   // Time_Resume의 소리가 터지기까지 (초). 그만큼 앞서 틀어 풀리는 순간에 맞춤
+    bool _resumed = true;
 
     /// <summary>시간 정지를 바로 끝냄 (새 게임 · 불러오기)</summary>
     public void End()
     {
         _until = 0f;
         WorldScale = 1f;
+        _resumed = true;
     }
 
     void Update()
     {
         // 메뉴가 열려 있는 동안은 시간이 흐르지 않으므로 그대로 둠
         if (!GameMenu.IsOpen) WorldScale = Active ? 0f : 1f;
+        if (!_resumed && Remaining <= ResumeLead)
+        {
+            _resumed = true;
+            Sfx.Stop("Time_Tick", ResumeLead);
+            Sfx.Play("Time_Resume");
+        }
     }
 
     void OnDisable() => WorldScale = 1f;

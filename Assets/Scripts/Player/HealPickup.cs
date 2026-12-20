@@ -119,6 +119,7 @@ public class HealPickup : MonoBehaviour
 
         _player.Heal(Mathf.Max(1, Mathf.RoundToInt(_player.maxHealth * Difficulty.PickupHeal)));
         Burst(1.2f, 30);
+        Sfx.Play("Pickup_Heal");
         Destroy(gameObject);
     }
 

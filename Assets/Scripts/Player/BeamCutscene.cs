@@ -242,6 +242,8 @@ public class BeamCutscene : MonoBehaviour
         if (cut != _cut)
         {
             if (cut != Cut.Dark) _flash = 1f;
+            if (cut == Cut.Dark) Sfx.Play("Beam_Dark");
+            else if (cut == Cut.Shatter) Sfx.Play("Beam_Shatter");
             _cut = cut;
         }
         float seed = Mathf.Floor(Time.time * Mathf.Max(1f, boilFps));

@@ -82,6 +82,7 @@ public class BossRock : MonoBehaviour
     /// <summary>총에 맞아 부서짐</summary>
     public void Shatter()
     {
+        Sfx.At("Hit_Rock", transform.position);
         if (_hole)
         {
             _hole.Pebbles(10, transform.position);
@@ -132,6 +133,7 @@ public class BossRock : MonoBehaviour
                 transform.position = ground.point + Vector3.up * (_size * 0.3f);
                 _landed = true;
                 _landedFor = 0f;
+                Sfx.At("Boss_RockLand", ground.point);
                 if (_hole) _hole.Dust(2, 3f, 0.6f, 1.2f, ground.point);
                 return;
             }

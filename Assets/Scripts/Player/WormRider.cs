@@ -203,7 +203,9 @@ public class WormRider : MonoBehaviour
         }
         else if (_thrashFor > 0f)
         {
+            bool half = _thrashFor > thrashTime * 0.5f;
             _thrashFor -= dt;
+            if (half && _thrashFor <= thrashTime * 0.5f) _worm.Voice("Boss_Thrash");
             _worm.thrash = Mathf.MoveTowards(_worm.thrash, 1f, 4f * dt);
         }
         else
@@ -213,6 +215,7 @@ public class WormRider : MonoBehaviour
             if (_thrashIn <= 0f)
             {
                 _thrashFor = thrashTime;
+                _worm.Voice("Boss_Thrash");
                 _thrashIn = Random.Range(thrashEvery.x, thrashEvery.y);
             }
         }

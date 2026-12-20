@@ -31,7 +31,8 @@ public class BossEntrance : MonoBehaviour
     Vector3 _toBoss, _side;
     Vector3 _look;
     float _time, _shake;
-    bool _burst, _faceShot;
+    const float GrowlLead = 1.15f;   // 포효 전에 으르렁거리는 시간 (초, 임시 값)
+    bool _burst, _faceShot, _growled, _roared;
     float _skipAt = -1f;
     float _returnFade = -1f;
 
@@ -123,6 +124,19 @@ public class BossEntrance : MonoBehaviour
 
         float r = Mathf.InverseLerp(RoarAt, RoarAt + 0.18f, _time) * (1f - Mathf.InverseLerp(RoarEnd - 0.35f, RoarEnd, _time));
         _boss.roar = r;
+        // 몸이 솟는 동안 쓸리는 소리 → 낮은 으르렁 → 포효. 포효는 이 장면의 주인공이라 거리와 상관없이 크게
+        Sfx.Loop("Boss_Crawl", _boss.HeadPosition, 1f - Mathf.InverseLerp(1.2f, 2.2f, t), 0.9f);
+        if (!_growled && _time >= RoarAt - GrowlLead)
+        {
+            _growled = true;
+            _boss.Voice("Boss_Growl");
+        }
+        if (!_roared && _time >= RoarAt)
+        {
+            _roared = true;
+            Sfx.Stop("Boss_Growl");
+            Sfx.Play("Boss_Entrance");
+        }
         _shake = Mathf.Max(_shake, 0.12f * r);
         _boss.Target.barReveal = Mathf.SmoothStep(0f, 1f, (_time - ReturnAt) / (EndAt - ReturnAt));
     }
@@ -184,6 +198,7 @@ public class BossEntrance : MonoBehaviour
     void Finish(bool skipped)
     {
         IsPlaying = false;
+        if (skipped) Sfx.StopAll();
         _boss.Stand();
         _cam.transform.SetPositionAndRotation(_endPosition, _endRotation);
         _cam.fieldOfView = _endFov;
