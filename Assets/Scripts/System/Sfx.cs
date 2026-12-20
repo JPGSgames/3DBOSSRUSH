@@ -14,6 +14,7 @@ public class Sfx : MonoBehaviour
     const int MaxVoices = 40;
     // 3D 소리 거리 (임시 값): 여기까지는 그대로 들리고, 두 배 멀어질 때마다 절반으로 작아짐
     const float Near = 18f, Far = 220f;
+    const float MoveVolume = 0.25f;   // 이동 소리(아래 Moving)의 크기 (임시 값). 총 · 보스 · 스킬보다 뒤에 깔리게 낮춤
     const float FreezeTime = 0.22f;   // 시간 정지로 소리가 늘어지며 멈추는 시간 (초)
 
     class Voice
@@ -130,6 +131,11 @@ public class Sfx : MonoBehaviour
         _ => 0.03f,
     };
 
+    // 걷고 뛰고 매달리는 소리. 맞아서 쓰러지는 소리(Player_Down · Player_Fall · Player_Hit)는 전투 소리라 넣지 않음
+    static bool Moving(string name) => name is "Step_Walk" or "Step_Run" or "Step_Sprint" or "Foot_Scuff"
+        or "Player_Skid" or "Player_Slide" or "Player_Dodge" or "Player_Rise" or "Player_Jump" or "Player_Land"
+        or "Climb_Grab" or "Climb_Grip";
+
     void Begin(string name, Transform follow, Vector3 at, bool placed, float volume, float pitch)
     {
         if (volume <= 0f || Time.timeScale <= 0f) return;
@@ -150,7 +156,7 @@ public class Sfx : MonoBehaviour
         v.fade = 0f;
         v.startedAt = now;
         v.pitch = pitch * Random.Range(0.96f, 1.04f);
-        v.volume = volume * Random.Range(0.88f, 1f);
+        v.volume = volume * Random.Range(0.88f, 1f) * (Moving(name) ? MoveVolume : 1f);
         var s = v.source;
         s.transform.position = at;
         s.clip = takes[pick];

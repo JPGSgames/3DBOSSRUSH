@@ -42,6 +42,7 @@ public class ClimbPose : MonoBehaviour
     bool _gunHidden, _wasRiding;
     float _weight, _holdTime, _shakeTime, _shakeWeight, _leaveWeight;
     float _move, _side, _rightward, _cycle, _upTime;   // 이동 정도, 그중 옆 이동의 몫, 오른쪽이면 1, 걸음의 박자(0~1), 위 이동 클립의 자리(0~1)
+    bool _gripped;                                     // 박자의 뒤쪽 절반(왼손)을 짚고 있음. 손을 바꿀 때 소리를 냄
     bool _downward;
     Vector2 _lastCrawled;
     Quaternion _offLean = Quaternion.identity;            // 몸에서 떨어지는 순간의 기울기: 잠깐 동안 바로 섬
@@ -217,7 +218,7 @@ public class ClimbPose : MonoBehaviour
         {
             // 거의 한쪽으로만 가면 그 클립만 씀
             float wanted = Mathf.InverseLerp(0.12f, 0.88f, across / cycles);
-            if (_move <= 0f) { _cycle = 0f; _side = wanted; _rightward = moved.x > 0f ? 1f : 0f; _downward = moved.y < 0f; _upTime = UpTime(); }
+            if (_move <= 0f) { _cycle = 0f; _gripped = false; _side = wanted; _rightward = moved.x > 0f ? 1f : 0f; _downward = moved.y < 0f; _upTime = UpTime(); }
             _side = Mathf.MoveTowards(_side, wanted, step);
             if (across > 0.1f * cycles) _rightward = Mathf.MoveTowards(_rightward, moved.x > 0f ? 1f : 0f, step);
             if (along > 0.1f * cycles) _downward = moved.y < 0f;
@@ -228,6 +229,9 @@ public class ClimbPose : MonoBehaviour
             float catchUp = _side > 0.98f ? 1f : _side > 0.02f ? 2.5f * dt : 0f;
             _upTime = Mathf.Repeat(_upTime + Mathf.Clamp(behind, -catchUp, catchUp), 1f);
             if (_side <= 0.02f) _cycle = _downward ? Mathf.Repeat(ReverseAt - _upTime, 1f) : _upTime;   // 위로만 갈 때는 위 클립이 박자를 정함
+            bool leftHand = _cycle >= 0.5f;   // 한 주기에 오른손 · 왼손을 한 번씩 짚음
+            if (leftHand != _gripped) Sfx.Play("Climb_Grip");
+            _gripped = leftHand;
         }
         _move = Mathf.MoveTowards(_move, moving ? 1f : 0f, step);
         if (_move <= 0f) return;

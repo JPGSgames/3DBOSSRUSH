@@ -283,7 +283,7 @@ public class SimplePlayerMover : MonoBehaviour
                 && Vector3.Angle(transform.forward, wanted) > reverseAngle)
             {
                 Sliding = true;
-                Sfx.Play("Player_Slide", 0.6f);
+                Sfx.Play("Player_Skid");
                 _launching = false;
                 _turnVelocity = 0f;
                 _moveDir = transform.forward;
@@ -461,6 +461,7 @@ public class SimplePlayerMover : MonoBehaviour
     void EndDodge()
     {
         if (_dodgeTime < 0f) return;
+        if (!_rising) Sfx.Stop("Player_Slide", 0.08f);   // 점프 등으로 끊기면 끌리는 소리도 끊음
         _dodgeTime = -1f;
         _dodgeReadyAt = Time.time + slideCooldown;
         SetHeight(_standHeight);

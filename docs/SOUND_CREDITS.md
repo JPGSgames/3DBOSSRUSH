@@ -1,6 +1,10 @@
 # 효과음 출처
 
-`Assets/Resources/Sounds`의 효과음은 아래 녹음을 자르고, 높낮이를 바꾸고, 겹쳐서 만들었습니다. 모두 Internet Archive의 SSE Library에 있고, 각 페이지에 **CC0 1.0(퍼블릭 도메인 기증)** 으로 표시되어 있습니다(2026-12-20 확인). 표시 의무는 없지만 확인할 수 있게 남깁니다. 원본 녹음은 용량이 커서 저장소에 넣지 않았습니다.
+`Assets/Resources/Sounds`의 효과음은 아래 녹음을 자르고, 높낮이를 바꾸고, 겹쳐서 만들었습니다. 모두 **CC0(퍼블릭 도메인 기증)** 입니다. 표시 의무는 없지만 확인할 수 있게 남깁니다. 원본 녹음은 용량이 커서 저장소에 넣지 않았습니다.
+
+## SSE Library (Internet Archive)
+
+각 페이지에 CC0 1.0으로 표시되어 있습니다(2026-12-20 확인).
 
 | 원본 파일 | 페이지 |
 |---|---|
@@ -53,9 +57,6 @@
 | SPLASH/WATRSplsh_Swimming in pool_CS_USC.wav | https://archive.org/details/SSE_Library_WATER |
 | SPRAY/WATRSpray_Fire Hose_CS_USC.wav | https://archive.org/details/SSE_Library_WATER |
 | TICK/CLOCKTick_Bomb timing device; mechanical timer_CS_USC.wav | https://archive.org/details/SSE_Library_CLOCKS |
-| PISTOL/GUNPis_big revolver shots_CS_USC.wav | https://archive.org/details/SSE_Library_GUNS |
-| PISTOL/GUNPis_Rapid revolver fire_CS_USC.wav | https://archive.org/details/SSE_Library_GUNS |
-| PISTOL/GUNPis_Exterior pistol shots with no reverb_CS_USC.wav | https://archive.org/details/SSE_Library_GUNS |
 | SHOTGUN/GUNShotg_Gun Shot; very big_CS_USC.wav | https://archive.org/details/SSE_Library_GUNS |
 | MECHANISM/GUNMech_38 colt; pistol pulling back hammer; open_CS_USC.wav | https://archive.org/details/SSE_Library_GUNS |
 | MECHANISM/GUNMech_Pistol revolvers spins and fires without_CS_USC.wav | https://archive.org/details/SSE_Library_GUNS |
@@ -78,3 +79,22 @@
 | HUMAN/FEETHmn_Movement and footsteps on dirt trail; debris_CS_USC.wav | https://archive.org/details/SSE_Library_FOOTSTEPS |
 | ENERGY/SCIEnrg_Magical force field_CS_USC.wav | https://archive.org/details/SSE_Library_SCIFI |
 | ENERGY/SCIEnrg_Rhythmic low frequency thump or throb_CS_USC.wav | https://archive.org/details/SSE_Library_SCIFI |
+
+## The Free Firearm Sound Library (총소리)
+
+`Prepared SFX Library.7z`의 리볼버 녹음입니다. 2026-12-21에 검색 결과로 CC0("no rights reserved")를 확인했습니다. 사이트가 자동 접속을 막아 페이지를 직접 열어 보지는 못했습니다.
+
+| 원본 파일 | 페이지 |
+|---|---|
+| Ruger Single Six/S_14P.wav · S_11P.wav (.22 리볼버) | https://opengameart.org/content/the-free-firearm-sound-library |
+| Smith & Wesson 642/V_27P.wav (.38 리볼버) | https://opengameart.org/content/the-free-firearm-sound-library |
+
+## BigSoundBank (발소리 · 몸 명중)
+
+페이지에 CC0로 표시되어 있습니다(2026-12-14 확인).
+
+| 원본 파일 | 페이지 |
+|---|---|
+| Punch #2 (#0444) | https://bigsoundbank.com/punches-s0444.html |
+| Dig With a Shovel (#1305) | https://bigsoundbank.com/dig-with-a-shovel-s1305.html |
+| Fall of Stone (#1022) | https://bigsoundbank.com/fall-of-stone-s1022.html |
