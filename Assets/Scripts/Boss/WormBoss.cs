@@ -482,7 +482,49 @@ public class WormBoss : MonoBehaviour
 
     float StunElapsed => stunTime - _stunLeft;
 
-    bool IsStunObstacle(Collider c) => !c.transform.IsChildOf(transform) && !(c is CharacterController) && !c.attachedRigidbody;
+    bool IsStunObstacle(Collider c) => !c.transform.IsChildOf(transform) && !(c is CharacterController) && !c.attachedRigidbody && c != _wallProbe;
+
+    // 쓰러지는 몸이 벽 · 기둥을 뚫지 않게: 마디를 구로 보고 겹친 만큼 옆으로 밀어냄.
+    // 신전 벽은 오목한 메시라 ComputePenetration에 쓸 구 충돌체를 따로 둠 (맵 아래 멀리, 트리거라 아무것도 건드리지 않음)
+    SphereCollider _wallProbe;
+    static readonly Collider[] _wallHits = new Collider[16];
+
+    void PushOutOfWalls()
+    {
+        if (!_wallProbe)
+        {
+            var go = new GameObject("WormStunWallProbe") { layer = 2 }; // Ignore Raycast
+            go.transform.position = new Vector3(0f, -10000f, 0f);
+            _wallProbe = go.AddComponent<SphereCollider>();
+            _wallProbe.isTrigger = true;
+        }
+        float r = bodyRadius * 0.9f;
+        _wallProbe.radius = r;
+        // 안쪽 = 몸 가운데 쪽 (지나온 길은 맵 안이라 몸 대부분은 맵 안에 있음)
+        Vector3 centre = Vector3.zero;
+        for (int i = 0; i < _count; i++) centre += _points[i];
+        centre /= Mathf.Max(1, _count);
+        for (int i = 0; i < _count; i++)
+        {
+            if (_buried[i]) continue;
+            Vector3 p = _points[i];
+            int n = Physics.OverlapSphereNonAlloc(p, r, _wallHits, ~0, QueryTriggerInteraction.Ignore);
+            for (int j = 0; j < n; j++)
+            {
+                var c = _wallHits[j];
+                if (!IsStunObstacle(c)) continue;
+                if (!Physics.ComputePenetration(_wallProbe, p, Quaternion.identity, c, c.transform.position, c.transform.rotation, out Vector3 dir, out float depth)) continue;
+                // 바닥은 이미 따로 받치므로 옆으로만. 몸 바깥쪽으로 미는 쪽이면(이미 벽 속 깊이) 밀지 않고 옆 마디가 끌어들이게 둠
+                Vector3 push = dir * depth;
+                push.y = 0f;
+                Vector3 inward = centre - p;
+                inward.y = 0f;
+                if (Vector3.Dot(push, inward) < 0f && inward.sqrMagnitude > 1f) continue;
+                p += push;
+            }
+            _points[i] = p;
+        }
+    }
 
     /// <summary>
     /// 기절한 동안의 몸: 마디 사이 거리를 지키며 중력으로 털썩 쓰러져 쓰러진 모양 그대로 누움.
@@ -573,6 +615,7 @@ public class WormBoss : MonoBehaviour
                     if (!_buried[i] || !_buried[j]) Pull(i, j, apart, 0.5f, true);
             for (int i = 0; i < _count; i++)
                 if (!_buried[i] && _points[i].y < floor) _points[i].y = floor;
+            if (pass % 3 == 2) PushOutOfWalls();
         }
 
         // 4. 바닥에 처음 털썩 닿는 마디: 소리와 먼지
@@ -650,6 +693,7 @@ public class WormBoss : MonoBehaviour
 
     void OnDestroy()
     {
+        if (_wallProbe) Destroy(_wallProbe.gameObject);
         if (_stars != null) foreach (var s in _stars) if (s) Destroy(s.gameObject);
         if (_starMaterial) Destroy(_starMaterial);
         if (_starMesh) Destroy(_starMesh);
