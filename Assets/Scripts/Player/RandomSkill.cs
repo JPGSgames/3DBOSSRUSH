@@ -22,6 +22,8 @@ public class RandomSkill : MonoBehaviour
     public float playerHealWeight = 5f;
     [Tooltip("매우 어려움에서 보스 회복의 확률 (%). 줄어든 만큼 내 체력 회복이 늘어남")]
     public float veryHardBossHealWeight = 1f;
+    [Tooltip("어려움에서 보스 회복의 확률 (%). 줄어든 만큼 내 체력 회복이 늘어남")]
+    public float hardBossHealWeight = 3f;
     public float decoyWeight = 15f;
     public float elementalWeight = 20f;
     public float stopWeight = 10f;
@@ -32,6 +34,9 @@ public class RandomSkill : MonoBehaviour
     [Header("회복 (임시 값)")]
     [Tooltip("보스가 회복하는 양: 보스 최대 체력의 비율")]
     [Range(0f, 1f)] public float healShare = 0.15f;
+    [Tooltip("쓰러진 보스를 되살릴 때 체력 비율 (매우 어려움은 아래 값)")]
+    [Range(0f, 1f)] public float reviveShare = 0.5f;
+    [Range(0f, 1f)] public float veryHardReviveShare = 0.75f;
     [Tooltip("이 시간(초) 동안 조금씩 회복")]
     public float healTime = 1.5f;
     public Color healColor = new Color(0.35f, 1f, 0.5f, 1f);
@@ -44,13 +49,15 @@ public class RandomSkill : MonoBehaviour
     [Tooltip("폭발로 보스가 받는 피해")]
     public int decoyDamage = 32;
     [Tooltip("보스 몸이 이 거리 안으로 닿으면 터짐 (m, 보스 몸 반지름에 더함)")]
-    public float decoyTouchRadius = 0.7f;
+    public float decoyTouchRadius = 1.4f;
     [Tooltip("분신을 쓴 뒤 다시 쓸 수 있을 때까지 (초)")]
     public float decoyCooldown = 0.6f;
 
     [Header("속성 탄환 (임시 값)")]
     [Tooltip("속성 탄환을 받은 뒤 다시 쓸 수 있을 때까지 (초)")]
     public float elementalCooldown = 0.6f;
+    [Tooltip("속성 탄환 스킬을 뽑았을 때 함께 받는 일반 탄환 수")]
+    public int elementalBonusAmmo = 2;
 
     [Header("결과 글자")]
     public float messageTime = 1.4f;
@@ -137,9 +144,10 @@ public class RandomSkill : MonoBehaviour
         // 매우 어려움: 보스 회복은 1%로 줄고, 줄어든 만큼 내 체력 회복이 늘어남 (합계는 그대로)
         float bossHeal = Mathf.Max(0f, bossHealWeight);
         float playerHeal = _vitals != null ? Mathf.Max(0f, playerHealWeight) : 0f;
-        if (Difficulty.VeryHard && _vitals != null)
+        // 어려움 · 매우 어려움: 보스 회복의 확률이 줄고, 줄어든 만큼 내 체력 회복이 늘어남 (합계는 그대로)
+        if (Difficulty.Hard && _vitals != null)
         {
-            float cut = Mathf.Max(0f, bossHeal - veryHardBossHealWeight);
+            float cut = Mathf.Max(0f, bossHeal - (Difficulty.VeryHard ? veryHardBossHealWeight : hardBossHealWeight));
             bossHeal -= cut;
             playerHeal += cut;
         }
@@ -163,6 +171,8 @@ public class RandomSkill : MonoBehaviour
         else StartAmmo();
     }
 
+
+
     // ───────────────────────── 탄환 증가 · 감소 ─────────────────────────
 
     void StartAmmo()
@@ -170,6 +180,8 @@ public class RandomSkill : MonoBehaviour
         var gun = GetComponent<PlayerGun>();
         // -6 ~ +6, 0은 나오지 않음 (13개 중 0을 뺀 12가지가 같은 확률)
         int amount = Random.Range(1, 7) * (Random.value < 0.5f ? 1 : -1);
+        // 탄환 +6이 나오면 재장전을 취소하고 바로 받음
+        if (gun != null && amount == 6 && gun.IsReloading) gun.CancelReload();
         if (gun != null) gun.AddAmmo(amount);
         Sfx.Play(amount > 0 ? "Ammo_Up" : "Ammo_Down");
         Announce(amount > 0 ? "스킬: 탄환 +" + amount : "스킬: 탄환 " + amount,
@@ -192,6 +204,9 @@ public class RandomSkill : MonoBehaviour
     void StartElemental()
     {
         var rolled = ElementalAmmo.Of(gameObject).Grant();
+        // 속성 탄환을 뽑으면 일반 탄환도 2발 더 받음 (재장전 중이면 끝난 뒤 적용)
+        if (_gun == null) _gun = GetComponent<PlayerGun>();
+        if (_gun != null) _gun.AddAmmo(elementalBonusAmmo);
         Sfx.Play("Element_Grant");
         var text = "스킬: 속성 탄환!";
         foreach (var element in rolled) text += "  [" + ElementalAmmo.NameOf(element) + " · " + ElementalAmmo.EffectOf(element) + "]";
@@ -239,7 +254,7 @@ public class RandomSkill : MonoBehaviour
             if (boss.IsDead)
             {
                 // 쓰러진 보스: 회복량만큼의 체력으로 되살아남
-                boss.Revive(Mathf.Max(1, Mathf.RoundToInt(boss.maxHealth * healShare)));
+                boss.Revive(Mathf.Max(1, Mathf.RoundToInt(boss.maxHealth * (Difficulty.VeryHard ? veryHardReviveShare : reviveShare))));
                 revived++;
                 continue;
             }

@@ -37,7 +37,7 @@ public class BeamSkill : MonoBehaviour
 
     [Header("피해 (임시 값)")]
     [Tooltip("빔에 닿은 보스가 1초에 받는 피해")]
-    public float damagePerSecond = 18f;
+    public float damagePerSecond = 23f;
     [Tooltip("피해를 주는 간격 (초)")]
     public float damageInterval = 0.15f;
 
@@ -481,7 +481,8 @@ public class BeamSkill : MonoBehaviour
         int damage = Mathf.FloorToInt(_damageCarry);
         if (damage <= 0) return;
         _damageCarry -= damage;
-        boss.TakeHit(damage, _dir);
+        // 빔을 끝까지 다 맞히면 경직 게이지가 난이도 비율만큼 참 (맞은 시간에 비례)
+        boss.TakeHit(damage, _dir, null, false, Difficulty.BeamStunShare * elapsed / Mathf.Max(0.1f, holdTime));
     }
 
     // ───────────────────────── 연출 카메라 ─────────────────────────
@@ -627,7 +628,7 @@ public class BeamSkill : MonoBehaviour
             var boss = c.GetComponentInParent<BossTarget>();
             if (boss == null || boss.IsDead || !hit.Add(boss)) continue;
             Vector3 push = boss.transform.position - at;
-            boss.TakeHit(blastDamage, push.sqrMagnitude > 1e-4f ? push.normalized : _dir);
+            boss.TakeHit(blastDamage, push.sqrMagnitude > 1e-4f ? push.normalized : _dir, null, false, 0f);
         }
     }
 

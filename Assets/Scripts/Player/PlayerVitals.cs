@@ -121,12 +121,8 @@ public class PlayerVitals : MonoBehaviour
     public bool TakeHit(int damage, Vector3 pushed = default, bool heavy = false, bool ignoreSlideSafe = false)
     {
         if (damage <= 0 || IsDead || Knocked || _safeFor > 0f || (_slideSafeFor > 0f && !ignoreSlideSafe) || GameMenu.IsOpen) return false;
-        // 마법 빔을 쓰는 동안은 받는 피해가 줄고(75% 감소) 날아가지도 않음 (스킬이 끊기지 않게)
-        if (BeamSkill.AnyActive)
-        {
-            damage = Mathf.Max(1, Mathf.RoundToInt(damage * (1f - beamDamageReduction)));
-            heavy = false;
-        }
+        // 마법 빔을 쓰는 동안은 무적 (스킬이 끊기지 않게)
+        if (BeamSkill.AnyActive) return false;
         _damageTaken = Mathf.Min(maxHealth, _damageTaken + damage);
         _safeFor = hitInvincibleTime;
         if (heavy)

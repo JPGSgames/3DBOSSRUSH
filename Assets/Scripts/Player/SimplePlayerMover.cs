@@ -30,6 +30,8 @@ public class SimplePlayerMover : MonoBehaviour
     public float sprintAccel = 12f;
     [Tooltip("달리는 동안 1초에 쓰는 스태미나")]
     public float sprintCost = 15f;
+    [Tooltip("매우 어려움에서 달리기가 초당 쓰는 스태미나")]
+    public float sprintCostVeryHard = 18f;
     /// <summary>지금 Shift로 달리는 중</summary>
     public bool Sprinting { get; private set; }
     bool _sprintSpent; // 스태미나가 떨어짐: Shift를 뗐다 다시 눌러야 달림
@@ -308,7 +310,7 @@ public class SimplePlayerMover : MonoBehaviour
                 if (!shift) _sprintSpent = false;
                 Sprinting = shift && !_sprintSpent && Pushing && !Aiming && !(_gun && _gun.Shooting)
                     && SpeedScale >= 1f && _vitals != null;
-                if (Sprinting && !_vitals.DrainStamina(sprintCost * Time.deltaTime))
+                if (Sprinting && !_vitals.DrainStamina((Difficulty.VeryHard ? sprintCostVeryHard : sprintCost) * Time.deltaTime))
                 {
                     Sprinting = false;
                     _sprintSpent = true;
