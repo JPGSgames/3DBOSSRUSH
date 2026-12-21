@@ -9,6 +9,22 @@ public class BossTarget : MonoBehaviour
 {
     public static readonly List<BossTarget> All = new List<BossTarget>();
 
+    /// <summary>맵의 보스가 모두 쓰러졌는지 (부활하면 다시 false). Q 스킬이 가벼워지는 때</summary>
+    public static bool AllDefeated
+    {
+        get
+        {
+            bool any = false;
+            foreach (var boss in All)
+            {
+                if (boss == null || !boss.isActiveAndEnabled) continue;
+                any = true;
+                if (!boss.IsDead) return false;
+            }
+            return any;
+        }
+    }
+
     public string bossName = "Boss";
     [Tooltip("락온 시 바라볼 지점 (오브젝트 위치 기준 월드 오프셋)")]
     public Vector3 lockOffset = new Vector3(0f, 1f, 0f);

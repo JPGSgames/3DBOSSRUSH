@@ -11,6 +11,18 @@ public class HealPickup : MonoBehaviour
     const float Gravity = 28f;
     const float PickRadius = 1.7f;
 
+    static readonly System.Collections.Generic.List<HealPickup> All = new System.Collections.Generic.List<HealPickup>();
+
+    /// <summary>맵에 남은 회복 아이템을 모두 지움 (새 게임 · 불러오기 · 난이도를 바꿔 다시 시작할 때)</summary>
+    public static void ClearAll()
+    {
+        for (int i = All.Count - 1; i >= 0; i--) if (All[i]) Destroy(All[i].gameObject);
+        All.Clear();
+    }
+
+    void OnEnable() => All.Add(this);
+    void OnDisable() => All.Remove(this);
+
     float _groundY;
     float _fallSpeed;
     bool _landed;

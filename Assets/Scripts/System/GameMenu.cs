@@ -207,6 +207,7 @@ public class GameMenu : MonoBehaviour
         _vitals.SetDamage(data.playerDamage);   // 체력 · 스태미나 · 마나도 같이 처음 값으로
         // 총(탄창 · 재장전 · 속성 탄환)과 Q 스킬(쿨타임 · 분신 · 시간 정지)도 처음 상태로
         AcidShot.ClearAll();
+        HealPickup.ClearAll();
         if (_player.TryGetComponent(out PlayerGun gun)) gun.ResetState();
         if (_player.TryGetComponent(out RandomSkill skill)) skill.ResetState();
 
