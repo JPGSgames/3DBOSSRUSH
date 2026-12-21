@@ -35,10 +35,10 @@ public class QSkillReveal : MonoBehaviour
     [Tooltip("결과에 멈출 때 (Skill_Land)")]
     public float landVolume = 1f;
 
-    // 휠 칸. 늘 같은 차례. 저격총은 지금 Q에서 나오지 않으니 나왔을 때만 칸을 넣음
+    // 휠 칸. 늘 같은 차례
     static readonly Result[] WheelOrder =
     {
-        Result.Beam, Result.AmmoUp, Result.BossHeal, Result.Decoy, Result.AmmoDown, Result.PlayerHeal, Result.Elemental, Result.TimeStop,
+        Result.Beam, Result.AmmoUp, Result.BossHeal, Result.Decoy, Result.AmmoDown, Result.PlayerHeal, Result.Elemental, Result.Sniper, Result.TimeStop,
     };
 
     const float SpinFrom = 0.08f;          // 휠이 내려온 뒤 돌기 시작하는 때
