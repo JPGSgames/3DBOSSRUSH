@@ -90,6 +90,9 @@ Shader "Stylized/AnimeSurface"
             // URP Lit의 그림자 · 깊이 패스가 읽는 값
             float _Cutoff;
         CBUFFER_END
+        // 저격총 섬광(SniperSkill)이 잠깐 비추는 빛. 머티리얼 값이 아닌 전역 값이라 쓰지 않을 때는 0
+        float4 _SceneFlash;      // rgb: 세기
+        float4 _SceneFlashPos;   // xyz: 총구, w: 닿는 거리 (m)
         ENDHLSL
 
         Pass
@@ -225,6 +228,12 @@ Shader "Stylized/AnimeSurface"
                 color = SceneryCorners(color, input.positionCS, input.positionWS, n, _ShadeColor.rgb);
                 color = SceneryEdges(color, input.positionCS, input.positionWS, n);
             #endif
+                // 저격총 섬광: 총구 쪽을 향한 면일수록, 가까울수록 밝게 (해의 밝기 제한과 상관없이 더함)
+                float3 toFlash = _SceneFlashPos.xyz - input.positionWS;
+                float flashDist = length(toFlash);
+                float flashReach = saturate(1 - flashDist / max(_SceneFlashPos.w, 0.01));
+                float flashFacing = saturate(dot(n, toFlash / max(flashDist, 0.001)) * 0.6 + 0.4);
+                color += albedo * _SceneFlash.rgb * (flashFacing * flashReach);
                 color = MixFog(color, input.fog);
                 return half4(color, 1);
             }
