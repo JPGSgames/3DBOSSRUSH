@@ -256,6 +256,7 @@ public class PlayerVitals : MonoBehaviour
         _slideSafeFor = 0f;
         _safeFor = _staminaWait = _downFor = _trailWait = _hitFlash = _emptyFlash = _red = 0f;
         _knockFor = -1f;
+        EnableBeam(false); // 쏘던 빔을 끊음 (불러온 뒤에도 이어져 복원된 보스를 맞히지 않게)
         EnableBeam(!IsDead);
     }
 
