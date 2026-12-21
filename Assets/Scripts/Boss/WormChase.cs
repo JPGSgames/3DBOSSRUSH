@@ -18,6 +18,8 @@ public class WormChase : MonoBehaviour
     [Tooltip("마커와 플레이어 사이 거리 (m)")]
     public float markerMin = 3.5f;
     public float markerMax = 10f;
+    [Tooltip("매우 어려움에서 솟을 자리를 플레이어 둘레 이 거리 안에서 고름 (엉뚱한 곳에서 솟지 않게)")]
+    public float veryHardMarkerMax = 6f;
     [Tooltip("솟은 뒤 땅 위로 뛰어넘어 파고들 자리까지의 가장 짧은 거리 (m). 솟자마자 바로 찍지 않게")]
     public float leapMinDistance = 9f;
     [Tooltip("마커 사이의 가장 짧은 거리 (m). 몸이 꺾이지 않게")]
@@ -600,11 +602,19 @@ public class WormChase : MonoBehaviour
         _quakeBurst = _quakeRoar = false;
         _speed = 0f;
         _crossings.Clear();
+        _boss.keepStun = true;   // 숨어도 경직 게이지는 그대로 두고 계속 채움
         _boss.Hide();   // 길을 버리고 서 있는 동작으로 넘어감 (땅속에 숨음)
     }
 
     void Quake(float dt)
     {
+        // 경직 게이지가 가득 차면 패턴이 끊기고 쓰러짐 (길로 돌아가면 머리가 땅 위라 곧바로 기절)
+        if (_boss.StunFull)
+        {
+            _boss.roar = 0f;
+            DiveHome();
+            return;
+        }
         _quakeTime += dt;
         if (_quakeTime < quakeRumble)
         {
@@ -669,6 +679,7 @@ public class WormChase : MonoBehaviour
     /// <summary>충격파가 끝나면 서 있던 자리 바로 아래 땅으로 곧장 파고들어 다음 패턴으로 이어감 (멀리 있는 플레이어 쪽으로 공중에서 미끄러지지 않게)</summary>
     void DiveHome()
     {
+        _boss.keepStun = false;
         _waited = 0f;
         _speed = 0f;
         MarkersReached = 0;
@@ -852,7 +863,7 @@ public class WormChase : MonoBehaviour
     {
         Vector3 player = Focus;
         // 땅속으로 가면 솟기까지 시간이 걸리니, 달리는 플레이어가 그때 있을 자리를 노림 (가만히 서 있으면 그 자리)
-        if (!overGround) player += PredictedMove(markerLead);
+        if (!overGround) player += PredictedMove(Difficulty.VeryHard ? markerLead * 0.6f : markerLead);
         Vector3 heading = _boss.Path.EndDirection;
         heading.y = 0f;
         Vector3 best = player;
@@ -860,7 +871,7 @@ public class WormChase : MonoBehaviour
         for (int i = 0; i < 40; i++)
         {
             float angle = Random.value * 360f;
-            Vector3 offset = Quaternion.Euler(0f, angle, 0f) * Vector3.forward * Random.Range(markerMin, markerMax);
+            Vector3 offset = Quaternion.Euler(0f, angle, 0f) * Vector3.forward * Random.Range(markerMin, Difficulty.VeryHard ? Mathf.Min(markerMax, Mathf.Max(markerMin + 0.5f, veryHardMarkerMax)) : markerMax);
             if (!FindGround(player + offset, out Vector3 point)) continue;
             if (Blocked(player + Vector3.up, point + Vector3.up * 2f, 0.3f)) continue;
 
@@ -1036,7 +1047,7 @@ public class WormChase : MonoBehaviour
         if (!_under && _act != Act.Charge) return;
         // 땅속 머리 위로 흙더미가 따라다님 (쏘면 맞음)
         Vector3 above = _boss.HeadPosition;
-        if (_under && above.y < transform.position.y - 1.5f) _burrow.Follow(new Vector3(above.x, transform.position.y, above.z));
+        if (_under && above.y < transform.position.y - 1.5f) _burrow.Follow(new Vector3(above.x, transform.position.y, above.z), _act != Act.Roam);   // 그냥 땅속 이동 중에는 바위 파편을 없앰
         _dustTime += dt;
         if (_dustTime < 0.05f) return;
         _dustTime = 0f;
