@@ -21,7 +21,7 @@ public static class ReloadClipSetup
     const string RevolverPath = "Assets/Weapons/Revolver/Revolver.fbx";
 
     // 클립 이름, 프레임 수 (60fps). build_reload.py의 표 길이와 같음
-    static readonly (string name, int frames)[] Clips = { ("ReloadOpen", 30), ("ReloadLoad", 24), ("ReloadClose", 72) };
+    static readonly (string name, int frames)[] Clips = { ("ReloadOpen", 30), ("ReloadLoad", 32), ("ReloadClose", 72) };
 
     [MenuItem("Tools/Gun/Set Up Reload Clips")]
     public static void Run()
