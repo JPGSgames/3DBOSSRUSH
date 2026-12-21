@@ -248,9 +248,14 @@ tw = twist(d, AX)
 G6, G8 = hand_world(6, "orig").inverted() @ GW[6], REL8
 # flick direction: how the gun turned in the hand on f6..8 (it barely does; fall back to the world turn)
 flick = twist(rot(GW[8]) @ rot(GW[6]).inverted(), (rot(H8) @ AX).normalized())
-sign = 1.0 if flick >= 0 else -1.0
+# the flick is too small to trust: the direction is set by hand (SPIN_DIR, temporary value).
+# -1 read as the wrong way round in game (2026-12-21), so +1 is the default now; dir=-1 brings the old one back
+SPIN_DIR = float(ARG.get("dir", 1))
+sign = 1.0 if SPIN_DIR >= 0 else -1.0
 base_turn = tw % (2 * math.pi) if sign > 0 else -((-tw) % (2 * math.pi))
 TOTAL = base_turn + sign * SPIN_TURNS * 2 * math.pi
+if abs(TOTAL) > (SPIN_TURNS + 0.5) * 2 * math.pi:   # keep about SPIN_TURNS turns whichever way the catch lies
+    TOTAL -= sign * 2 * math.pi
 RESID = REL21 @ (about(TOTAL) @ REL8).inverted()
 rl, rq, _ = RESID.decompose()
 print("CHECK spin: twist %.1f deg, flick %.1f, total %.1f deg, residual %.1f deg / %.4f" % (

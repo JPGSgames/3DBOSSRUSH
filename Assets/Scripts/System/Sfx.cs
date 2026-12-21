@@ -6,6 +6,7 @@ using UnityEngine;
 /// 전투 효과음을 한곳에서 틂. 소리 파일은 Resources/Sounds/Combat의 "이름_번호"이고, 부르는 쪽은 이름만 씀.
 /// 번호가 여럿이면 바로 앞에 쓴 것을 빼고 고르며, 높이와 크기를 조금씩 바꿔 같은 소리가 되풀이되지 않게 함.
 /// "Boss_"로 시작하는 소리는 보스의 것이라 시간 정지 동안 늘어지다 멈추고, 풀리면 이어짐.
+/// 저격 조준(SniperSkill)의 슬로모션 동안에는 SlowPitch만큼 모든 소리가 낮아짐("Sniper_" 소리는 그대로).
 /// </summary>
 [DefaultExecutionOrder(1000)]   // 다른 스크립트가 이번 프레임에 부른 소리를 모두 받은 뒤에 돎
 public class Sfx : MonoBehaviour
@@ -44,6 +45,10 @@ public class Sfx : MonoBehaviour
     readonly List<Voice> _voices = new List<Voice>();
     Transform _ear;
     float _world = 1f;   // 보스 쪽 소리의 빠르기 (시간 정지면 0으로)
+
+    /// <summary>저격 조준 슬로모션(SniperSkill)의 소리 높이 배율. 1이면 그대로. "Sniper_"로 시작하는 소리는 바뀌지 않음</summary>
+    public static float SlowPitch = 1f;
+    static float Slow(string name) => name != null && name.StartsWith("Sniper_") ? 1f : SlowPitch;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Install()
@@ -162,7 +167,7 @@ public class Sfx : MonoBehaviour
         s.clip = takes[pick];
         s.spatialBlend = placed ? 1f : 0f;
         s.volume = Mathf.Clamp01(v.volume);
-        s.pitch = v.pitch * (v.world ? Mathf.Max(0.05f, _world) : 1f);
+        s.pitch = v.pitch * (v.world ? Mathf.Max(0.05f, _world) : 1f) * Slow(name);
         s.Play();
         if (v.world && _world <= 0f) Hold(v);   // 시간 정지 중에 맞은 보스는 풀린 뒤에 소리를 냄
     }
@@ -250,7 +255,7 @@ public class Sfx : MonoBehaviour
             }
             if (hold) continue;
             if (v.follow) v.source.transform.position = v.follow.position;
-            v.source.pitch = v.pitch * (v.world ? Mathf.Max(0.05f, _world) : 1f);
+            v.source.pitch = v.pitch * (v.world ? Mathf.Max(0.05f, _world) : 1f) * Slow(v.name);
             if (v.fade <= 0f) continue;
             v.volume -= v.fade * dt;
             v.source.volume = Mathf.Clamp01(v.volume);
@@ -280,7 +285,7 @@ public class Sfx : MonoBehaviour
             {
                 if (l.wanted > 0f) l.source.transform.position = Vector3.Lerp(l.source.transform.position, l.at, 1f - Mathf.Exp(-12f * dt));
                 l.source.volume = Mathf.Clamp01(l.volume);
-                l.source.pitch = Mathf.Lerp(l.source.pitch, l.pitch * (l.world ? Mathf.Max(0.05f, _world) : 1f), 1f - Mathf.Exp(-12f * dt));
+                l.source.pitch = Mathf.Lerp(l.source.pitch, l.pitch * (l.world ? Mathf.Max(0.05f, _world) : 1f) * SlowPitch, 1f - Mathf.Exp(-12f * dt));
             }
             l.wanted = l.score = 0f;
         }

@@ -160,7 +160,7 @@ public class PhantomDecoy : MonoBehaviour
             if (!near) continue;
             Vector3 away = boss.LockPoint - center;
             away.y = 0f;
-            boss.TakeHit(Mathf.RoundToInt(_damage), away.sqrMagnitude > 0.01f ? away.normalized : Vector3.forward);
+            boss.TakeHit(Mathf.RoundToInt(_damage), away.sqrMagnitude > 0.01f ? away.normalized : Vector3.forward, null, false, Difficulty.DecoyStunShare);
         }
 
         BlastFx(center, _blastRadius);

@@ -58,6 +58,8 @@ public class BossTarget : MonoBehaviour
     /// <summary>맞은 충돌체(모르면 null)에 따른 피해 배율. 0이면 피해가 막힘. 없으면 모든 공격이 그대로 들어감
     /// (지렁이: 올라타서 머리를 맞혔을 때만)</summary>
     [System.NonSerialized] public System.Func<Collider, float> damageGate;
+    /// <summary>true인 동안은 총알 · 속성 탄환(물 제외)이 들어가지 않고 경직 게이지도 안 오름 (충격파 패턴)</summary>
+    [System.NonSerialized] public System.Func<bool> bulletImmune;
     /// <summary>헤드샷일 때 체력 피해에 곱하는 배율을 알려 주는 함수 (없으면 1). 올라타 있는지 같은 상태에 따라 달라지게 함수로 받음</summary>
     [System.NonSerialized] public System.Func<float> headDamageScale;
     /// <summary>헤드샷일 때 기절 게이지가 차는 양에 곱하는 배율 함수 (없으면 1)</summary>
@@ -73,6 +75,8 @@ public class BossTarget : MonoBehaviour
     public event System.Action<Vector3> Damaged;
     /// <summary>공격을 맞음 (막힌 공격 포함, 막기 전의 피해)</summary>
     public event System.Action<int> Struck;
+    /// <summary>경직 게이지를 기절 한도의 비율(0~1)로 채움 (빔 · 분신 폭발)</summary>
+    public event System.Action<float> StruckShare;
     /// <summary>저장 불러오기 / 새 게임으로 체력이 바뀜</summary>
     public event System.Action Restored;
 
@@ -150,7 +154,7 @@ public class BossTarget : MonoBehaviour
         float ratio = (float)next / Mathf.Max(1, maxHealth);
         maxHealth = next;
         DamageTaken = Mathf.Min(maxHealth, Mathf.RoundToInt(DamageTaken * ratio));
-        _dropsGiven = dropSegments > 0 ? Mathf.Min(dropSegments - 1, DamageTaken * dropSegments / maxHealth) : 0;
+        _dropsGiven = DropsEarned();
         _shownHealth = Health;
     }
 
@@ -200,12 +204,13 @@ public class BossTarget : MonoBehaviour
     }
 
     /// <summary>피해를 받음. part = 맞은 충돌체(모르면 null). damageGate에 막히면 false</summary>
-    public bool TakeHit(int damage, Vector3 hitDirection, Collider part = null, bool head = false)
+    public bool TakeHit(int damage, Vector3 hitDirection, Collider part = null, bool head = false, float stunShare = -1f)
     {
         if (IsDead) return false;
         // 기절 게이지에는 헤드샷이 더 많이 쌓임 (체력 피해 배율과 따로)
         // 경직 게이지: 헤드샷은 더 많이, 몸샷은 난이도 배율(매우 어려움 0.8배)
-        Struck?.Invoke(head && headStunScale != null
+        if (stunShare >= 0f) StruckShare?.Invoke(stunShare);
+        else Struck?.Invoke(head && headStunScale != null
             ? Mathf.Max(1, Mathf.RoundToInt(damage * headStunScale()))
             : head ? damage : Mathf.Max(1, Mathf.RoundToInt(damage * Difficulty.BodyStunScale)));
         if (head && headDamageScale != null) damage = Mathf.Max(1, Mathf.RoundToInt(damage * headDamageScale()));
@@ -258,7 +263,7 @@ public class BossTarget : MonoBehaviour
         EndFlash();
         EndPose();
         DamageTaken = damage;
-        _dropsGiven = dropSegments > 0 && maxHealth > 0 ? Mathf.Min(dropSegments - 1, DamageTaken * dropSegments / maxHealth) : 0;
+        _dropsGiven = DropsEarned();
         _shownHealth = Health;
         _trailWait = _barFlash = 0f;
         _barFade = IsDead ? 0f : 1f;
@@ -275,11 +280,19 @@ public class BossTarget : MonoBehaviour
 
     int _dropsGiven;   // 이미 떨어뜨린 회복 아이템 수 (되찾으면 다시 깎일 때 또 떨어짐)
 
+    /// <summary>지금까지 떨어뜨렸어야 할 회복 아이템 수. 체력바 한 칸이 깎일 때마다 하나</summary>
+    int DropsEarned()
+    {
+        if (dropSegments <= 0 || maxHealth <= 0) return 0;
+        int crossed = Mathf.Min(dropSegments - 1, DamageTaken * dropSegments / maxHealth);
+        return crossed;
+    }
+
     /// <summary>체력바 한 칸이 깎일 때마다 회복 아이템을 떨어뜨림</summary>
     void UpdateDrops()
     {
         if (dropSegments <= 0 || maxHealth <= 0) return;
-        int crossed = Mathf.Min(dropSegments - 1, DamageTaken * dropSegments / maxHealth);
+        int crossed = DropsEarned();
         if (IsDead) { _dropsGiven = Mathf.Min(_dropsGiven, crossed); return; }
         if (crossed < _dropsGiven) _dropsGiven = crossed;   // 체력을 되찾음
         while (_dropsGiven < crossed)

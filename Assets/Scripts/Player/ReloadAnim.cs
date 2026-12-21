@@ -2,7 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// 리볼버 재장전 모션. 마녀답게 손으로 탄을 넣지 않고 손짓으로 실린더에 날려 넣습니다.
-/// 실린더가 열리면 탄피가 쏟아지고, 왼손 옆에 뜬 탄들이 손가락을 튕길 때마다 하나씩 들어가고, 손바닥으로 쳐서 닫습니다.
+/// 실린더가 열리면 쏜 탄피와 남은 탄이 모두 쏟아지고, 왼손 옆에 뜬 6발이 한 번의 손짓에 줄지어 빠르게 들어가고,
+/// 손바닥으로 쳐서 닫습니다. 남은 탄 수와 상관없이 늘 같은 모션 · 같은 시간입니다.
 /// - 자세는 Blender 클립 ReloadOpen · ReloadLoad · ReloadClose (C_reload.fbx, c-unity의 build_reload.py)를
 ///   Animator의 Reload 레이어(허리 위만)로 재생합니다. 걷거나 달리는 중에도 다리는 그대로입니다.
 /// - 재장전 시간과 소리는 PlayerGun 그대로이고, 여기서는 지난 시간으로 클립 위치를 정합니다.
@@ -26,8 +27,9 @@ public class ReloadAnim : MonoBehaviour
 
     // build_reload.py와 같은 값. 시간은 초
     const float SwingAt = 0.17f, SwingTime = 0.06f;    // 시작 소리의 딸깍에 맞춰 실린더가 열림
-    const float Launch = 0.07f, Seat = 0.19f;          // 탄 하나의 칸 안에서: 손짓에 날아가기 시작 · 들어가는 때 (넣는 소리)
-    const float OpenInto = 3f / 12f, CloseFrom = 7f / 12f; // ReloadOpen · ReloadClose가 이어지는 칸 안의 위치 (클립의 자세가 같은 곳)
+    const float Launch = 0.07f, Seat = 0.19f;          // 탄마다 제 차례에서: 날아가기 시작 · 들어가는 때 (넣는 소리의 딸깍)
+    // ReloadOpen → ReloadLoad는 첫 차례에서 손짓 길이(ReloadGestureTail)의 3/12, ReloadLoad → ReloadClose는 마지막 차례에서 7/12
+    const float OpenInto = 3f / 12f, CloseFrom = 7f / 12f;
     const float Hit = 0.06f;                           // 마무리 소리 안에서: 손바닥이 실린더를 치는 첫 딸깍
     const float Rattle = 0.56f;                        // 마무리 소리의 큰 래칫: 실린더가 촤르륵 돎
     const float Eject = 0.195f, EjectEach = 0.024f;    // 탄피가 떨어지기 시작하는 때와 간격
@@ -64,7 +66,7 @@ public class ReloadAnim : MonoBehaviour
     {
         public Vector3 from, velocity, axis;
         public float born, spin, floor, lands;
-        public bool live;
+        public bool live, unfired;   // unfired: 쏘지 않은 탄째로 쏟아진 것
     }
     readonly Casing[] _casings = new Casing[12];
     int _casingsOut;
@@ -97,10 +99,11 @@ public class ReloadAnim : MonoBehaviour
         if (reloading)
         {
             var t = Times();
-            float closeAt = t.open + Mathf.Max(0, t.rounds - 1) * t.slot + CloseFrom * t.slot;
-            float openEnd = t.open + OpenInto * t.slot;
+            const float tail = PlayerGun.ReloadGestureTail;
+            float closeAt = t.open + (t.rounds - 1) * t.gap + CloseFrom * tail;
+            float openEnd = t.open + OpenInto * tail;
             if (elapsed < openEnd) Show("ReloadOpen", elapsed / openEnd);
-            else if (elapsed < closeAt) Show("ReloadLoad", Mathf.Repeat(elapsed - t.open, t.slot) / t.slot);
+            else if (elapsed < closeAt) Show("ReloadLoad", (elapsed - t.open) / (closeAt - t.open)); // 한 번의 손짓 (반복 없음)
             else Show("ReloadClose", (elapsed - closeAt) / Mathf.Max(0.01f, t.total - closeAt));
         }
 
@@ -124,12 +127,12 @@ public class ReloadAnim : MonoBehaviour
         _animator.Play(state, _layer);
     }
 
-    (float open, float slot, float end, float total, int rounds) Times()
+    // open: 탄 넣기가 시작하는 때, gap: 탄 사이 간격, end: 마무리(손바닥)가 시작하는 때, total: 끝
+    (float open, float gap, float end, float total, int rounds) Times()
     {
-        float open = _gun.ReloadStartLength, slot = _gun.ReloadBulletLength;
-        int rounds = _gun.ReloadRounds;
-        float end = open + rounds * slot;
-        return (open, slot, end, end + _gun.ReloadEndLength, rounds);
+        float open = _gun.ReloadStartLength;
+        float end = open + _gun.ReloadLoadLength;
+        return (open, _gun.ReloadRoundGap, end, end + _gun.ReloadEndLength, _gun.ReloadRounds);
     }
 
     // 자세가 다 정해진 뒤: 실린더를 열고 닫고, 탄 · 탄피 · 반짝임을 그림
@@ -148,7 +151,7 @@ public class ReloadAnim : MonoBehaviour
             var t = Times();
             float hit = t.end + Hit;
             swing = Swing * (Ease((elapsed - SwingAt) / SwingTime) - Mathf.Clamp01((elapsed - (hit - 0.035f)) / 0.04f));
-            for (int i = 0; i < t.rounds; i++) spin += 60f * Ease((elapsed - (t.open + i * t.slot + Seat)) / 0.1f);
+            for (int i = 0; i < t.rounds; i++) spin += 60f * Ease((elapsed - (t.open + i * t.gap + Seat)) / 0.1f);
             float after = Mathf.Clamp01((elapsed - (t.end + Rattle)) / 0.32f);
             spin += 1440f * (1f - Mathf.Pow(1f - after, 3f));
         }
@@ -180,7 +183,8 @@ public class ReloadAnim : MonoBehaviour
 
     void DropCasings(float elapsed, float swing, float k)
     {
-        int rounds = Mathf.Min(_gun.ReloadRounds, _casings.Length);
+        int rounds = Mathf.Min(_gun.ReloadRounds, _casings.Length); // 남은 탄까지 모두 쏟음
+        int spent = _gun.ReloadSpentRounds;
         Quaternion body = _mover.transform.rotation;
         while (_casingsOut < rounds && elapsed >= Eject + EjectEach * _casingsOut)
         {
@@ -206,6 +210,7 @@ public class ReloadAnim : MonoBehaviour
                 floor = floor,
                 lands = (-down + Mathf.Sqrt(down * down + 2f * gravity * height)) / gravity,
                 live = true,
+                unfired = i >= spent,
             };
         }
     }
@@ -244,7 +249,8 @@ public class ReloadAnim : MonoBehaviour
                                  hit.z + c.velocity.z * 0.5f * b);
             }
             Vector3 nose = Quaternion.AngleAxis((7f * Mathf.Min(a, c.lands) + c.spin) * Mathf.Rad2Deg, c.axis) * Vector3.up;
-            DrawShape(_case, at, nose, 2f * k, _caseMaterial, null);
+            if (c.unfired) DrawShape(_round, at, nose, 2f * k, _brass, _lead);
+            else DrawShape(_case, at, nose, 2f * k, _caseMaterial, null);
         }
     }
 
@@ -262,7 +268,7 @@ public class ReloadAnim : MonoBehaviour
 
         for (int i = 0; i < t.rounds; i++)
         {
-            float slot = t.open + i * t.slot;
+            float slot = t.open + i * t.gap; // 이 탄의 차례
             Vector3 target = Chamber(i, t.rounds, swing, 0.118f * ModelUnit, k);
             if (elapsed >= slot + Seat)
             {

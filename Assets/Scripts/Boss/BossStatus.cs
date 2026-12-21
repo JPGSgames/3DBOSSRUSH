@@ -18,10 +18,10 @@ public class BossStatus : MonoBehaviour
     [Range(0.1f, 1f)] public float slowScale = 0.5f;
     public float slowTime = 4f;
     [Header("화상 (불)")]
-    public int burnDamage = 4;
+    public int burnDamage = 6;
     public float burnTime = 3f;
     [Header("출혈 (바람)")]
-    public int bleedDamage = 2;
+    public int bleedDamage = 3;
     public float bleedTime = 5f;
     [Header("경직 (땅)")]
     public float stunTime = 0.8f;
