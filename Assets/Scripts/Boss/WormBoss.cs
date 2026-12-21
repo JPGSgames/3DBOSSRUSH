@@ -178,19 +178,26 @@ public class WormBoss : MonoBehaviour
 
     // 기절 모션: 정해진 자세 없이, 몸은 마디 사이 거리를 지키며 중력으로 털썩 쓰러짐(쫓다 죽을 때와 같은 점 · 막대 방식).
     // 누운 모양은 쓰러진 대로이고, 바닥에 닿으면 미끄러지지 않고 그 자리에 멈춤 (올라타 머리까지 기어오를 수 있게).
-    // 땅속 마디는 땅 위 몸이 바닥에 닿은 뒤 지나온 굴 자리 그대로 땅을 뚫고 솟아올라 누움
+    // 땅속 마디는 땅 위 몸이 바닥에 닿은 뒤 지나온 굴 자리에서 땅을 뚫고 솟아올라 누움.
+    // 구멍 쪽 마디부터 한 마디씩 차례로 올라옴 (한꺼번에 튀어나오지 않게)
     //   (구멍으로 끌어내면 나온 몸이 누운 몸을 밀어 몸 전체가 수십 m 미끄러지거나, 갈 데가 없어 위로 솟구침)
-    readonly Vector3[] _stunFrom = new Vector3[MaxJoints];  // 기절할 때 마디 자리 (땅속 마디는 여기서 바로 위로 솟아오름)
+    readonly Vector3[] _stunFrom = new Vector3[MaxJoints];  // 기절할 때 마디 자리 (땅속 마디는 여기서 위로 솟아오름)
     readonly bool[] _stunWasFree = new bool[MaxJoints];     // 기절할 때 땅 위에 있던 마디
     readonly bool[] _stunLanded = new bool[MaxJoints];
+    readonly int[] _stunTurn = new int[MaxJoints];          // 땅속 마디가 올라오는 차례 (0 = 구멍 바로 옆)
+    readonly bool[] _surfacing = new bool[MaxJoints];       // 땅 위로 드러나며 올라오는 중인 마디: 높이는 정해진 대로, 옆으로는 몸을 따라 움직임
+    readonly float[] _surfaceY = new float[MaxJoints];      // 올라오는 마디의 이번 프레임 높이
     readonly Vector3[] _stunHoles = new Vector3[MaxJoints]; // 몸이 땅을 드나드는 구멍 (땅속 몸이 솟아오르기 전까지 둘레가 움푹함)
     int _stunHoleCount;
     float _surfaceFrom;         // 땅속 몸이 솟아오르기 시작한 때 (-1 = 아직, 땅 위 몸이 바닥에 닿기를 기다림)
-    float _surfaced;            // 땅속 몸이 솟아오른 정도 (0 = 굴 속, 1 = 바닥 위)
+    float _surfaced;            // 구멍 바로 옆 마디가 솟아오른 정도 (0 = 굴 속, 1 = 바닥 위). 구멍 둘레 바닥을 메움
     float _stunOutAt;           // 땅속 몸이 다 올라온 때 (-1 = 아직)
     float _lie;                 // 0 = 길을 따라 움직이는 방향, 1 = 누운 몸 방향 (기절 · 깨어남 때 뼈가 한 번에 돌지 않게 섞음)
     const float StunToppleTime = 1.2f;  // 땅 위 몸이 다 바닥에 닿지 않아도 이때부터는 땅속 몸이 솟아오름 (초)
-    const float StunSurfaceTime = 0.7f; // 땅속 몸이 바닥 위로 솟아오르는 데 걸리는 시간 (초, 임시 값)
+    const float StunSurfaceTime = 1f;   // 땅속 마디 하나가 땅 위로 드러나 바닥 높이까지 올라오는 시간 (초, 임시 값)
+    const float StunSurfaceGap = 0.13f; // 다음 마디가 올라오기 시작하기까지의 간격 (초, 임시 값)
+    const float StunSurfaceSide = 2f;   // 올라오는 마디가 옆으로 움직이는 가장 빠른 속도 (m/s, 크기 배율을 곱함)
+    const float StunBuriedSpeed = 8f;   // 땅속 깊은 마디가 땅 바로 밑까지 올라오는 속도 (m/s, 크기 배율을 곱함. 보이지 않음)
     const float StunSettleTime = 2.2f;  // 이때부터(땅속 몸이 다 올라와 자리를 잡으면) 깨어나기 직전까지 몸이 멈춤 (초, 임시 값)
     const float StunFloorGrip = 0.002f; // 바닥에 닿은 마디가 1초 뒤에도 남기는 수평 속도의 비율 (작을수록 빨리 멈춤)
     const float StunMaxSpeed = 9f;      // 쓰러지는 마디가 가장 빨리 움직이는 속도 (m/s, 크기 배율을 곱함)
@@ -450,6 +457,7 @@ public class WormBoss : MonoBehaviour
         for (int i = 0; i < _count; i++)
         {
             _stunLanded[i] = false;
+            _surfacing[i] = false;
             _stunFrom[i] = _points[i];
             _buried[i] = _points[i].y < Ground;
             _stunWasFree[i] = !_buried[i];
@@ -464,6 +472,15 @@ public class WormBoss : MonoBehaviour
             _last[i] = _points[i] - (Path.Direction(at) * 2f + (Vector3.up * 0.6f + go * (0.3f + 0.6f * topple)) * lift) * dt;
         }
         _stunOutAt = anyBuried ? -1f : 0f;
+        // 올라오는 차례: 땅 위 몸(구멍)에서 가까운 마디부터
+        for (int i = 0; i < _count; i++)
+        {
+            _stunTurn[i] = 0;
+            if (!_buried[i]) continue;
+            int near = MaxJoints;
+            for (int j = 0; j < _count; j++) if (!_buried[j]) near = Mathf.Min(near, Mathf.Abs(i - j));
+            _stunTurn[i] = near - 1;
+        }
         // 몸이 땅을 드나드는 구멍: 땅 위 마디와 땅속 마디 사이에서 몸이 땅과 만나는 곳
         _stunHoleCount = 0;
         for (int i = 1; i < _count; i++)
@@ -537,7 +554,7 @@ public class WormBoss : MonoBehaviour
         centre /= Mathf.Max(1, _count);
         for (int i = 0; i < _count; i++)
         {
-            if (_buried[i]) continue;
+            if (_buried[i] && !_surfacing[i]) continue;
             Vector3 p = _points[i];
             int n = Physics.OverlapSphereNonAlloc(p, r, _wallHits, ~0, QueryTriggerInteraction.Ignore);
             for (int j = 0; j < n; j++)
@@ -559,7 +576,7 @@ public class WormBoss : MonoBehaviour
 
     /// <summary>
     /// 기절한 동안의 몸: 마디 사이 거리를 지키며 중력으로 털썩 쓰러져 쓰러진 모양 그대로 누움 (바닥에 닿으면 미끄러지지 않음).
-    /// 땅 위 몸이 바닥에 닿으면 땅속 몸이 굴 자리 그대로 솟아오름.
+    /// 땅 위 몸이 바닥에 닿으면 땅속 몸이 구멍 쪽부터 한 마디씩 굴 자리에서 솟아오름.
     /// 자리를 잡으면(StunSettleTime) 깨어나기 직전까지 멈춰 있어 올라탈 수 있고, 깨어나기 직전에 고개를 듦.
     /// </summary>
     void StunStep(float dt)
@@ -602,28 +619,51 @@ public class WormBoss : MonoBehaviour
             if (_points[i].y < want) _points[i].y = Mathf.Lerp(_points[i].y, want, 1f - Mathf.Exp(-5f * dt));
         }
 
-        // 2. 땅속 마디: 땅 위 몸이 바닥에 닿으면 굴 자리 그대로 땅을 뚫고 바닥 위로 솟아오름 (처음엔 빠르게, 바닥에 닿을 때는 느리게).
-        //    다 올라오면 쓰러진 몸과 똑같이 바닥에 누운 마디가 됨
+        // 2. 땅속 마디: 땅 위 몸이 바닥에 닿으면 구멍 쪽 마디부터 한 마디씩 굴 자리에서 땅을 뚫고 바닥 위로 올라옴
+        //    (천천히 드러나기 시작해 바닥에 닿을 때 멈춤). 드러나는 동안 옆으로는 몸을 따라 천천히 움직여
+        //    굴이 가파른 곳에서도 마디끼리 겹쳐 쌓이지 않음. 다 올라오면 쓰러진 몸과 똑같이 바닥에 누운 마디가 됨
         if (_stunOutAt < 0f)
         {
             if (_surfaceFrom < 0f && (t >= StunToppleTime || FellDown())) _surfaceFrom = t;
-            float u = _surfaceFrom < 0f ? 0f : Mathf.Clamp01((t - _surfaceFrom) / StunSurfaceTime);
-            float was = _surfaced;
-            _surfaced = 1f - (1f - u) * (1f - u);
+            float low = Ground - bodyRadius; // 이보다 낮으면 몸이 땅 위로 보이지 않음
+            bool left = false;
             for (int i = 0; i < _count; i++)
             {
                 if (!_buried[i]) continue;
                 Vector3 from = _stunFrom[i];
-                _points[i] = _last[i] = Vector3.Lerp(from, new Vector3(from.x, floor, from.z), _surfaced);
+                if (_surfaceFrom < 0f)
+                {
+                    _points[i] = _last[i] = from;
+                    left = true;
+                    continue;
+                }
+                float start = _surfaceFrom + _stunTurn[i] * StunSurfaceGap;
+                float y = t >= start
+                    ? Mathf.Lerp(low, floor, Mathf.SmoothStep(0f, 1f, (t - start) / StunSurfaceTime))
+                    : Mathf.Min(low, from.y + StunBuriedSpeed * scale * (t - _surfaceFrom));
+                y = Mathf.Min(floor, Mathf.Max(from.y, y));
                 // 땅을 뚫고 나오는 순간의 흙먼지
-                if (i % 2 == 0 && Mathf.Lerp(from.y, floor, was) < Ground && _points[i].y >= Ground)
-                    _hole.Dust(4, 3f * scale, 1.2f, 2.5f, new Vector3(from.x, Ground + 0.3f, from.z));
+                if (i % 2 == 0 && _points[i].y < Ground && y >= Ground)
+                    _hole.Dust(4, 3f * scale, 1.2f, 2.5f, new Vector3(_points[i].x, Ground + 0.3f, _points[i].z));
+                if (t >= start + StunSurfaceTime)
+                {
+                    _buried[i] = _surfacing[i] = false;
+                    _points[i].y = floor;
+                    _last[i] = _points[i];
+                    continue;
+                }
+                left = true;
+                if (y > low)
+                {
+                    _surfacing[i] = true;
+                    _surfaceY[i] = y;
+                    _points[i].y = y;
+                    _last[i] = _points[i];
+                }
+                else _points[i] = _last[i] = new Vector3(from.x, y, from.z);
             }
-            if (u >= 1f)
-            {
-                for (int i = 0; i < _count; i++) _buried[i] = false;
-                _stunOutAt = t;
-            }
+            _surfaced = _surfaceFrom < 0f ? 0f : Mathf.SmoothStep(0f, 1f, (t - _surfaceFrom) / StunSurfaceTime);
+            if (!left) _stunOutAt = t;
         }
 
         // 3. 마디 사이 거리 지키기 + 바닥. 마디가 몸 굵기만큼 짧아서, 쫓다 죽을 때보다 덜 꺾이게 하고
@@ -641,11 +681,20 @@ public class WormBoss : MonoBehaviour
                     if (!_buried[i] || !_buried[j]) Pull(i, j, apart, 0.5f, true);
             for (int i = 0; i < _count; i++)
             {
+                if (_surfacing[i]) _points[i].y = _surfaceY[i];
                 if (_buried[i]) continue;
                 float under = FloorAt(_points[i], floor);
                 if (_points[i].y < under) _points[i].y = under;
             }
             if (pass % 3 == 2) PushOutOfWalls();
+        }
+        // 올라오는 마디는 옆으로 천천히만 (드러나는 순간 옆 마디에 끌려 휙 움직이지 않게)
+        for (int i = 0; i < _count; i++)
+        {
+            if (!_surfacing[i]) continue;
+            Vector3 side = _points[i] - _last[i];
+            side.y = 0f;
+            _points[i] -= side - Vector3.ClampMagnitude(side, StunSurfaceSide * scale * dt);
         }
 
         // 4. 바닥에 처음 털썩 닿는 마디: 소리와 먼지
@@ -866,8 +915,8 @@ public class WormBoss : MonoBehaviour
         return true;
     }
 
-    /// <summary>거의 움직이지 않는 마디: 땅속에 묻힌 마디, 기절해 바닥에 누운 (처음부터 땅 위에 있던) 마디</summary>
-    bool Held(int i) => _buried[i] || (Stunned && _stunWasFree[i] && _stunLanded[i]);
+    /// <summary>거의 움직이지 않는 마디: 땅속에 묻힌 마디(땅 위로 드러나며 올라오는 마디는 빼고), 기절해 바닥에 누운 (처음부터 땅 위에 있던) 마디</summary>
+    bool Held(int i) => (_buried[i] && !(Stunned && _surfacing[i])) || (Stunned && _stunWasFree[i] && _stunLanded[i]);
 
     void Pull(int a, int b, float length, float stiffness, bool onlyPush = false)
     {
