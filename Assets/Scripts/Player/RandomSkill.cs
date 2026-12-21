@@ -83,7 +83,7 @@ public class RandomSkill : MonoBehaviour
     QSkillReveal _reveal;
     System.Action _pending;
     float _pendingAt;
-    bool _quietResult;   // 연출에서 위쪽 결과 글자를 끈 때: 결과 글자만 띄우지 않음
+    bool _quietResult;   // 뽑기 연출이 결과를 알리는 동안: 위쪽 결과 글자만 띄우지 않음 (거부 안내는 그대로)
 
     // 보스 회복 진행 상태
     float _healElapsed;
@@ -208,10 +208,10 @@ public class RandomSkill : MonoBehaviour
             effect = () => StartAmmo(amount);
         }
 
-        // 뽑힌 순간의 연출 (조준점 둘레 룰렛). 효과는 불빛이 결과에 멈출 때 나감 (effectAfterLand를 끄면 바로)
-        if (_reveal != null) _reveal.Play(result, label);
-        if (_reveal != null && _reveal.effectAfterLand)
+        // 뽑힌 순간의 연출 (위쪽 반원 룰렛 휠). 효과는 휠이 결과에 멈출 때 나감
+        if (_reveal != null)
         {
+            _reveal.Play(result, label);
             _pending = effect;
             _pendingAt = Time.unscaledTime + _reveal.land;
         }
@@ -220,7 +220,7 @@ public class RandomSkill : MonoBehaviour
 
     void RunEffect(System.Action effect)
     {
-        _quietResult = _reveal != null && !_reveal.showBanner;
+        _quietResult = _reveal != null;   // 휠이 위쪽 결과 글자 자리를 덮어서, 휠 아래 이름표가 대신함
         try { effect(); }
         finally { _quietResult = false; }
     }
@@ -520,7 +520,7 @@ public class RandomSkill : MonoBehaviour
         ShowMessage(text, color);
     }
 
-    /// <summary>뽑힌 결과 글자. 연출의 showBanner를 끄면 띄우지 않음</summary>
+    /// <summary>뽑힌 결과 글자. 뽑기 연출이 있으면 그 이름표가 대신해서 띄우지 않음</summary>
     void Announce(string text, Color color)
     {
         if (_quietResult) return;
