@@ -242,7 +242,7 @@ public class PlayerGun : MonoBehaviour
 
         // R: 수동 재장전 (탄이 다 차 있거나 이미 재장전 중이면 무시)
         var kb = Keyboard.current;
-        if (kb != null && kb.rKey.wasPressedThisFrame && !IsReloading && _ammo < magazineSize)
+        if (kb != null && kb.rKey.wasPressedThisFrame && !IsReloading && _ammo < magazineSize && !SniperSkill.Holding)
             StartReload();
         // 커서가 풀려 있으면 이 클릭은 커서를 다시 잡는 용도
         if (Cursor.lockState != CursorLockMode.Locked)
@@ -254,7 +254,8 @@ public class PlayerGun : MonoBehaviour
         // 누르고 있으면 최소 간격마다 한 발. 재장전 중에는 발사하지 않음
         // (서 있을 때는 클립이 시작해 격발 프레임에 총이 나가므로, 클립은 발사 간격보다 그만큼 먼저 시작함)
         if (mouse.leftButton.wasPressedThisFrame) _queuedUntil = Time.time + QueueTime;
-        bool wants = (mouse.leftButton.isPressed || Time.time < _queuedUntil) && !IsReloading && _ammo > 0;
+        // 저격총을 든 동안(SniperSkill)은 그쪽이 좌클릭을 받음. 팔 자세(우클릭 조준)는 그대로
+        bool wants = (mouse.leftButton.isPressed || Time.time < _queuedUntil) && !IsReloading && _ammo > 0 && !SniperSkill.Holding;
         bool busy = _mover != null && (_mover.Airborne || _mover.Dodging || _mover.Rising || _mover.Sliding);
         bool shoot;
         if (clinging)
@@ -298,7 +299,14 @@ public class PlayerGun : MonoBehaviour
     const float QueueTime = 0.3f;
 
     /// <summary>우클릭으로 조준하고 있는지</summary>
-    bool AimHeld => _cam != null && _cam.IsZooming;
+    // 저격총(SniperSkill)이 쏘려고 할 때도 우클릭처럼 팔을 든 채 겨눔
+    bool AimHeld => (_cam != null && _cam.IsZooming) || SniperSkill.RaiseArm;
+
+    /// <summary>총구 (리볼버 프리팹의 Muzzle). 저격총 스킬이 총열 방향을 잴 때 씀</summary>
+    public Transform Muzzle => _muzzle;
+
+    /// <summary>팔이 다 올라가 겨누고 있는지. 자세를 쓰지 않는 때(슬라이딩 · 공중 · 매달림)는 바로 true</summary>
+    public bool ArmUp => _pose == null || !_pose.enabled || !_pose.Aiming || _pose.Ready;
 
     // ───────────────────────── 실린더 ─────────────────────────
 
@@ -493,16 +501,46 @@ public class PlayerGun : MonoBehaviour
     public Vector3 AimPoint(Camera camera)
     {
         if (_cam != null && _cam.LockTarget != null) return _cam.LockTarget.LockPoint;
-        if (camera == null) return transform.position + transform.forward * range;
+        return CenterPoint(camera, range);
+    }
+
+    /// <summary>락온과 상관없이 화면 가운데가 닿는 곳 (없으면 reach 앞). 저격 조준경(SniperSkill)도 씀</summary>
+    public Vector3 CenterPoint(Camera camera, float reach)
+    {
+        if (camera == null) return transform.position + transform.forward * reach;
         Ray view = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         // 카메라와 캐릭터 사이(카메라가 벽 뒤에 있을 때의 그 벽 등)는 조준으로 치지 않음: 화면 가운데 줄에서 캐릭터 깊이부터 찾음
         Vector3 body = _muzzle ? _muzzle.position : transform.position + Vector3.up * 1.2f;
         float skip = Mathf.Max(0f, Vector3.Dot(body - view.origin, view.direction));
         Vector3 start = view.origin + view.direction * skip;
-        return TryHit(start, view.direction, range * 1.5f, out RaycastHit viewHit)
+        return TryHit(start, view.direction, reach * 1.5f, out RaycastHit viewHit)
             ? viewHit.point
-            : start + view.direction * range;
+            : start + view.direction * reach;
     }
+
+    /// <summary>
+    /// 저격총 스킬(SniperSkill)의 한 발: 퍼짐 없이 origin에서 aimPoint 쪽으로, 탄창의 탄은 쓰지 않음.
+    /// 맞은 곳의 처리(헤드샷 · 머리만 피해 규칙 · 마나 · 명중률)는 일반 탄과 같고 피해만 damageScale배.
+    /// 무언가에 맞았으면 true와 그 자리를 돌려줌. 총구 섬광 · 소리 · 궤적은 SniperSkill이 그림
+    /// </summary>
+    public bool FireSniper(Vector3 origin, Vector3 aimPoint, float damageScale, float reach, out RaycastHit hit, out bool hitBoss)
+    {
+        Vector3 direction = aimPoint - origin;
+        direction = direction.sqrMagnitude > 1e-6f ? direction.normalized : transform.forward;
+        _shotId++;
+        RunStats.Shot();
+        StepCylinder();
+        hitBoss = false;
+        if (!TryHit(origin, direction, reach, out hit)) return false;
+        var boss = hit.collider.GetComponentInParent<BossTarget>();
+        hitBoss = boss != null && !boss.IsDead;
+        _damageScale = Mathf.Max(0f, damageScale);
+        HitAt(hit, direction, null);
+        _damageScale = 1f;
+        return true;
+    }
+
+    float _damageScale = 1f;   // FireSniper 동안만 1이 아님
 
     void Fire(Element? element = null)
     {
@@ -603,7 +641,7 @@ public class PlayerGun : MonoBehaviour
         if (hitBoss && noDamage)
         {
             // 몸샷: 맞은 판정(반응 · 피격 표시 · 기절 게이지)은 있고 체력 피해만 없음. 속성 효과(도트 · 둔화 · 경직)는 걸림
-            boss.Graze(Mathf.RoundToInt(damage), direction);
+            boss.Graze(Mathf.RoundToInt(damage * _damageScale), direction);
             ChargeMana(false);
             // 어려움: 보스가 몸샷을 맞았을 때 화상 · 출혈 도트 피해는 받지 않음 (둔화 · 경직은 걸림)
             bool dot = element == Element.Fire || element == Element.Wind;
@@ -612,7 +650,7 @@ public class PlayerGun : MonoBehaviour
         }
         else if (hitBoss)
         {
-            float amount = damage;
+            float amount = damage * _damageScale;
             if (element == Element.Water) amount *= waterDamageMultiplier;
             else if (element.HasValue) amount *= elementalDamageMultiplier;
             if (headshot) amount *= headshotMultiplier;
@@ -802,7 +840,7 @@ public class PlayerGun : MonoBehaviour
     {
         if (GameMenu.IsOpen || BeamCutscene.Playing) return;
         float scale = Screen.height / 720f;
-        if (!_mover || !_mover.Dead) DrawCrosshair(scale);
+        if ((!_mover || !_mover.Dead) && !SniperSkill.Scoped) DrawCrosshair(scale);   // 조준경 안에서는 조준경의 십자선만
         if (Event.current.type == EventType.Repaint) DrawAmmo(scale);
     }
 
