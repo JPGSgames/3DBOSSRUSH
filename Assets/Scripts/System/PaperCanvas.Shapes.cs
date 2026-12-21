@@ -512,85 +512,48 @@ public sealed partial class PaperCanvas
         }
     }
 
-    /// <summary>약실에서 쏟아져 뒤집히며 날아가는 트럼프 카드</summary>
-    public void Cards(float x, float y, float t, int count, float seed, float start = 0f, float hurry = 1f)
-    {
-        for (int i = 0; i < count; i++)
-        {
-            float now = t - 0.015f * i, p = now / ((0.75f + 0.5f * Rnd(seed + i)) / hurry);
-            if (p <= 0f || p >= 1f) continue;
-            float a = Tau * (i + 0.7f * Rnd(seed + i + 3)) / count, v = 1150f + 900f * Rnd(seed + i + 13);
-            float d = start + v * hurry * (1f - Mathf.Exp(-3.2f * now)) / 3.2f, size = Mathf.Lerp(0.35f, 1.5f + 0.7f * Rnd(seed + i + 23), OutCubic(p));
-            float flip = Cos(now * (7f + 6f * Rnd(seed + i + 43)) + i);
-            Save();
-            Translate(x + Cos(a) * d, y + Sin(a) * d * 0.85f + 520f * now * now);
-            Rotate((Rnd(seed + i + 33) - 0.5f) * 16f * now + Rnd(seed + i) * 6f);
-            Scale(size * Mathf.Max(0.06f, Mathf.Abs(flip)), size);
-            Round(-33f, -45f, 74f, 100f, 9f, Ink);
-            if (flip > 0f)
-            {
-                var suit = (Suit)(i % 4);
-                var color = suit == Suit.Heart || suit == Suit.Diamond ? Red : Ink;
-                Round(-37f, -50f, 74f, 100f, 9f, White);
-                DrawSuit(suit, 0f, 0f, 42f, color);
-                DrawSuit(suit, -24f, -35f, 16f, color);
-                DrawSuit(suit, 24f, 35f, 16f, color);
-            }
-            else
-            {
-                Round(-37f, -50f, 74f, 100f, 9f, Hot);
-                Round(-30f, -43f, 60f, 86f, 5f, White);
-                Round(-27f, -40f, 54f, 80f, 4f, Hot);
-                DrawSuit(Suit.Diamond, 0f, 0f, 50f, White);
-            }
-            Restore();
-        }
-    }
-
     // ───────────────────────── 총열 ─────────────────────────
 
     /// <summary>총열 끝(총구)까지의 깊이. 실린더가 깊이 1에 있음</summary>
     public const float BarrelEnd = 2.5f;
 
-    readonly Vector2[] _land = new Vector2[17], _groove = new Vector2[17];
-
     /// <summary>
-    /// 강선이 감긴 총열 속. depth는 카메라가 들어간 깊이이고 끝의 구멍으로 게임 화면이 보임.
-    /// clip보다 바깥은 그리지 않음 (약실 구멍 안에서만 보이게).
+    /// 어두운 강철 총열 속. 거의 곧게 뻗은 가는 강선이 돌고, 흰 줄이 빠르게 스쳐 지나감.
+    /// depth는 카메라가 들어간 깊이, 끝의 구멍으로 게임 화면이 보임. clip보다 바깥은 그리지 않음.
     /// </summary>
-    public void Barrel(float x, float y, float bore, float depth, float clip, float boil)
+    public void Barrel(float x, float y, float bore, float depth, float clip, float twist)
     {
         clip = Mathf.Min(clip, 2400f);
         float R(float d) => Mathf.Min(clip, bore / Mathf.Max(0.02f, d - depth));
         float near = Mathf.Max(1f, depth + 0.04f);
-        const int rings = 9;
+        var steel = new Color32(30, 14, 22, 255);
+        const int rings = 12;
         for (int i = 0; i < rings; i++)
         {
             float a = 1f + (BarrelEnd - 1f) * i / rings, b = 1f + (BarrelEnd - 1f) * (i + 1) / rings;
-            if (b >= near) Disc(x, y, R(Mathf.Max(a, near)), i % 2 == 0 ? Wine : WineDark);
+            if (b >= near) Disc(x, y, R(Mathf.Max(a, near)), i % 2 == 0 ? Ink : steel);
         }
+        // 강선: 거의 곧게 뻗은 가는 선 여섯 줄 (소용돌이로 보이지 않게)
         for (int k = 0; k < 6; k++)
         {
-            for (int pass = 0; pass < 2; pass++)
+            for (int j = 0; j <= 16; j++)
             {
-                for (int j = 0; j <= 16; j++)
-                {
-                    float d = Mathf.Lerp(near, BarrelEnd, j / 16f), q = R(d), t = k * 60f + d * 115f;
-                    float from = (t + (pass == 0 ? -13f : 13f)) * Mathf.Deg2Rad, to = (t + (pass == 0 ? 13f : 17f)) * Mathf.Deg2Rad;
-                    _left[j] = new Vector2(x + Cos(from) * q, y + Sin(from) * q);
-                    _right[j] = new Vector2(x + Cos(to) * q, y + Sin(to) * q);
-                }
-                FillStrip(17, pass == 0 ? Crimson : Ink);
+                float d = Mathf.Lerp(near, BarrelEnd, j / 16f), q = R(d), t = (k * 60f + d * 28f + twist) * Mathf.Deg2Rad, w = 0.03f;
+                _left[j] = new Vector2(x + Cos(t - w) * q, y + Sin(t - w) * q);
+                _right[j] = new Vector2(x + Cos(t + w) * q, y + Sin(t + w) * q);
             }
+            FillStrip(17, k % 2 == 0 ? Hot : Wine);
+        }
+        // 빠르게 스쳐 가는 흰 줄
+        for (int i = 0; i < 18; i++)
+        {
+            float u = Mathf.Repeat(Rnd(i + 5f) - depth * 1.7f, 1f), d = Mathf.Lerp(near, BarrelEnd, u);
+            if (d < near + 0.02f) continue;
+            float a = Tau * Rnd(i + 31f), r0 = R(d), r1 = R(Mathf.Min(BarrelEnd, d + 0.18f));
+            Line(x + Cos(a) * r0, y + Sin(a) * r0, x + Cos(a) * r1, y + Sin(a) * r1, Mathf.Max(2f, r1 * 0.05f), i % 3 == 0 ? Pink : White, i);
         }
         float end = R(BarrelEnd);
-        for (int i = 0; i < 9; i++)
-        {
-            float a = Tau * (i + Rnd(i + boil)) / 9f, l = 2f + 1.6f * Rnd(i + 3);
-            float r0 = Mathf.Min(clip, end * 1.15f), r1 = Mathf.Min(clip, end * l);
-            Line(x + Cos(a) * r0, y + Sin(a) * r0, x + Cos(a) * r1, y + Sin(a) * r1, end * 0.09f, i % 3 == 0 ? White : Pink, i);
-        }
-        Disc(x, y, Mathf.Min(clip, end * 1.07f), Pink);
+        Ring(x, y, Mathf.Min(clip, end * 1.04f), Mathf.Max(3f, end * 0.06f), White);
         Hole(x, y, end);
     }
 }
