@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 ///  - 회복: 70%는 보스 회복(보스 몸에서 초록 빛이 피어오르며 체력을 되찾음, 불리한 결과), 30%는 플레이어 체력 소량 회복
 ///  - 속성 탄환: 속성(불 · 얼음 · 물 · 바람 · 땅)이 무작위로 정해진 탄환 2발을 받음 (ElementalAmmo)
 ///  - 환영 분신: 제자리에 가만히 선 분신을 세움. 보스는 분신을 먼저 노리고, 분신이 닿으면 터져 보스에게 피해 (PhantomDecoy)
-///  - 저격총: 리볼버가 저격총으로 변해 한 발을 쏨 (SniperSkill). 지금은 연출 확인용이라 확률 0, F9(시험 키)로만 씀
+///  - 저격총: 리볼버가 저격총으로 변해 한 발을 쏨 (SniperSkill). F9(시험 키)로도 바로 씀
 /// 무엇이 나왔는지 화면 위쪽에 잠깐 글자로 알려 줍니다. 플레이가 시작되면 플레이어에 자동으로 붙어 씬은 고치지 않습니다.
 /// 확률과 회복량은 모두 임시 값입니다. 룰렛 기획(발동 조건 · 결과 종류)이 정해지면 그에 맞춰 바꿔야 합니다.
 /// </summary>
@@ -17,7 +17,7 @@ public class RandomSkill : MonoBehaviour
 {
     [Header("키 · 확률 (임시 값)")]
     public Key key = Key.Q;
-    [Tooltip("확률(%)처럼 쓰는 비중. 지금 합이 100: 빔 10 · 보스 회복 10 · 내 회복 5 · 분신 15 · 속성 탄환 20 · 시간 정지 10 · 탄환 증감 30")]
+    [Tooltip("확률처럼 쓰는 비중. 지금 합이 110: 빔 10 · 보스 회복 10 · 내 회복 5 · 분신 15 · 속성 탄환 20 · 시간 정지 10 · 저격총 10 · 탄환 증감 30")]
     public float beamWeight = 10f;
     public float bossHealWeight = 10f;
     public float playerHealWeight = 5f;
@@ -29,8 +29,8 @@ public class RandomSkill : MonoBehaviour
     public float elementalWeight = 20f;
     public float stopWeight = 10f;
     public float ammoWeight = 30f;
-    [Tooltip("저격총 (SniperSkill). 연출 확인 단계라 0: Q로는 나오지 않고 시험 키로만 씀")]
-    public float sniperWeight = 0f;
+    [Tooltip("저격총 (SniperSkill). 탄환 값을 치른 뒤 재장전 중이면(탄창이 비면) 이번 뽑기에서는 빠짐")]
+    public float sniperWeight = 10f;
     [Tooltip("저격총을 바로 쓰는 시험 키 (마나 · 쿨타임 · 탄환 없이)")]
     public Key sniperTestKey = Key.F9;
     [Tooltip("보스 회복이 끝난 뒤 다시 쓸 수 있을 때까지 (초)")]
@@ -181,7 +181,8 @@ public class RandomSkill : MonoBehaviour
         float elemental = Mathf.Max(0f, elementalWeight);
         float stop = Mathf.Max(0f, stopWeight);
         float ammo = Mathf.Max(0f, ammoWeight);
-        float sniper = Mathf.Max(0f, sniperWeight);
+        // 저격총은 재장전 중에 꺼낼 수 없어서, 탄환 값을 치르다 탄창이 비어 재장전이 시작됐으면 이번에는 빠짐
+        float sniper = _gun != null && _gun.IsReloading ? 0f : Mathf.Max(0f, sniperWeight);
         float pick = Random.value * (beam + bossHeal + playerHeal + decoy + elemental + stop + sniper + ammo);
         // 무엇이 나오든 실린더를 돌리는 소리로 시작 (탄환 스킬은 그 소리에 실린더가 들어 있음)
         if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop + sniper) Sfx.Play("Skill_Roll");
@@ -199,7 +200,7 @@ public class RandomSkill : MonoBehaviour
         else if (pick < beam + bossHeal + playerHeal + decoy) { result = QSkillReveal.Result.Decoy; label = "환영 분신"; effect = StartDecoy; }
         else if (pick < beam + bossHeal + playerHeal + decoy + elemental) { result = QSkillReveal.Result.Elemental; label = "속성 탄환"; effect = StartElemental; }
         else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop) { result = QSkillReveal.Result.TimeStop; label = "시간 정지"; effect = StartTimeStop; }
-        else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop + sniper) { result = QSkillReveal.Result.Sniper; label = "저격총"; effect = StartSniper; }
+        else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop + sniper) { result = QSkillReveal.Result.Sniper; label = "저격총"; effect = () => StartSniper(true); }
         else
         {
             int amount = RollAmmo();
@@ -236,9 +237,12 @@ public class RandomSkill : MonoBehaviour
 
     // ───────────────────────── 저격총 ─────────────────────────
 
-    void StartSniper()
+    /// <summary>rolled: Q 뽑기로 나옴 (마나 · 탄환을 이미 치름)</summary>
+    void StartSniper(bool rolled = false)
     {
         if (_gun == null) _gun = GetComponent<PlayerGun>();
+        // 휠이 도는 사이 R로 재장전을 시작했으면, 탄이 남아 있는 한 재장전을 멈추고 꺼냄 (치른 값이 헛되지 않게)
+        if (rolled && _gun != null && _gun.IsReloading && _gun.Ammo > 0) _gun.CancelReload();
         if (_gun != null && _gun.IsReloading) { Deny("재장전 중에는 못 써요", new Color(1f, 0.5f, 0.45f)); return; }
         if (!SniperSkill.Of(gameObject).Begin()) { Deny("저격총을 꺼내지 못했어요", new Color(1f, 0.5f, 0.45f)); return; }
         Announce("스킬: 저격총!", new Color(1f, 0.42f, 0.55f));
