@@ -6,7 +6,7 @@ using UnityEngine;
 /// 쫓아다닐 때(WormChase)는 머리가 지나온 길(WormPath)을 몸통이 그대로 따라갑니다.
 /// 대기 · 피격 · 쓰러짐은 스스로 하고, 등장 연출은 BossEntrance가 값을 움직입니다. 구멍 · 돌 · 먼지는 WormHole이 그립니다.
 /// 쫓아다니는 동안 많이 맞으면(막힌 공격 포함) 쓰러져 잠깐 기절합니다(stunThreshold). 크기는 scale로 키웁니다.
-/// 플레이어가 올라탈 수 있습니다(WormRider). 피해는 올라타서 머리를 맞혔을 때만 들어가고(damageGate), 타고 있으면 가끔 몸부림칩니다.
+/// 플레이어가 올라탈 수 있습니다(WormRider). 총은 눈을 맞히거나 머리 위에 올라타 머리를 맞혀야 피해가 들어가고(weakPart), 타고 있으면 가끔 몸부림칩니다.
 /// 수치는 모두 임시 값입니다.
 /// </summary>
 [RequireComponent(typeof(BossTarget), typeof(WormHole))]
@@ -264,7 +264,8 @@ public class WormBoss : MonoBehaviour
         SetupStunClip();
         // 올라타서 머리를 맞히면 크게, 올라타지 않았을 때는 몸 · 머리 모두 groundBodyDamage만큼 피해가 들어감
         // (헤드샷은 따로 약하게 · 기절 게이지는 더 많이)
-        Target.damageGate = part => riderOnHead && IsHeadPart(part) ? rideHeadDamage : groundBodyDamage;
+        Target.damageGate = part => RiddenHead(part) ? rideHeadDamage : groundBodyDamage;
+        Target.weakPart = RiddenHead;
         Target.headDamageScale = () => riderOnHead ? 1f : groundHeadDamage;
         Target.headStunScale = () => ridden ? 1f : headStunBoost;
         foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>()) r.updateWhenOffscreen = true;
@@ -1104,6 +1105,9 @@ public class WormBoss : MonoBehaviour
             if (child.name.StartsWith("body") || child.name == "tail") return child;
         return null;
     }
+
+    /// <summary>머리 위에 올라탄 채 맞힌 머리</summary>
+    bool RiddenHead(Collider part) => riderOnHead && IsHeadPart(part);
 
     /// <summary>머리 충돌체이거나, 머리 뼈에서 headPartLength 안의 몸 마디 (머리 위에 서서 쏘면 바로 뒤 마디에 먼저 맞기도 함)</summary>
     bool IsHeadPart(Collider part)

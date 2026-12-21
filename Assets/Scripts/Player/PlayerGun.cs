@@ -68,7 +68,7 @@ public class PlayerGun : MonoBehaviour
     public float cylinderTime = 0.14f;
 
     [Header("머리만 피해 (나중에 쓸 스위치)")]
-    [Tooltip("켜면 머리를 맞혔을 때만 피해가 들어감. 물 속성(관통탄)은 몸통도 피해가 들어가는 예외. 지금은 켜 둠(몸샷은 피해 없이 기절 게이지만 참)")]
+    [Tooltip("켜면 헤드샷일 때만 피해가 들어감. 물 속성(관통탄)과 올라타서 맞힌 머리(BossTarget.weakPart)는 예외. 지금은 켜 둠(몸샷은 피해 없이 기절 게이지만 참)")]
     public bool headshotOnly = true;
 
     [Header("속성 탄환 (임시 값)")]
@@ -481,6 +481,8 @@ public class PlayerGun : MonoBehaviour
             : start + view.direction * range;
     }
 
+    const float ClingBackOff = 0.5f;   // 매달려 쏠 때 판정을 몸 가운데에서 이만큼 뒤에서 시작 (m, 임시 값)
+
     void Fire(Element? element = null)
     {
         Camera camera = _cam ? _cam.GetComponent<Camera>() : Camera.main;
@@ -492,15 +494,19 @@ public class PlayerGun : MonoBehaviour
         Vector3 aimPoint = AimPoint(camera);
 
         // 2) 총구에서 그 점을 향해 발사
-        Vector3 direction = ApplySpread((aimPoint - origin).normalized, CurrentSpread);
+        // 매달린 채 뻗은 총구는 지렁이 살 속에 들어갈 수 있고, 충돌체 안에서 시작한 판정은 그 충돌체를 못 맞힘.
+        // 그래서 판정만 살갗 밖에 있는 몸 가운데에서 쏨 (불빛 · 총알 선은 그대로 총구에서)
+        Vector3 from = clinging ? transform.position : origin;
+        Vector3 direction = ApplySpread((aimPoint - from).normalized, CurrentSpread);
+        if (clinging) from -= direction * ClingBackOff;
         _spread = Mathf.Min(Mathf.Max(maxSpread * 1.5f, jumpSpread), _spread + fireKick);
-        Vector3 end = origin + direction * range;
+        Vector3 end = from + direction * range;
         _shotId++;
         RunStats.Shot();
         bool frozen = TimeStop.Active;
-        if (frozen) SpawnFrozenBullet(origin, direction, element);   // 시간 정지 중: 그 자리에 멈춰 있다가 풀리면 날아감
-        else if (element == Element.Water) end = FirePierce(origin, direction);
-        else if (TryHit(origin, direction, range, out RaycastHit hit))
+        if (frozen) SpawnFrozenBullet(from, direction, element);   // 시간 정지 중: 그 자리에 멈춰 있다가 풀리면 날아감
+        else if (element == Element.Water) end = FirePierce(from, direction);
+        else if (TryHit(from, direction, range, out RaycastHit hit))
         {
             end = hit.point;
             HitAt(hit, direction, element);
@@ -573,8 +579,9 @@ public class PlayerGun : MonoBehaviour
         var boss = hit.collider.GetComponentInParent<BossTarget>();
         bool hitBoss = boss != null && !boss.IsDead;
         bool headshot = hitBoss && boss.IsHeadHit(hit, direction);
-        // 머리만 피해 모드: 물 속성(관통탄)만 몸통에도 피해가 들어감
-        bool noDamage = headshotOnly && !headshot && element != Element.Water;
+        // 머리만 피해 모드: 물 속성(관통탄)과 올라타서 맞힌 머리(weakPart)는 헤드샷이 아니어도 피해가 들어감
+        bool weak = hitBoss && boss.weakPart != null && boss.weakPart(hit.collider);
+        bool noDamage = headshotOnly && !headshot && !weak && element != Element.Water;
         if (hitBoss && noDamage)
         {
             // 몸샷: 맞은 판정(반응 · 피격 표시 · 기절 게이지)은 있고 체력 피해만 없음. 속성 효과(도트 · 둔화 · 경직)는 걸림

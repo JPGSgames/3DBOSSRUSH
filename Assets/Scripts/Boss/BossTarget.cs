@@ -56,8 +56,10 @@ public class BossTarget : MonoBehaviour
     /// <summary>체력바가 나타난 정도 (등장 연출에서 0 → 1로 차오름)</summary>
     [System.NonSerialized] public float barReveal = 1f;
     /// <summary>맞은 충돌체(모르면 null)에 따른 피해 배율. 0이면 피해가 막힘. 없으면 모든 공격이 그대로 들어감
-    /// (지렁이: 올라타서 머리를 맞혔을 때만)</summary>
+    /// (지렁이: 머리 위에 올라타 맞힌 머리는 더 크게)</summary>
     [System.NonSerialized] public System.Func<Collider, float> damageGate;
+    /// <summary>헤드샷이 아니어도 총 피해가 들어가는 곳인지 (지렁이: 머리 위에 올라타 있을 때의 머리). 없으면 헤드샷만</summary>
+    [System.NonSerialized] public System.Func<Collider, bool> weakPart;
     /// <summary>헤드샷일 때 체력 피해에 곱하는 배율을 알려 주는 함수 (없으면 1). 올라타 있는지 같은 상태에 따라 달라지게 함수로 받음</summary>
     [System.NonSerialized] public System.Func<float> headDamageScale;
     /// <summary>헤드샷일 때 기절 게이지가 차는 양에 곱하는 배율 함수 (없으면 1)</summary>
