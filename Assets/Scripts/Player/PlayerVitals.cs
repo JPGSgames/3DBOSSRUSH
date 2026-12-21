@@ -15,7 +15,7 @@ public class PlayerVitals : MonoBehaviour
     [Tooltip("맞은 뒤 다시 피해를 받기까지 (초)")]
     public float hitInvincibleTime = 1f;
     [Tooltip("쓰러진 뒤 다시 도전 화면이 뜰 때까지 (초)")]
-    public float downTime = 1.8f;
+    public float downTime = 2.6f; // 쓰러짐(2초) 뒤 엎드린 모습을 잠깐 보여 줌 (임시 값)
     [Tooltip("날아갔다가 일어선 뒤 피해를 받지 않는 시간 (초)")]
     public float knockSafeAfter = 1f;
 
@@ -52,7 +52,7 @@ public class PlayerVitals : MonoBehaviour
     // 쓰러짐 동작의 길이 (초). 클립 길이와 같음 (KnockdownClipSetup)
     public const float KnockTime = 1f;     // 날아가서 눕기까지
     public const float GetUpTime = 0.8f;
-    public const float DieTime = 1f;       // 서서 맞아 쓰러짐
+    public const float DieTime = 2f;       // 서서 맞아 앞으로 엎어짐
     public const float DownDieTime = 0.6f; // 날아간 뒤 그대로 숨짐
 
     /// <summary>날아가거나 일어나는 중. 조작을 받지 않음. 날아가다 체력이 다하면 쓰러진 채로 계속 참</summary>
