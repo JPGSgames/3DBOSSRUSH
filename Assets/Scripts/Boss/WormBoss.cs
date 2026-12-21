@@ -70,6 +70,8 @@ public class WormBoss : MonoBehaviour
     public bool Stunned { get; private set; }
     /// <summary>true인 동안은 서 있는 자세(지진 충격파 패턴)여도 경직 게이지를 지우지 않고 계속 채움</summary>
     [System.NonSerialized] public bool keepStun;
+    // 매우 어려움: 기절에서 깨어난 뒤 다시 땅속으로 들어갈 때까지 경직 게이지가 오르지 않음
+    bool _stunImmune;
     /// <summary>기절 게이지 (0~1). 기절 중에는 남은 기절 시간</summary>
     /// <summary>경직 게이지가 가득 찼는지 (충격파 패턴이 끊기고 쓰러질 때)</summary>
     public bool StunFull => _stunGauge >= StunThreshold - 0.01f;
@@ -276,6 +278,7 @@ public class WormBoss : MonoBehaviour
         Target.Damaged += OnDamaged;
         Target.Restored += OnRestored;
         Target.Struck += OnStruck;
+        Target.StruckShare += OnStruckShare;
         Difficulty.Changed += ApplyScale;
     }
 
@@ -284,6 +287,7 @@ public class WormBoss : MonoBehaviour
         Target.Damaged -= OnDamaged;
         Target.Restored -= OnRestored;
         Target.Struck -= OnStruck;
+        Target.StruckShare -= OnStruckShare;
         Difficulty.Changed -= ApplyScale;
     }
 
@@ -376,15 +380,23 @@ public class WormBoss : MonoBehaviour
     // ───────────────────────── 기절 ─────────────────────────
 
     // 쫓아다니는 동안 맞은 공격(막힌 것 포함)이 기절 게이지를 채움
+    void OnStruckShare(float share)
+    {
+        if (_stunImmune || (Path == null && !keepStun) || Stunned || ridden || Target.IsDead || share <= 0f) return;
+        _stunGauge = Mathf.Min(StunThreshold, _stunGauge + StunThreshold * share);
+    }
+
     void OnStruck(int damage)
     {
-        if ((Path == null && !keepStun) || Stunned || ridden || Target.IsDead) return;
+        if (_stunImmune || (Path == null && !keepStun) || Stunned || ridden || Target.IsDead) return;
         _stunGauge = Mathf.Min(StunThreshold, _stunGauge + damage);
     }
 
     void UpdateStun(float dt)
     {
         if (Target.IsDead) { Target.stunShare = -1f; return; }
+        // 땅속으로 들어갔으면(또는 서 있는 자세로 바뀌면) 다시 경직 게이지가 오름
+        if (_stunImmune && (Path == null || _points[0].y < Ground - 0.3f)) _stunImmune = false;
         if (Path == null)
         {
             // 충격파 패턴 중: 경직 게이지를 그대로 보여 주고 계속 채움 (쓰러지지는 않음)
@@ -448,6 +460,7 @@ public class WormBoss : MonoBehaviour
     {
         // 깨어나며 든 고개 그대로 길을 만듦 (든 고개가 바닥으로 튀지 않게)
         _stunLeft = 0f;
+        _stunImmune = Difficulty.VeryHard;
         Voice("Boss_Wake");
         StunPose();
         Stunned = false;
@@ -664,6 +677,9 @@ public class WormBoss : MonoBehaviour
     void OnRestored()
     {
         keepStun = false; // 충격파 도중에 다시 시작해도 기절 게이지가 넘어가지 않게
+        _stunGauge = _stunLeft = 0f;
+        Stunned = false;
+        _stunImmune = false;
         _recoil = _recoilVelocity = 0f;
         Sfx.Stop("Boss_Death");
         Hush(); // 지르던 소리가 다시 시작한 뒤까지 이어지지 않게

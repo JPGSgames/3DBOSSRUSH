@@ -33,7 +33,7 @@ public class AcidShot : MonoBehaviour
         shot._poisonDamage = poisonDamage;
         shot._poisonTime = poisonTime;
         shot._hitRadius = size * 0.5f + 0.7f;
-        shot._puddleRadius = size * 0.95f;
+        shot._puddleRadius = 2.6f * 0.95f;   // 웅덩이는 투사체 크기와 상관없이 그대로 (전에 정한 크기)
         shot._puddleTime = puddleTime;
         var r = go.GetComponent<Renderer>();
         r.sharedMaterial = SharedMaterial();
