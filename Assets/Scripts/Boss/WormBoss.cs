@@ -179,7 +179,7 @@ public class WormBoss : MonoBehaviour
     float _stunGauge, _stunLeft;
 
     // 기절 모션: 정해진 자세 없이, 몸은 마디 사이 거리를 지키며 중력으로 털썩 쓰러짐(쫓다 죽을 때와 같은 점 · 막대 방식).
-    // 누운 모양은 쓰러진 대로이고, 그 위에 코드로 움직임을 얹음: 약한 꿈틀거림, 일어나려다 털썩, 깨어나며 고개 들기.
+    // 누운 모양은 쓰러진 대로이고, 자리를 잡으면 깨어나기 직전까지 가만히 있음 (올라타 머리까지 기어오를 수 있게).
     // 땅속 마디는 지나온 길 위에 남아 있다가, 앞 몸이 당기는 만큼(+ 천천히 기어 나오는 만큼) 구멍 밖으로 끌려 나옴
     readonly float[] _stunPath = new float[MaxJoints];     // 땅속 마디가 길 위에서 시작하는 자리 (-1 = 땅 위)
     readonly float[] _stunExit = new float[MaxJoints];     // 땅속 마디가 구멍 입구에 닿는 길 위의 자리
@@ -187,14 +187,12 @@ public class WormBoss : MonoBehaviour
     float _reel, _reelSpeed;    // 땅속 몸이 길을 따라 끌려 나온 거리와 기본 속도
     float _crawl;               // 쓰러진 몸이 제 몸 방향으로 미끄러져 땅속 몸을 끌어내는 속도 (m/s)
     float _lie;                 // 0 = 길을 따라 움직이는 방향, 1 = 누운 몸 방향 (기절 · 깨어남 때 뼈가 한 번에 돌지 않게 섞음)
-    float _writheSeed;          // 꿈틀거림이 매번 같지 않게
-    float _lastStunT;
-    const float StunReelTime = 2.5f; // 쓰러진 몸이 미끄러지며 땅속 몸을 끌어내는 시간 (초)
+    const float StunReelTime = 1.8f; // 쓰러진 몸이 미끄러지며 땅속 몸을 끌어내는 시간 (초)
+    const float StunSettleTime = 2.2f; // 이때부터 깨어나기 직전까지 몸이 멈춤 (초, 임시 값)
     const float StunMaxSpeed = 9f;   // 쓰러지는 마디가 가장 빨리 움직이는 속도 (m/s, 크기 배율을 곱함)
-    const float StunDropAt = 4.68f / 8f; // 일어나려다 털썩 쓰러지는 때 (기절 시간에 대한 비율, 임시 값)
-    const float StunLiftHeight = 2.2f;   // 일어나려 할 때 머리가 드는 높이 (m, 크기 배율을 곱함, 임시 값)
-    const float StunLiftLength = 5f;     // 일어나려 할 때 함께 드는 앞 몸 길이 (m, 크기 배율을 곱함, 임시 값)
-    const float StunWriggle = 0.35f;     // 누워서 꿈틀거리는 폭 (몸 반지름에 대한 비율, 임시 값)
+    const float StunWakeTime = 1f;       // 깨어나기 전 고개를 드는 시간 (초)
+    const float StunLiftHeight = 1.5f;   // 깨어나며 머리가 드는 높이 (m, 크기 배율을 곱함, 임시 값)
+    const float StunLiftLength = 5f;     // 깨어나며 함께 드는 앞 몸 길이 (m, 크기 배율을 곱함, 임시 값)
     Transform[] _stars;
     Material _starMaterial;
     Mesh _starMesh;
@@ -425,7 +423,6 @@ public class WormBoss : MonoBehaviour
         roar = 1f; // 비명: 눈을 부릅뜸
         Hush();
         Voice("Boss_Stun");
-        _lastStunT = 0f;
         _hole.Dust(6, 4f, 1.5f, 3f, _points[0]);
 
         // 넘어지는 쪽: 머리가 가던 쪽 (누운 모양은 정하지 않고 쓰러진 대로 둠)
@@ -437,7 +434,6 @@ public class WormBoss : MonoBehaviour
         float topple = Mathf.Clamp01((_points[0].y - Ground) / (6f * scale));
         if (Physics.SphereCast(_points[0], bodyRadius, go, out RaycastHit wall, 6f * scale, ~0, QueryTriggerInteraction.Ignore) && IsStunObstacle(wall.collider))
             topple *= Mathf.Clamp01(wall.distance / (6f * scale));
-        _writheSeed = Random.value * 10f;
 
         // 땅 위 마디: 가던 쪽으로 조금 밀려 나가고, 머리는 비명과 함께 앞 위로 휙 젖혀졌다가 앞으로 넘어짐
         // 땅속 마디: 지나온 길 위에 남아 있다가 앞 몸이 당기는 만큼 구멍 입구로 끌려 나옴
@@ -490,30 +486,28 @@ public class WormBoss : MonoBehaviour
 
     /// <summary>
     /// 기절한 동안의 몸: 마디 사이 거리를 지키며 중력으로 털썩 쓰러져 쓰러진 모양 그대로 누움.
-    /// 누운 뒤에는 약하게 꿈틀거리고, 한 번 앞 몸을 들어 일어나려다 털썩 쓰러지고, 깨어날 때 고개를 듦.
-    /// 땅속 몸은 앞 몸이 당기는 만큼 구멍에서 끌려 나옴
+    /// 자리를 잡으면(StunSettleTime) 깨어나기 직전까지 멈춰 있어 올라탈 수 있고, 깨어나기 직전에 고개를 듦.
+    /// 땅속 몸은 쓰러진 몸이 당기는 만큼 구멍에서 끌려 나옴
     /// </summary>
     void StunStep(float dt)
     {
         float t = StunElapsed;
-        // 일어나려다 털썩 쓰러지는 순간 먼지
-        float drop = stunTime * StunDropAt;
-        if (_lastStunT < drop && t >= drop) Sfx.At("Boss_BodyFall", _points[0], 1f, 0.82f);
-        if (_lastStunT < drop && t >= drop) _hole.Dust(6, 4f * scale, 1.5f, 3f, new Vector3(_points[0].x, Ground + 0.3f, _points[0].z));
-        _lastStunT = t;
+        float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(stunTime - StunWakeTime, stunTime, t));
+        // 누운 동안은 가만히 (매달려 머리까지 기어오를 수 있게)
+        if (t >= StunSettleTime && rise <= 0f)
+        {
+            for (int i = 0; i < _count; i++) _last[i] = _points[i];
+            return;
+        }
 
         float floor = Ground + bodyRadius * 0.95f;
         float gravity = 16f * Mathf.Max(1f, scale);
-        // 처음엔 털썩 쓰러지게 덜 붙잡고, 누운 뒤엔 출렁이지 않게 더 붙잡음
-        float keep = Mathf.Pow(t < 1.2f ? 0.6f : 0.2f, dt);
-        float rise = StunRise(t);
+        // 처음엔 털썩 쓰러지게 덜 붙잡고, 자리를 잡아 갈 때는 출렁이지 않게 더 붙잡음
+        float keep = Mathf.Pow(t < 1.2f ? 0.6f : 0.05f, dt);
         float liftLength = StunLiftLength * scale;
         float liftHeight = StunLiftHeight * scale;
-        // 꿈틀거림: 누운 뒤 서서히 시작해 약해짐. 일어나려 할 때는 더 크게
-        float wriggle = StunWriggle * bodyRadius * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.2f, 2.2f, t))
-            * Mathf.Lerp(1f, 0.5f, t / Mathf.Max(0.01f, stunTime)) * (1f + 1.5f * rise);
 
-        // 1. 땅 위 마디: 이어받은 움직임 + 중력, 그리고 몸을 드는 힘 · 꿈틀거림
+        // 1. 땅 위 마디: 이어받은 움직임 + 중력, 깨어날 때는 고개를 드는 힘
         for (int i = 0; i < _count; i++)
         {
             if (_buried[i]) continue;
@@ -534,19 +528,6 @@ public class WormBoss : MonoBehaviour
             float front = Mathf.Clamp01(1f - _offset[i] / liftLength);
             float want = floor + rise * front * front * liftHeight;
             if (_points[i].y < want) _points[i].y = Mathf.Lerp(_points[i].y, want, 1f - Mathf.Exp(-5f * dt));
-
-            // 몸을 따라 흐르는 옆 물결 (닿은 바닥 위에서만)
-            if (wriggle > 0f && _points[i].y < floor + bodyRadius)
-            {
-                Vector3 along = i + 1 < _count ? _points[i] - _points[i + 1] : _points[i - 1] - _points[i];
-                Vector3 side = Vector3.Cross(Vector3.up, along);
-                if (side.sqrMagnitude > 1e-4f)
-                {
-                    float phase = _writheSeed - _offset[i] * 0.35f / Mathf.Max(0.5f, scale);
-                    float wave = Mathf.Sin(t * 2.3f + phase) - Mathf.Sin((t - dt) * 2.3f + phase);
-                    _points[i] += side.normalized * (wave * wriggle);
-                }
-            }
         }
 
         // 2. 땅속 마디: 길을 따라 구멍 쪽으로. 앞 몸이 당겨 늘어난 만큼만 나옴 (밀어 올리면 앞 몸이 공중으로 솟구침)
@@ -604,16 +585,6 @@ public class WormBoss : MonoBehaviour
             _hole.Dust(3, 3f * scale, 1.2f, 2.5f, new Vector3(_points[i].x, Ground + 0.3f, _points[i].z));
         }
     }
-
-    /// <summary>앞 몸을 드는 정도 (0~1): 일어나려고 천천히 들었다가 털썩(StunDropAt에 놓음), 깨어나기 직전에 다시 고개를 듦</summary>
-    float StunRise(float t)
-    {
-        float drop = stunTime * StunDropAt;
-        float struggle = t < drop ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(drop - 1.8f, drop - 0.4f, t)) : 0f;
-        float wake = 0.7f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(stunTime - 1f, stunTime, t));
-        return Mathf.Max(struggle, wake);
-    }
-
 
     // 기절한 머리 위를 도는 별
     void UpdateStars(float dt)
