@@ -285,11 +285,13 @@ public class WormBoss : MonoBehaviour
 
     // ───────────────────────── 상태 ─────────────────────────
 
-    /// <summary>땅속에 숨음 (등장 전)</summary>
-    public void Hide()
+    /// <summary>땅속에 숨음 (등장 전 · 지진 충격파). keepStun이면 쌓인 기절 게이지를 그대로 둠 (싸우는 도중)</summary>
+    public void Hide(bool keepStun = false)
     {
         if (!_ready) return;
+        float gauge = keepStun ? _stunGauge : 0f;
         LeavePath();
+        _stunGauge = gauge;
         extension = HiddenLength;
         curl = spin = roar = 0f;
         model.gameObject.SetActive(false);

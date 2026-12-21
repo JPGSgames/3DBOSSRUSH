@@ -624,7 +624,7 @@ public class WormChase : MonoBehaviour
         _quakeBurst = _quakeRoar = false;
         _speed = 0f;
         _crossings.Clear();
-        _boss.Hide();   // 길을 버리고 서 있는 동작으로 넘어감 (땅속에 숨음)
+        _boss.Hide(keepStun: true);   // 길을 버리고 서 있는 동작으로 넘어감 (땅속에 숨음)
     }
 
     void Quake(float dt)
