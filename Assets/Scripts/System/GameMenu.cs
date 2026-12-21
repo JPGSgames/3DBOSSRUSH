@@ -185,6 +185,7 @@ public class GameMenu : MonoBehaviour
             playerPosition = _player.transform.position,
             playerRotation = _player.transform.rotation,
             playerDamage = _vitals.DamageTaken,
+            difficulty = (int)Difficulty.Current,
         };
         if (_camera)
         {
@@ -199,6 +200,8 @@ public class GameMenu : MonoBehaviour
 
     void Restore(SaveData data)
     {
+        // 지렁이에 매달려 있으면 먼저 놓음 (보스를 되돌릴 때 다시 몸에 붙지 않게)
+        if (_player.TryGetComponent(out WormRider rider)) rider.LetGo(data.playerRotation);
         // CharacterController가 켜져 있으면 위치 이동이 무시될 수 있음
         var cc = _player.GetComponent<CharacterController>();
         cc.enabled = false;
@@ -274,7 +277,12 @@ public class GameMenu : MonoBehaviour
             return;
         }
         _cylinder.Locked = true;
-        _loading.Run(false, LoadingScreen.Once(() => Restore(data)), () =>
+        _loading.Run(false, LoadingScreen.Once(() =>
+        {
+            // 받은 피해는 저장한 난이도의 보스 체력 기준이므로 난이도부터 맞춤 (새 게임 · 다시 도전은 메뉴에서 고른 난이도 그대로)
+            if (System.Enum.IsDefined(typeof(Difficulty.Level), data.difficulty)) Difficulty.Current = (Difficulty.Level)data.difficulty;
+            Restore(data);
+        }), () =>
         {
             _cylinder.Locked = false;
             SetScreen(Screen_.Playing);

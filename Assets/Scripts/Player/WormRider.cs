@@ -362,8 +362,18 @@ public class WormRider : MonoBehaviour
         Place();
     }
 
-    /// <summary>내려옴: 몸 밖으로 비켜 서고, velocity로 튀어 나감</summary>
-    void Detach(Vector3 velocity)
+    /// <summary>새 게임 · 불러오기: 튀어 나가는 동작 없이 바로 놓음. 놓지 않으면 되돌린 자리에서 다시 지렁이 몸으로 끌려감</summary>
+    /// <param name="facing">되돌릴 몸의 방향 (기울었던 자세에서 천천히 바로 서지 않게)</param>
+    public void LetGo(Quaternion facing)
+    {
+        Leaving = Leave.None;
+        if (!Riding) return;
+        Detach(Vector3.zero, false);
+        LeaveRotation = facing;
+    }
+
+    /// <summary>내려옴: 몸 밖으로 비켜 서고, velocity로 튀어 나감 (launch가 false면 그 자리에 놓기만 함)</summary>
+    void Detach(Vector3 velocity, bool launch = true)
     {
         EndBlast();
         if (_gun) _gun.holstered = _gun.clinging = false;
@@ -386,6 +396,7 @@ public class WormRider : MonoBehaviour
         transform.SetPositionAndRotation(at, Quaternion.LookRotation(forward, Vector3.up));
         _cc.enabled = true;
         _mover.riding = false;
+        if (!launch) return;
         if (Leaving == Leave.Jump) Sfx.Play("Player_Jump");
         _mover.Launch(velocity, Leaving != Leave.None ? 0.3f : 0f);   // 지렁이를 본 채 뒤로 날아감. 이동 키를 누르면 잠시 뒤 그쪽으로 돎
     }
