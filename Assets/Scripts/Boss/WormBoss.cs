@@ -70,9 +70,9 @@ public class WormBoss : MonoBehaviour
     public bool Stunned { get; private set; }
     /// <summary>true인 동안은 서 있는 자세(지진 충격파 패턴)여도 경직 게이지를 지우지 않고 계속 채움</summary>
     [System.NonSerialized] public bool keepStun;
+    /// <summary>기절 게이지가 가득 찼고 머리가 땅 위에 나와 있어 바로 쓰러질 수 있음 (땅속이면 나올 때까지 기다림)</summary>
+    public bool StunReady => _stunGauge >= StunThreshold && _points[0].y > Ground + bodyRadius;
     /// <summary>기절 게이지 (0~1). 기절 중에는 남은 기절 시간</summary>
-    /// <summary>경직 게이지가 가득 찼는지 (충격파 패턴이 끊기고 쓰러질 때)</summary>
-    public bool StunFull => _stunGauge >= StunThreshold - 0.01f;
     public float StunShare => Stunned ? _stunLeft / Mathf.Max(0.01f, stunTime) : _stunGauge / Mathf.Max(1f, StunThreshold);
 
     /// <summary>몸부림치는 정도 (0~1). 올라탄 플레이어를 떨어뜨리려 함 (WormRider가 움직임)</summary>
@@ -400,7 +400,7 @@ public class WormBoss : MonoBehaviour
         }
         // 게이지가 차도 머리가 땅 위에 나와 있어야 쓰러짐 (땅속이면 나올 때까지 기다림)
         // 게이지는 줄지 않고 쌓이기만 함 (기절하면 비워짐)
-        else if (_stunGauge >= StunThreshold && _points[0].y > Ground + bodyRadius) Stun();
+        else if (StunReady) Stun();
         Target.stunShare = StunShare;
         Target.stunned = Stunned;
     }

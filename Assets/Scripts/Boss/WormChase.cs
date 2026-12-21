@@ -632,8 +632,9 @@ public class WormChase : MonoBehaviour
 
     void Quake(float dt)
     {
-        // 경직 게이지가 가득 차면 패턴이 끊기고 쓰러짐 (길로 돌아가면 머리가 땅 위라 곧바로 기절)
-        if (_boss.StunFull)
+        // 경직 게이지가 가득 차면 패턴이 끊기고 쓰러짐 (길로 돌아가면 머리가 땅 위라 곧바로 기절).
+        // 땅속에 숨은 동안 끊으면 몸이 다시 켜지지 않아 보스가 안 보이므로, 머리가 솟아 나온 뒤에만 끊음
+        if (_boss.StunReady)
         {
             _boss.roar = 0f;
             DiveHome();
