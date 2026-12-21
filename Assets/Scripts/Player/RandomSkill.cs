@@ -79,6 +79,12 @@ public class RandomSkill : MonoBehaviour
     float _messageUntil;
     Color _messageColor = Color.white;
 
+    // 뽑기 연출 (QSkillReveal). 효과를 결과가 멈춘 뒤에 낼 때는 그때까지 기다림
+    QSkillReveal _reveal;
+    System.Action _pending;
+    float _pendingAt;
+    bool _quietResult;   // 뽑기 연출이 결과를 알리는 동안: 위쪽 결과 글자만 띄우지 않음 (거부 안내는 그대로)
+
     // 보스 회복 진행 상태
     float _healElapsed;
     bool _healing;
@@ -102,6 +108,7 @@ public class RandomSkill : MonoBehaviour
         _beam = GetComponent<BeamSkill>();
         if (_beam != null && !_beam.enabled) _beam = null;   // 빔을 만들지 못했으면 회복만 나옴
         if (_beam) _beam.useOwnKey = false;
+        _reveal = QSkillReveal.Of(gameObject);
     }
 
     void OnDestroy()
@@ -115,6 +122,14 @@ public class RandomSkill : MonoBehaviour
         if (_healing) UpdateHeal();
 
         if (GameMenu.IsOpen || Time.timeScale <= 0f) return;
+        if (_pending != null)
+        {
+            // 결과가 멈출 때까지 기다린 효과. 그동안은 Q를 받지 않음. 그사이 쓰러지면 나가지 않음
+            if (Time.unscaledTime < _pendingAt) return;
+            var waited = _pending;
+            _pending = null;
+            if (_vitals == null || !_vitals.IsDead) RunEffect(waited);
+        }
         var kb = Keyboard.current;
         if (kb != null && kb[sniperTestKey].wasPressedThisFrame)
         {
@@ -170,18 +185,53 @@ public class RandomSkill : MonoBehaviour
         float pick = Random.value * (beam + bossHeal + playerHeal + decoy + elemental + stop + sniper + ammo);
         // 무엇이 나오든 실린더를 돌리는 소리로 시작 (탄환 스킬은 그 소리에 실린더가 들어 있음)
         if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop + sniper) Sfx.Play("Skill_Roll");
+        QSkillReveal.Result result;
+        string label;
+        System.Action effect;
         if (pick < beam)
         {
-            Announce("스킬: 빔", new Color(1f, 0.55f, 0.95f));
-            _beam.StartBeam();
+            result = QSkillReveal.Result.Beam;
+            label = "빔";
+            effect = StartBeam;
         }
-        else if (pick < beam + bossHeal) StartHeal(false);
-        else if (pick < beam + bossHeal + playerHeal) StartHeal(true);
-        else if (pick < beam + bossHeal + playerHeal + decoy) StartDecoy();
-        else if (pick < beam + bossHeal + playerHeal + decoy + elemental) StartElemental();
-        else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop) StartTimeStop();
-        else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop + sniper) StartSniper();
-        else StartAmmo();
+        else if (pick < beam + bossHeal) { result = QSkillReveal.Result.BossHeal; label = "보스 회복"; effect = () => StartHeal(false); }
+        else if (pick < beam + bossHeal + playerHeal) { result = QSkillReveal.Result.PlayerHeal; label = "체력 회복"; effect = () => StartHeal(true); }
+        else if (pick < beam + bossHeal + playerHeal + decoy) { result = QSkillReveal.Result.Decoy; label = "환영 분신"; effect = StartDecoy; }
+        else if (pick < beam + bossHeal + playerHeal + decoy + elemental) { result = QSkillReveal.Result.Elemental; label = "속성 탄환"; effect = StartElemental; }
+        else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop) { result = QSkillReveal.Result.TimeStop; label = "시간 정지"; effect = StartTimeStop; }
+        else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop + sniper) { result = QSkillReveal.Result.Sniper; label = "저격총"; effect = StartSniper; }
+        else
+        {
+            int amount = RollAmmo();
+            result = amount > 0 ? QSkillReveal.Result.AmmoUp : QSkillReveal.Result.AmmoDown;
+            label = amount > 0 ? "탄환 +" + amount : "탄환 " + amount;
+            effect = () => StartAmmo(amount);
+        }
+
+        // 뽑힌 순간의 연출 (위쪽 반원 룰렛 휠). 효과는 휠이 결과에 멈출 때 나감
+        if (_reveal != null)
+        {
+            _reveal.Play(result, label);
+            _pending = effect;
+            _pendingAt = Time.unscaledTime + _reveal.land;
+        }
+        else RunEffect(effect);
+    }
+
+    void RunEffect(System.Action effect)
+    {
+        _quietResult = _reveal != null;   // 휠이 위쪽 결과 글자 자리를 덮어서, 휠 아래 이름표가 대신함
+        try { effect(); }
+        finally { _quietResult = false; }
+    }
+
+    // ───────────────────────── 빔 ─────────────────────────
+
+    void StartBeam()
+    {
+        if (_beam == null || !_beam.CanBegin) return;   // 기다리는 사이에 빔을 쓸 수 없게 됨
+        Announce("스킬: 빔", new Color(1f, 0.55f, 0.95f));
+        _beam.StartBeam();
     }
 
     // ───────────────────────── 저격총 ─────────────────────────
@@ -197,11 +247,12 @@ public class RandomSkill : MonoBehaviour
 
     // ───────────────────────── 탄환 증가 · 감소 ─────────────────────────
 
-    void StartAmmo()
+    // -6 ~ +6, 0은 나오지 않음 (13개 중 0을 뺀 12가지가 같은 확률). 연출에 보여 주려고 미리 뽑음
+    static int RollAmmo() => Random.Range(1, 7) * (Random.value < 0.5f ? 1 : -1);
+
+    void StartAmmo(int amount)
     {
         var gun = GetComponent<PlayerGun>();
-        // -6 ~ +6, 0은 나오지 않음 (13개 중 0을 뺀 12가지가 같은 확률)
-        int amount = Random.Range(1, 7) * (Random.value < 0.5f ? 1 : -1);
         // 탄환 +6이 나오면 재장전을 취소하고 바로 받음
         if (gun != null && amount == 6 && gun.IsReloading) gun.CancelReload();
         if (gun != null) gun.AddAmmo(amount);
@@ -353,6 +404,8 @@ public class RandomSkill : MonoBehaviour
     public void ResetState()
     {
         if (_healing) EndHeal(false);
+        _pending = null;
+        if (_reveal != null) _reveal.Stop();
         _nextReady = 0f;
         _cooldownUntil = 0f;
         _messageUntil = 0f;
@@ -464,10 +517,17 @@ public class RandomSkill : MonoBehaviour
     void Deny(string text, Color color)
     {
         Sfx.Play("Skill_Denied");
-        Announce(text, color);
+        ShowMessage(text, color);
     }
 
+    /// <summary>뽑힌 결과 글자. 뽑기 연출이 있으면 그 이름표가 대신해서 띄우지 않음</summary>
     void Announce(string text, Color color)
+    {
+        if (_quietResult) return;
+        ShowMessage(text, color);
+    }
+
+    void ShowMessage(string text, Color color)
     {
         _message = text;
         _messageColor = color;
