@@ -99,17 +99,27 @@ Shift 달리기가 달리기 클립의 배속으로만 보여 만든 전용 클�
 
 ## 맞음 · 쓰러짐 클립 (`C_down.fbx`)
 
-`C.fbx`가 GitHub 파일 한도(100 MB)에 가까워, 뼈대만 든 작은 파일에 따로 둡니다. c-unity의 `Tools/gunrun/build_knock.py newmodel src=source/C_new.fbx down=<경로>`로 만들고, `Tools ▸ Player ▸ Set Up Knockdown Clips`(`KnockdownClipSetup.cs`)로 `C.controller`에 연결합니다. 임포터의 `preserveHierarchy`가 꺼지면 뼈 경로가 어긋납니다(설정 도구가 켜고 검사함). `C.fbx`를 다시 내보낼 때는 지금처럼 `build_aim2.py`를 쓰면 됩니다.
+`C.fbx`가 GitHub 파일 한도(100 MB)에 가까워, 뼈대만 든 작은 파일에 따로 둡니다. c-unity의 `Tools/gunrun/build_death.py newmodel src=source/C_new.fbx down=<경로>`로 만들고(`Death`만 이 파일의 표로 만들고 나머지 넷은 `build_knock.py` 그대로), `Tools ▸ Player ▸ Set Up Knockdown Clips`(`KnockdownClipSetup.cs`)로 `C.controller`에 연결합니다. 임포터의 `preserveHierarchy`가 꺼지면 뼈 경로가 어긋납니다(설정 도구가 켜고 검사함). `C.fbx`를 다시 내보낼 때는 지금처럼 `build_aim2.py`를 쓰면 됩니다.
 
 | 클립 | 프레임 (60fps) | 내용 |
 |---|---|---|
 | `KnockAway` | 60 (1초) | 맞고 뒤로 넘어가 날아가 왼팔꿈치로 받치며 눕기. 몸은 제자리이고, 뒤로 가는 거리는 코드(`SimplePlayerMover.KnockPath`)가 옮김 |
 | `GetUp` | 48 (0.8초) | 일어나 앉고 한 무릎을 거쳐 대기의 첫 자세로 |
-| `Death` | 60 (1초) | 서서 맞아 무릎을 꿇고 왼쪽으로 쓰러짐 |
+| `Death` | 120 (2초) | 서서 맞아 앞으로 엎어짐: 멈칫 → 무릎이 꺾이며 휘청 → 무릎으로 털썩 → 총 든 손이 짚었다 꺾이며 가슴 · 머리 순으로 엎어짐 → 엎드린 채 총 든 팔을 앞으로 뻗고 왼팔은 몸 옆. 엎드리면 큰 챙이 바닥에 세로로 박히지 않게 모자(`hat-root`)가 뒤로 젖혀짐(이 클립만 `hat-root`를 움직임). 아래 "사망 쓰러짐 (2026-12-21)" |
 | `DownDie` | 36 (0.6초) | 날아간 뒤 체력이 다함: 받치던 팔이 풀려 눕기 |
 | `Flinch` | 24 (0.4초) | 작은 공격. 0프레임(대기 자세)과의 차이만 허리 위에 더함 |
 
 - 큰 공격과 작은 공격: 돌진(`WormBoss.strike` > 1), 그리고 머리가 땅에서 솟은 직후 그 자리 근처의 접촉(`WormBoss.Erupt`)이 큰 공격입니다.
+
+### 사망 쓰러짐 (2026-12-21)
+
+이전 `Death`(무릎 꿇고 옆으로, 1초)가 뻣뻣하고 리듬이 빠르고 일정하다는 지적으로 다시 만들었습니다(의도 `docs/intent/death-collapse.md`). 핵심 자세는 정지 시안 중 사용자가 고른 것(엎드린 마지막 자세 C)이고, 리듬은 한 번 더 고쳤습니다.
+
+- **자세**: `build_death.py`의 `DEATH_C` 표(30 fps 한 줄씩, 손으로 씀). 무릎이 바닥을 파고들지 않게 무릎을 축으로 골반이 넘어가는 경로를 씁니다.
+- **리듬**: 표를 한 줄씩 재생하면 온몸이 함께 멈췄다 출발해 단계적으로 보였습니다. 그래서 `WARP`(새 프레임마다 표의 어느 순간을 보일지 손으로 쓴 간격표)로 빠르기를 바꾸고, 부위마다 골반보다 조금 늦게 따라오게 했습니다(`LAG`: 가슴 0.4줄, 머리 1, 총 든 팔 0.8, 왼팔 1.3, 모자 1.6). 줄 사이는 Catmull-Rom으로 잇고, 회전은 쿼터니언으로 잇습니다(고개가 앞으로 90° 가까이 숙여지면 각도 값이 크게 뛰므로).
+- **길이**: 2초(120프레임). `PlayerVitals.DieTime` = 2, `KnockdownClipSetup`의 `Death` = 120프레임. 다시 도전 화면은 `downTime` 2.6초(엎드린 모습을 잠깐 보여 줌, 임시 값).
+- **다른 네 클립**: 다시 내보냈지만 이전 파일과 키 값이 같습니다(가장 큰 차이 `hat-root` 쿼터니언 0.0007).
+- **미리보기**: `build_death.py ... stills out=<폴더> [frames=0,30,60]`(앞옆 · 뒤 · 옆 시점). `keys`를 더하면 핵심 자세만, `take1`을 더하면 표를 한 줄씩 재생한 첫 버전을 봅니다. `speeds`는 프레임마다 골반 · 머리 · 손이 움직인 거리를 적습니다.
 
 ## 재장전 클립 (`C_reload.fbx`)
 

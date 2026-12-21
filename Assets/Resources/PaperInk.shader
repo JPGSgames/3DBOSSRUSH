@@ -79,5 +79,25 @@ Shader "Hidden/PaperInk"
             float4 frag(v2f i) : SV_Target { return tex2D(_MainTex, i.uv); }
             ENDCG
         }
+
+        // 4: 그림 (리볼버 그림 · 찍어 둔 게임 화면). 흑백으로 바래기 · 대비 · 알파 무시를 고를 수 있음
+        Pass
+        {
+            Blend One OneMinusSrcAlpha
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            float _Gray, _Contrast, _Opaque;
+            float4 frag(v2f i) : SV_Target
+            {
+                float4 c = tex2D(_MainTex, i.uv);
+                float l = dot(c.rgb, float3(0.299, 0.587, 0.114));
+                c.rgb = lerp(c.rgb, l.xxx, _Gray);
+                c.rgb = saturate((c.rgb - 0.5) * _Contrast + 0.5) * i.color.rgb;
+                float a = lerp(c.a, 1.0, _Opaque) * i.color.a;
+                return float4(c.rgb * a, a);
+            }
+            ENDCG
+        }
     }
 }

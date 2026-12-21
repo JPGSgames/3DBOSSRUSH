@@ -168,9 +168,11 @@ public class Shockwave : MonoBehaviour
         if (distance > _radius + _width * 0.5f || distance < _previous - _width * 0.5f) return;
         _hitDone = true;
         // 땅에 있으면(서 있거나 슬라이딩 · 달리기) 무조건 맞고, 점프로 벽 높이보다 높이 떠 있어야 피함
-        float feet = 0f;
+        // 플레이어 위치는 발이 아니라 몸 한가운데라, 발 높이는 충돌체 바닥에서 잼
+        float feet = 0f, sole = _player.position.y;
+        if (_player.TryGetComponent(out CharacterController body)) sole += body.center.y - body.height * 0.5f;
         if (Physics.Raycast(_player.position + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 8f, ~0, QueryTriggerInteraction.Ignore))
-            feet = Mathf.Max(0f, _player.position.y - hit.point.y);
+            feet = Mathf.Max(0f, sole - hit.point.y);
         bool jumped = _mover && _mover.Airborne && feet > _height * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(StartRadius, StartRadius + RiseDistance, _radius)) * 0.75f;
         if (jumped) return;
         Vector3 away = d.sqrMagnitude > 0.01f ? d.normalized : Vector3.forward;

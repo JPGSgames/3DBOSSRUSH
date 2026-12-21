@@ -13,7 +13,7 @@ public sealed partial class PaperCanvas
     public const float W = 1280f, H = 720f;
     const float Tau = Mathf.PI * 2f;
 
-    enum Pass { Ink, Cut, Type, Present }
+    enum Pass { Ink, Cut, Type, Present, Image }
 
     /// <summary>x' = a·x + c·y + e, y' = b·x + d·y + f</summary>
     struct Affine { public float a, b, c, d, e, f; }
@@ -71,6 +71,7 @@ public sealed partial class PaperCanvas
         Font.textureRebuilt -= OnFontRebuilt;
         foreach (var material in new[] { _ink, _black, _bold })
             if (material) Object.Destroy(material);
+        DisposeImages();
         if (_mesh) Object.Destroy(_mesh);
         if (_target) { _target.Release(); Object.Destroy(_target); }
         _commands?.Dispose();
@@ -377,13 +378,17 @@ public sealed partial class PaperCanvas
     // ───────────────────────── 글자 ─────────────────────────
 
     /// <summary>한 줄 글자. y는 글자의 세로 가운데, align은 -1 왼쪽 · 0 가운데 · 1 오른쪽</summary>
-    public void Text(string text, float x, float y, float size, Color32 color, int align = -1, bool heavy = true)
+    public void Text(string text, float x, float y, float size, Color32 color, int align = -1, bool heavy = true) =>
+        Text(text, x, y, size, color, align, heavy ? UiTheme.Face.Black : UiTheme.Face.Bold);
+
+    /// <summary>글꼴을 골라 쓰는 한 줄 글자 (숫자는 UiTheme.Face.Display)</summary>
+    public void Text(string text, float x, float y, float size, Color32 color, int align, UiTheme.Face face)
     {
-        var font = UiTheme.FontOf(heavy ? UiTheme.Face.Black : UiTheme.Face.Bold);
+        var font = UiTheme.FontOf(face);
         if (!font || string.IsNullOrEmpty(text)) return;
         int px = Mathf.Clamp(Mathf.RoundToInt(size * Unit), 6, 160);
         font.RequestCharactersInTexture(text, px);
-        var material = heavy ? _black : _bold;
+        var material = TypeMaterial(face);
         material.mainTexture = font.material.mainTexture;
 
         float k = size / px, width = 0f;

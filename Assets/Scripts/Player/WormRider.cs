@@ -60,6 +60,9 @@ public class WormRider : MonoBehaviour
 
     /// <summary>지금 지렁이에 매달려 있음</summary>
     public bool Riding => _worm != null;
+    /// <summary>매달리기 직전에 서 있던 자리 · 방향. 매달린 채 저장할 때 씀 (불러오면 지렁이는 처음 자리로 돌아가 매달릴 몸이 없음)</summary>
+    public Vector3 GrabbedFrom => _fromPos;
+    public Quaternion GrabbedFacing => _fromRot;
     /// <summary>머리 위에 있음 (머리를 쏘면 피해가 들어감)</summary>
     public bool OnHead => Riding && _along <= headZone * Mathf.Max(0.1f, _worm.scale);
     /// <summary>머리에 총구를 대고 쏘는 중</summary>
@@ -136,6 +139,18 @@ public class WormRider : MonoBehaviour
         }
 
         if (GameMenu.IsOpen) return;
+        Ride(kb);
+        // 시간 정지 중에는 지렁이가 몸을 놓지 않아(Posed 없음) 기어간 만큼 여기서 직접 옮김
+        if (Frozen) Place();
+    }
+
+    /// <summary>시간 정지로 지렁이가 멈춰 있음</summary>
+    static bool Frozen => TimeStop.WorldScale <= 0f;
+    /// <summary>매달리는 데 드는 스태미나 (초당). 몸부림치면 더 들지만, 멈춰 있으면 몸부림도 없음</summary>
+    float GripCost => _worm.thrash > 0.3f && !Frozen ? thrashCost : gripCost;
+
+    void Ride(Keyboard kb)
+    {
         if (!_worm.Rideable || _mover.Dead || _mover.inputLocked)
         {
             Detach(Vector3.up * 2f);
@@ -197,7 +212,8 @@ public class WormRider : MonoBehaviour
         _crawled += new Vector2(Vector3.Dot(moved, transform.right), Vector3.Dot(moved, transform.up));
 
         // 몸부림: 가끔 크게 흔들어 떨어뜨리려 함 (기절해 있으면 안 함)
-        if (_worm.Stunned)
+        if (Frozen) { } // 멈춘 동안은 몸부림도 그대로 멈춤
+        else if (_worm.Stunned)
         {
             _thrashFor = 0f;
             _worm.thrash = Mathf.MoveTowards(_worm.thrash, 0f, 3f * dt);
@@ -222,8 +238,7 @@ public class WormRider : MonoBehaviour
         }
 
         // 매달리는 힘 = 스태미나
-        float cost = (_worm.thrash > 0.3f ? thrashCost : gripCost) * dt;
-        if (!_vitals.DrainStamina(cost))
+        if (!_vitals.DrainStamina(GripCost * dt))
         {
             StartLeaving(Leave.Fall);
             return;
@@ -253,8 +268,7 @@ public class WormRider : MonoBehaviour
         if (!OnHead) EndBlast();
         else
         {
-            float cost = (_worm.thrash > 0.3f ? thrashCost : gripCost) * dt;
-            if (!_vitals.DrainStamina(cost)) StartLeaving(Leave.Fall);
+            if (!_vitals.DrainStamina(GripCost * dt)) StartLeaving(Leave.Fall);
         }
         if (Riding) _worm.riderOnHead = OnHead;
     }
@@ -362,8 +376,18 @@ public class WormRider : MonoBehaviour
         Place();
     }
 
-    /// <summary>내려옴: 몸 밖으로 비켜 서고, velocity로 튀어 나감</summary>
-    void Detach(Vector3 velocity)
+    /// <summary>새 게임 · 불러오기: 튀어 나가는 동작 없이 바로 놓음. 놓지 않으면 되돌린 자리에서 다시 지렁이 몸으로 끌려감</summary>
+    /// <param name="facing">되돌릴 몸의 방향 (기울었던 자세에서 천천히 바로 서지 않게)</param>
+    public void LetGo(Quaternion facing)
+    {
+        Leaving = Leave.None;
+        if (!Riding) return;
+        Detach(Vector3.zero, false);
+        LeaveRotation = facing;
+    }
+
+    /// <summary>내려옴: 몸 밖으로 비켜 서고, velocity로 튀어 나감 (launch가 false면 그 자리에 놓기만 함)</summary>
+    void Detach(Vector3 velocity, bool launch = true)
     {
         EndBlast();
         if (_gun) _gun.holstered = _gun.clinging = false;
@@ -386,6 +410,7 @@ public class WormRider : MonoBehaviour
         transform.SetPositionAndRotation(at, Quaternion.LookRotation(forward, Vector3.up));
         _cc.enabled = true;
         _mover.riding = false;
+        if (!launch) return;
         if (Leaving == Leave.Jump) Sfx.Play("Player_Jump");
         _mover.Launch(velocity, Leaving != Leave.None ? 0.3f : 0f);   // 지렁이를 본 채 뒤로 날아감. 이동 키를 누르면 잠시 뒤 그쪽으로 돎
     }
