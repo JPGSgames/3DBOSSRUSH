@@ -49,6 +49,12 @@ public class Sfx : MonoBehaviour
     /// <summary>저격 조준 슬로모션(SniperSkill)의 소리 높이 배율. 1이면 그대로. "Sniper_"로 시작하는 소리는 바뀌지 않음</summary>
     public static float SlowPitch = 1f;
     static float Slow(string name) => name != null && name.StartsWith("Sniper_") ? 1f : SlowPitch;
+    /// <summary>저격 조준(SniperSkill 시안 3) 동안 다른 소리의 크기 배율. "Sniper_" 소리는 그대로</summary>
+    public static float Duck = 1f;
+    /// <summary>true인 동안 모든 소리를 멈춰 둠 (저격 시안 1: 쏜 순간 화면이 멈추는 동안). 풀리면 이어짐</summary>
+    public static bool Frozen;
+    static bool Own(string name) => name != null && name.StartsWith("Sniper_");
+    static float Ducked(string name) => Own(name) ? 1f : Duck;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Install()
@@ -166,7 +172,8 @@ public class Sfx : MonoBehaviour
         s.transform.position = at;
         s.clip = takes[pick];
         s.spatialBlend = placed ? 1f : 0f;
-        s.volume = Mathf.Clamp01(v.volume);
+        s.volume = Mathf.Clamp01(v.volume) * Ducked(name);
+        s.bypassListenerEffects = Own(name);   // 저격 소리는 조준 중 먹먹함(ListenerMuffle)을 받지 않음
         s.pitch = v.pitch * (v.world ? Mathf.Max(0.05f, _world) : 1f) * Slow(name);
         s.Play();
         if (v.world && _world <= 0f) Hold(v);   // 시간 정지 중에 맞은 보스는 풀린 뒤에 소리를 냄
@@ -241,7 +248,7 @@ public class Sfx : MonoBehaviour
             if (listener) _ear = listener.transform;
         }
         float dt = Time.unscaledDeltaTime;
-        bool paused = Time.timeScale <= 0f;   // 메뉴. 맞은 순간의 느려짐(0.05)은 멈춤이 아님
+        bool paused = Time.timeScale <= 0f || Frozen;   // 메뉴 · 저격 멈춤. 맞은 순간의 느려짐(0.05)은 멈춤이 아님
         if (!paused) _world = Mathf.MoveTowards(_world, TimeStop.Active ? 0f : 1f, dt / FreezeTime);
 
         foreach (var v in _voices)
@@ -256,9 +263,9 @@ public class Sfx : MonoBehaviour
             if (hold) continue;
             if (v.follow) v.source.transform.position = v.follow.position;
             v.source.pitch = v.pitch * (v.world ? Mathf.Max(0.05f, _world) : 1f) * Slow(v.name);
+            if (v.fade > 0f) v.volume -= v.fade * dt;
+            v.source.volume = Mathf.Clamp01(v.volume) * Ducked(v.name);
             if (v.fade <= 0f) continue;
-            v.volume -= v.fade * dt;
-            v.source.volume = Mathf.Clamp01(v.volume);
             if (v.volume <= 0f) End(v);
         }
 
@@ -284,7 +291,7 @@ public class Sfx : MonoBehaviour
             else
             {
                 if (l.wanted > 0f) l.source.transform.position = Vector3.Lerp(l.source.transform.position, l.at, 1f - Mathf.Exp(-12f * dt));
-                l.source.volume = Mathf.Clamp01(l.volume);
+                l.source.volume = Mathf.Clamp01(l.volume) * Duck;
                 l.source.pitch = Mathf.Lerp(l.source.pitch, l.pitch * (l.world ? Mathf.Max(0.05f, _world) : 1f) * SlowPitch, 1f - Mathf.Exp(-12f * dt));
             }
             l.wanted = l.score = 0f;

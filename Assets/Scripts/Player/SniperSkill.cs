@@ -8,9 +8,9 @@ using UnityEngine.InputSystem;
 ///  1. 변신: 리볼버에서 총열이 두 번 뻗고 조준경이 서고 카드 다섯 장이 부채처럼 펼쳐져 개머리가 됨 (0.6초).
 ///     모양과 움직임은 블렌더에서 만든 Resources/Weapons/SniperParts.fbx (Tools/Blender/build_sniper.py, 시안 B 카드)의 클립을 그대로 재생함.
 ///     부품은 리볼버의 COG 뼈에 붙어서 손 · 팔의 움직임을 그대로 따라감.
-///  2. 우클릭: 조준경. 화면은 둥근 렌즈 안만 보이고 바깥은 검게, 시간은 아주 느려짐(0.1배). 마우스는 원래 빠르기로 움직임.
-///     조준선이 0.4초 동안 흔들리다 멈추면 가운데 점이 반짝이며 격발 준비 (그 전 좌클릭은 무시). 5초 안에 안 쏘면 조준경이 풀림.
-///  3. 좌클릭: 한 발. 조준경 가운데(조준경 없이 쏘면 평소 조준점)로 나가 일반 탄의 5배 피해. 큰 총구 섬광 · 소염기 연기 ·
+///  2. 우클릭: 저격총을 눈으로 가져간 뒤 조준경. 화면은 둥근 렌즈 안만 보이고 바깥은 검게, 시간은 아주 느려짐(0.1배).
+///     마우스는 원래 빠르기로 움직임. 조준선이 흔들리다 멈추면 가운데 점이 반짝이며 격발 준비. 5초 안에 안 쏘면 조준경이 풀림.
+///  3. 좌클릭: 조준경이 준비됐을 때만 한 발 (조준경 없이 · 준비 전의 좌클릭은 무시). 조준경 가운데로 나가 일반 탄의 5배 피해. 큰 총구 섬광 · 소염기 연기 ·
 ///     총알이 지난 길을 따라 작아지는 소닉붐 링 (SniperShotFx), 묵직한 총소리, 강한 회전 흔들림. 쏘면 바로 3인칭으로 돌아와
 ///     잠깐 느려진 시간이 원래대로 풀림.
 ///  4. 쏘고 잠시 뒤 (또는 15초 동안 안 쏘면) 접혀서 리볼버로 돌아감.
@@ -31,8 +31,8 @@ public class SniperSkill : MonoBehaviour
 
     [Header("조준경 (임시 값)")]
     [Range(0.02f, 1f)] public float scopeTimeScale = 0.1f;
-    [Tooltip("조준경의 시야각 (도)")]
-    public float scopeFov = 12f;
+    [Tooltip("조준경의 시야각 (도). 평소 60°에서 17.3°면 약 3.8배")]
+    public float scopeFov = 17.3f;
     [Tooltip("우클릭 뒤 저격총을 눈으로 가져가는 시간 (실제 초). 어깨 너머로 다가가며 화면 가장자리가 조여 옴")]
     public float raiseTime = 0.45f;
     [Tooltip("눈을 댄 뒤 렌즈가 열리는 시간 (실제 초)")]
@@ -62,11 +62,38 @@ public class SniperSkill : MonoBehaviour
     [Range(0.05f, 1f)] public float shotTimeScale = 0.2f;
     public float shotRecover = 0.55f;
     [Tooltip("쏜 순간 화면이 튀어 오르는 각도 (도)")]
-    public float kickPitch = 4.5f;
+    public float kickPitch = 7f;
     [Tooltip("쏜 순간 화면이 기우는 각도 (도)")]
     public float kickRoll = 3f;
-    [Tooltip("조준경 없이 좌클릭했을 때 팔이 다 올라가길 기다리는 최대 시간 (초)")]
-    public float hipRaiseLimit = 0.3f;
+
+    [Header("몸으로 받는 반동 · 주변 반응 (임시 값)")]
+    [Tooltip("쏜 순간 C가 쏜 반대쪽으로 밀리는 거리 (m). 반 걸음쯤")]
+    public float recoilPush = 0.35f;
+    [Tooltip("밀리는 데 걸리는 시간 (실제 초). 처음에 확 밀리고 끝에서 멈춤")]
+    public float recoilPushTime = 0.2f;
+    [Tooltip("섬광이 신전을 밝히는 세기 (바탕색에 이만큼 더함, 0이면 끔)")]
+    public float templeFlash = 1.6f;
+    [Tooltip("섬광이 닿는 거리 (m). 멀수록 약해짐")]
+    public float templeFlashReach = 90f;
+    [Tooltip("섬광이 사라지는 시간 (실제 초)")]
+    public float templeFlashTime = 0.25f;
+
+    [Header("한 방 시안 (게임 중 F6 · F8로 켜고 끔, 임시 값)")]
+    [Tooltip("시안 1: 쏘는 순간 화면과 소리를 완전히 멈추고, 첫 몇 프레임은 색을 뒤집음(임팩트 프레임). 총소리는 멈춤이 풀릴 때 남")]
+    public bool draftFreeze = true;
+    [Tooltip("시안 1: 멈춰 있는 시간 (실제 초). 총소리 · 반동 · 흔들림 · 느려짐은 멈춤이 풀린 뒤 시작")]
+    public float freezeTime = 0.09f;
+    [Tooltip("시안 1: 색이 뒤집혀 있는 시간 (실제 초, freezeTime 안)")]
+    public float impactFrameTime = 0.045f;
+    [Tooltip("시안 3: 조준하는 동안 다른 소리를 줄이고 먹먹하게, 쏘면 신전에 울리는 메아리")]
+    public bool draftAudio = true;
+    [Tooltip("시안 3: 조준 중 다른 소리 크기 (1 = 그대로)")]
+    [Range(0f, 1f)] public float scopeDuck = 0.2f;
+    [Tooltip("시안 3: 조준 중 먹먹함 (0 = 그대로, 1 = 아주 먹먹함)")]
+    [Range(0f, 1f)] public float scopeMuffle = 0.55f;
+    [Tooltip("시안 3: 쏜 뒤 다른 소리가 돌아오는 시간 (실제 초)")]
+    public float duckRecover = 0.9f;
+    public Key draftFreezeKey = Key.F6, draftAudioKey = Key.F8;
 
     enum State { Idle, Unfold, Ready, Fired, Fold }
 
@@ -81,8 +108,16 @@ public class SniperSkill : MonoBehaviour
 
     State _state;
     float _stateTime;       // 지금 상태에서 지난 실제 시간
-    bool _scoped, _scopeLatch, _ready, _raise, _hipQueued;
-    float _scopeTime, _hipAt, _readyAt = -10f, _shotAt = -10f;
+    bool _scoped, _scopeLatch, _ready, _raise;
+    float _scopeTime, _readyAt = -10f, _shotAt = -10f;
+    float _releaseAt = -10f;    // 멈춤(시안 1)이 풀리는 때. 멈춤이 없으면 _shotAt과 같음
+    float _duck = 1f;           // 지금 다른 소리 크기 (시안 3)
+    bool _muffled;
+    ListenerMuffle _ear;
+    string _toast;
+    float _toastAt = -10f;
+    Material _invert;
+    float Released => Time.unscaledTime - _releaseAt;   // 멈춤이 풀린 뒤 지난 실제 시간 (멈춰 있는 동안은 음수)
     bool _eyeOn;            // 눈을 댐 (C를 숨기고 조준경 화면). 그 전은 눈으로 가져가는 중
     Vector3 _lastPos;       // 마지막으로 놓은 카메라 (눈을 대기 전에 우클릭을 떼면 여기서 3인칭으로 되돌아감)
     Quaternion _lastRot;
@@ -103,6 +138,11 @@ public class SniperSkill : MonoBehaviour
     GameObject _rig;
     AnimationClip _clip;
     Transform _sniperMuzzle;
+    Vector3 _pushDir;
+    float _pushDone = 1f;           // 반동으로 밀린 비율 (1이면 다 밀림)
+    float _flashAt = -10f;          // 섬광이 시작된 때 (실제 시간)
+    static readonly int SceneFlashId = Shader.PropertyToID("_SceneFlash");
+    static readonly int SceneFlashPosId = Shader.PropertyToID("_SceneFlashPos");
     Vector3 _rigPos, _rigScale;
     Quaternion _rigRot;
     bool _loadFailed;
@@ -117,6 +157,8 @@ public class SniperSkill : MonoBehaviour
     {
         Current = null;
         Sfx.SlowPitch = 1f;
+        Sfx.Duck = 1f;
+        Sfx.Frozen = false;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -136,8 +178,14 @@ public class SniperSkill : MonoBehaviour
     {
         StopAllCoroutines();
         ExitScope();
-        _hipQueued = _raise = false;
+        _raise = false;
         SetTime(1f);
+        Sfx.Duck = 1f;
+        Sfx.Frozen = false;
+        EndFlash();
+        _pushDone = 1f;
+        if (_muffled && _ear) _ear.Clear();
+        _muffled = false;
     }
 
     void OnDestroy()
@@ -146,6 +194,7 @@ public class SniperSkill : MonoBehaviour
         if (_rig) Destroy(_rig);
         if (_lens) Destroy(_lens);
         if (_dot) Destroy(_dot);
+        if (_invert) Destroy(_invert);
     }
 
     // ───────────────────────── 시작 · 끝 ─────────────────────────
@@ -156,7 +205,7 @@ public class SniperSkill : MonoBehaviour
         if (_state != State.Idle || !Prepare()) return false;
         _rig.SetActive(true);
         Sample(0f);
-        _scopeLatch = _hipQueued = _ready = false;
+        _scopeLatch = _ready = false;
         SetState(State.Unfold);
         Sfx.Play("Sniper_Unfold");
         return true;
@@ -167,8 +216,11 @@ public class SniperSkill : MonoBehaviour
     {
         StopAllCoroutines();
         ExitScope();
-        _hipQueued = _raise = false;
-        _shotAt = -10f;
+        _raise = false;
+        _shotAt = _releaseAt = -10f;
+        Sfx.Frozen = false;
+        EndFlash();
+        _pushDone = 1f;
         SetTime(1f);
         if (_rig)
         {
@@ -187,7 +239,6 @@ public class SniperSkill : MonoBehaviour
     void BeginFold()
     {
         ExitScope();
-        _hipQueued = false;
         _raise = false;
         SetState(State.Fold);
         Sfx.Play("Sniper_Fold");
@@ -281,6 +332,10 @@ public class SniperSkill : MonoBehaviour
 
     void Update()
     {
+        DraftKeys();
+        UpdateAudio();
+        UpdatePush();
+        UpdateFlash();
         if (_state == State.Idle || GameMenu.IsOpen) return;
         if (!_camera) FindCamera();
         float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
@@ -323,9 +378,8 @@ public class SniperSkill : MonoBehaviour
         bool locked = Cursor.lockState == CursorLockMode.Locked;
         bool aim = mouse != null && mouse.rightButton.isPressed && locked && !down;
         if (!aim) _scopeLatch = false;
-        if (down) _hipQueued = false;
 
-        if (!_scoped && aim && !_scopeLatch && !_hipQueued) EnterScope();
+        if (!_scoped && aim && !_scopeLatch) EnterScope();
         else if (_scoped && !aim) ExitScope();
 
         if (_scoped)
@@ -345,32 +399,20 @@ public class SniperSkill : MonoBehaviour
             }
         }
 
+        // 조준경이 준비됐을 때만 쏨. 조준경 없이 · 준비 전의 좌클릭은 무시
         bool click = mouse != null && mouse.leftButton.wasPressedThisFrame && locked && !down;
-        if (click)
-        {
-            if (_scoped)
-            {
-                if (_ready) { Fire(_gun.CenterPoint(_camera, reach)); return; }   // 준비 전 클릭은 무시
-            }
-            else if (!_hipQueued) { _hipQueued = true; _hipAt = Time.unscaledTime; }
-        }
-        // 조준경 없이: 팔이 올라가면 (오래 걸리면 그냥) 평소 조준점으로
-        if (_hipQueued && (_gun.ArmUp || Time.unscaledTime - _hipAt >= hipRaiseLimit))
-        {
-            _hipQueued = false;
-            Fire(_gun.AimPoint(_camera));
-            return;
-        }
-        _raise = _hipQueued || _scoped;
+        if (click && _scoped && _ready) { Fire(_gun.CenterPoint(_camera, reach)); return; }
+        _raise = _scoped;
     }
 
     // 조준경 동안 아주 느리게, 쏜 순간 느려졌다가 풀림. 겹치는 다른 슬로모션(맞은 순간 멈칫 · 처치)은 CameraEffects가 더 느린 쪽을 씀
     void UpdateTime()
     {
         float scale = 1f;
-        if (_scoped) scale = Mathf.Lerp(1f, scopeTimeScale, Mathf.SmoothStep(0f, 1f, _scopeTime / Mathf.Max(0.01f, OpenAt)));
-        else if (_state == State.Fired || (_state == State.Fold && Time.unscaledTime - _shotAt < shotRecover))
-            scale = Mathf.Lerp(shotTimeScale, 1f, Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - _shotAt) / Mathf.Max(0.01f, shotRecover)));
+        if (_state == State.Fired && Released < 0f) scale = 0f;   // 시안 1: 쏜 순간 완전히 멈춤 (CameraEffects가 0.01까지만 내림)
+        else if (_state == State.Fired || (_state == State.Fold && Released < shotRecover))
+            scale = Mathf.Lerp(shotTimeScale, 1f, Mathf.SmoothStep(0f, 1f, Released / Mathf.Max(0.01f, shotRecover)));
+        else if (_scoped) scale = Mathf.Lerp(1f, scopeTimeScale, Mathf.SmoothStep(0f, 1f, _scopeTime / Mathf.Max(0.01f, OpenAt)));
         SetTime(scale);
     }
 
@@ -513,7 +555,7 @@ public class SniperSkill : MonoBehaviour
         }
 
         // 쏜 순간: 화면이 확 튀어 오르고 한쪽으로 기울었다가 출렁이며 돌아옴 (CameraEffects의 반동 · 충격 위에 더함)
-        float since = Time.unscaledTime - _shotAt;
+        float since = Released;
         if (since >= 0f && since < 0.9f)
         {
             float a = Mathf.Exp(-7f * since);
@@ -530,25 +572,85 @@ public class SniperSkill : MonoBehaviour
         bool hit = _gun.FireSniper(origin, aimPoint, damageScale, reach, out RaycastHit info, out _);
         Vector3 dir = (aimPoint - origin).sqrMagnitude > 1e-6f ? (aimPoint - origin).normalized : transform.forward;
         Vector3 end = hit ? info.point : origin + dir * reach;
+        _shotAt = Time.unscaledTime;
+        _releaseAt = _shotAt + (draftFreeze ? Mathf.Max(0f, freezeTime) : 0f);
         ExitScope();
+        if (_releaseAt > _shotAt) Sfx.Frozen = true;   // 시안 1: 멈춘 동안 소리도 멈춤
 
         // 다이아 소염기의 연기는 총열 옆으로
         Vector3 barrel = _gun.Muzzle ? origin - _gun.Muzzle.position : dir;
         Vector3 side = Vector3.Cross(Vector3.up, barrel.sqrMagnitude > 1e-6f ? barrel : dir);
         SniperShotFx.Spawn(origin, end, side, hit, hit ? info.normal : Vector3.zero);
 
+        _pushDir = Vector3.ProjectOnPlane(-dir, Vector3.up).normalized;
+        _pushDone = 0f;
+        StartCoroutine(Kick(hit ? Vector3.Distance(origin, end) : -1f, dir));
+        _kickSide = Random.value < 0.5f ? -1f : 1f;
+        _raise = true;
+        SetState(State.Fired);
+    }
+
+    // 총소리 · 반동 · 화면 충격은 멈춤(시안 1)이 풀릴 때. hitDistance < 0이면 아무것도 안 맞음
+    // 반동 밀림 · 섬광도 이때 시작 (Released가 0이 되는 때)
+    IEnumerator Kick(float hitDistance, Vector3 dir)
+    {
+        if (_releaseAt > Time.unscaledTime) yield return new WaitForSecondsRealtime(_releaseAt - Time.unscaledTime);
+        Sfx.Frozen = false;
         Sfx.Play("Sniper_Shot");
-        if (hit) StartCoroutine(Impact(Vector3.Distance(origin, end)));
+        if (draftAudio) Sfx.Play("Sniper_Tail");
+        if (hitDistance >= 0f) StartCoroutine(Impact(hitDistance));
+        BeginFlash(_sniperMuzzle ? _sniperMuzzle.position : transform.position + Vector3.up * 1.4f);
         var fx = _orbit ? _orbit.effects : CameraEffects.Current;
         if (fx != null)
         {
             fx.Recoil();
             fx.Slam(0.85f);
         }
-        _shotAt = Time.unscaledTime;
-        _kickSide = Random.value < 0.5f ? -1f : 1f;
-        _raise = true;
-        SetState(State.Fired);
+        // 탄피: 총 몸통 오른쪽에서 위로 튀어 돌며 날아감 (게임 시간이라 슬로모션 동안 천천히)
+        yield return new WaitForSecondsRealtime(0.04f);
+        Vector3 muzzle = _sniperMuzzle ? _sniperMuzzle.position : _gun.Muzzle.position;
+        Vector3 right = Vector3.Cross(Vector3.up, dir);
+        right = right.sqrMagnitude > 1e-4f ? right.normalized : transform.right;
+        Vector3 port = muzzle - dir * 0.55f + right * 0.06f + Vector3.up * 0.04f;
+        Vector3 v = right * Random.Range(1.8f, 2.4f) + Vector3.up * Random.Range(2.2f, 2.8f) - dir * Random.Range(0.3f, 0.8f);
+        SniperCasing.Eject(port, v, transform);
+    }
+
+    // 반동: 쏜 반대쪽으로 반 걸음. 처음에 확 밀리고 끝에서 멈춤 (실제 시간, 벽에 막히면 거기까지)
+    void UpdatePush()
+    {
+        if (_pushDone >= 1f || !_mover) return;
+        float t = Released;
+        if (t < 0f) return;
+        float k = Mathf.Clamp01(t / Mathf.Max(0.01f, recoilPushTime));
+        float f = 1f - (1f - k) * (1f - k) * (1f - k);
+        if (f > _pushDone) _mover.Shove(_pushDir * recoilPush * (f - _pushDone));
+        _pushDone = f;
+    }
+
+    // 섬광: 총구에서 번쩍한 빛이 신전 전체를 잠깐 비춤. 풍경 셰이더(Stylized/AnimeSurface)가 전역 값 _SceneFlash를 읽음
+    // (풍경은 점 조명을 받지 않고 해의 색도 1.1에서 자르므로 조명 대신 이렇게 더함)
+    void BeginFlash(Vector3 muzzle)
+    {
+        if (templeFlash <= 0f) return;
+        Shader.SetGlobalVector(SceneFlashPosId, new Vector4(muzzle.x, muzzle.y, muzzle.z, Mathf.Max(1f, templeFlashReach)));
+        _flashAt = Time.unscaledTime;
+        UpdateFlash();
+    }
+
+    void UpdateFlash()
+    {
+        if (_flashAt < 0f) return;
+        float t = (Time.unscaledTime - _flashAt) / Mathf.Max(0.01f, templeFlashTime);
+        if (t >= 1f) { EndFlash(); return; }
+        float a = (1f - t) * (1f - t);   // 확 밝았다가 빠르게 꺼짐
+        Shader.SetGlobalVector(SceneFlashId, (Vector4)(new Color(1f, 0.9f, 0.92f) * (templeFlash * a)));
+    }
+
+    void EndFlash()
+    {
+        Shader.SetGlobalVector(SceneFlashId, Vector4.zero);
+        _flashAt = -10f;
     }
 
     // 총알이 날아간 만큼 늦게, 멀수록 조금 작게
@@ -562,16 +664,92 @@ public class SniperSkill : MonoBehaviour
 
     void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || GameMenu.IsOpen || _state == State.Idle) return;
+        if (Event.current.type != EventType.Repaint || GameMenu.IsOpen) return;
         GUI.depth = -30;
+        DrawToast();
+        if (_state == State.Idle) return;
         if (_scoped) DrawScope();
-        float flash = Time.unscaledTime - _shotAt;
-        if (flash >= 0f && flash < 0.14f)
+        var screen = new Rect(0f, 0f, Screen.width, Screen.height);
+        // 시안 1: 임팩트 프레임 (멈춘 첫 순간 화면의 색을 뒤집음)
+        float frame = Time.unscaledTime - _shotAt;
+        if (draftFreeze && frame >= 0f && frame < Mathf.Min(impactFrameTime, freezeTime) && Invert())
+            Graphics.DrawTexture(screen, Texture2D.whiteTexture, _invert);
+        // 하얀 번쩍임은 뒤집힘이 끝난 뒤
+        float flash = frame - (draftFreeze ? Mathf.Min(impactFrameTime, freezeTime) : 0f);
+        if (frame >= 0f && flash >= 0f && flash < 0.14f)
         {
             GUI.color = new Color(1f, 1f, 1f, 0.5f * (1f - flash / 0.14f));
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.DrawTexture(screen, Texture2D.whiteTexture);
         }
         GUI.color = Color.white;
+    }
+
+    bool Invert()
+    {
+        if (_invert) return true;
+        var shader = Shader.Find("Hidden/C/SniperImpactFrame");
+        if (!shader) return false;
+        _invert = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+        return true;
+    }
+
+    // ───────────────────────── 시안 켜고 끄기 · 소리 ─────────────────────────
+
+    void DraftKeys()
+    {
+        var kb = Keyboard.current;
+        if (kb == null || GameMenu.IsOpen) return;
+        if (kb[draftFreezeKey].wasPressedThisFrame) Toast("시안 1 멈춤 · 임팩트 프레임", draftFreeze = !draftFreeze);
+        if (kb[draftAudioKey].wasPressedThisFrame) Toast("시안 3 조준 중 소리 줄임 · 메아리", draftAudio = !draftAudio);
+    }
+
+    void Toast(string what, bool on)
+    {
+        _toast = what + (on ? ": 켬" : ": 끔");
+        _toastAt = Time.unscaledTime;
+    }
+
+    void DrawToast()
+    {
+        float age = Time.unscaledTime - _toastAt;
+        if (_toast == null || age > 1.6f) return;
+        float scale = Screen.height / 720f;
+        var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(20f * scale), alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+        float a = Mathf.Clamp01((1.6f - age) / 0.3f);
+        var rect = new Rect(0f, Screen.height * 0.18f, Screen.width, 40f * scale);
+        style.normal.textColor = new Color(0f, 0f, 0f, 0.7f * a);
+        GUI.Label(new Rect(rect.x + 2f, rect.y + 2f, rect.width, rect.height), _toast, style);
+        style.normal.textColor = new Color(1f, 1f, 1f, a);
+        GUI.Label(rect, _toast, style);
+    }
+
+    // 시안 3: 조준경을 눈으로 가져가는 만큼 다른 소리를 줄이고 먹먹하게. 쏘면 저격 소리만 홀로 터지고 다른 소리는 천천히 돌아옴
+    void UpdateAudio()
+    {
+        float duck = 1f, muffle = 0f;
+        if (draftAudio && _state != State.Idle)
+        {
+            if (_state == State.Fired || _state == State.Fold)
+            {
+                float back = Mathf.SmoothStep(0f, 1f, (Released - 0.12f) / Mathf.Max(0.01f, duckRecover));
+                if (_shotAt > 0f && Released < 0.12f + duckRecover) { duck = Mathf.Lerp(0.05f, 1f, back); muffle = Mathf.Lerp(scopeMuffle, 0f, back); }
+            }
+            else if (_scoped)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, _scopeTime / Mathf.Max(0.01f, OpenAt));
+                duck = Mathf.Lerp(1f, scopeDuck, k);
+                muffle = scopeMuffle * k;
+            }
+        }
+        _duck = duck;
+        Sfx.Duck = duck;
+        bool on = muffle > 0.001f;
+        if (on || _muffled)
+        {
+            if (!_ear) _ear = ListenerMuffle.Find();
+            if (_ear) { if (on) _ear.Set(muffle, 1f); else _ear.Clear(); }
+            _muffled = on;
+        }
     }
 
     static void Fill(Rect r)

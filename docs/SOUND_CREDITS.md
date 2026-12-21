@@ -64,7 +64,7 @@
 | IMPACT/BLLTImpt_Shooting gallery; hitting metal targets_CS_USC.wav | https://archive.org/details/SSE_Library_BULLETS |
 | IMPACT/BLLTImpt_Bullets hitting water_CS_USC.wav | https://archive.org/details/SSE_Library_BULLETS |
 | IMPACT/BLLTImpt_50 cal Browning machine gun bullet impacts_CS_USC.wav | https://archive.org/details/SSE_Library_BULLETS |
-| SHELL/BLLTShel_Ejecting shells from 357 magnum pistol_CS_USC.wav | https://archive.org/details/SSE_Library_BULLETS |
+| SHELL/BLLTShel_Ejecting shells from 357 magnum pistol_CS_USC.wav (저격총 탄피 `Sniper_Casing`도 여기서 자름) | https://archive.org/details/SSE_Library_BULLETS |
 | SHELL/BLLTShel_Loading cartridges into a rifle_CS_USC.wav | https://archive.org/details/SSE_Library_BULLETS |
 | IMPACT/FGHTImpt_Fist crack; face punch_CS_USC.wav | https://archive.org/details/SSE_Library_FIGHT |
 | IMPACT/FGHTImpt_Body hits; boxing punches; very noisy_CS_USC.wav | https://archive.org/details/SSE_Library_FIGHT |
@@ -88,7 +88,7 @@
 |---|---|
 | Ruger Single Six/S_14P.wav · S_11P.wav (.22 리볼버) | https://opengameart.org/content/the-free-firearm-sound-library |
 | Smith & Wesson 642/V_27P.wav (.38 리볼버) | https://opengameart.org/content/the-free-firearm-sound-library |
-| 1917/B_24P.wav · B_16P.wav (.30-06 볼트액션 소총, 저격총 스킬의 총소리) | https://opengameart.org/content/the-free-firearm-sound-library |
+| 1917/B_24P.wav · B_16P.wav (.30-06 볼트액션 소총, 저격총 스킬의 총소리와 메아리 `Sniper_Tail`) | https://opengameart.org/content/the-free-firearm-sound-library |
 
 ## BigSoundBank (발소리 · 몸 명중)
 
