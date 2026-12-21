@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 총 발사: 마우스 왼쪽 버튼. 누르고 있어도 발사 간격(fireInterval)이 지나야 다음 발이 나갑니다.
-/// 재장전 시간은 시작 + (넣을 탄 수 × 탄 넣는 소리) + 마무리라서, 많이 비어 있을수록 오래 걸립니다.
+/// 재장전은 남은 탄 수와 상관없이 늘 같은 시간이 걸리고 한 번에 가득 찹니다: 남은 탄까지 모두 쏟아 내고 6발을 한 손짓에 연달아 넣습니다.
 /// 리볼버라 6발을 다 쏘면 자동으로 재장전하고, 재장전하는 동안은 쏠 수 없습니다.
 /// 조준점은 화면 가운데(락온 중이면 락온한 보스)이고, 총구(Muzzle)에서 그 점을 향해 쏩니다.
 /// 맞은 보스는 BossTarget.TakeHit으로 피해를 받습니다.
@@ -89,11 +89,13 @@ public class PlayerGun : MonoBehaviour
     [Range(0f, 1f)] public float volume = 1f;
     [Tooltip("총 발사 소리 크기 (전체 크기에 곱함)")]
     [Range(0f, 1f)] public float shotVolume = 0.7f;
-    [Tooltip("재장전 때 탄을 하나 넣고 다음 탄까지의 간격 (초)")]
-    public float bulletInterval = 0.42f;
+    [Tooltip("재장전 때 탄이 하나씩 연달아 들어가는 간격 (초, 임시 값). 6발을 한 손짓에 넣으므로 재장전 시간은 늘 같음")]
+    public float roundGap = 0.06f;
+    [Tooltip("연달아 들어가는 탄 넣는 소리의 크기 (겹쳐 울리므로 한 발보다 작게)")]
+    [Range(0f, 1f)] public float roundVolume = 0.6f;
     [Tooltip("재장전을 시작할 때 한 번")]
     public AudioClip reloadStartClip;
-    [Tooltip("탄을 하나 넣을 때마다 한 번")]
+    [Tooltip("탄이 하나 들어갈 때마다 한 번 (짧은 간격으로 겹쳐 울림)")]
     public AudioClip reloadBulletClip;
     [Tooltip("재장전을 끝낼 때 한 번")]
     public AudioClip reloadEndClip;
@@ -108,7 +110,7 @@ public class PlayerGun : MonoBehaviour
     readonly HashSet<BossTarget> _pierced = new HashSet<BossTarget>();
     AudioSource _audio;
     float _reloadStartedAt;
-    int _bulletsToLoad, _bulletsPlayed;
+    int _bulletsPlayed, _spentRounds;
     bool _endPlayed;
     SimplePlayerMover _mover;
     PlayerOrbitCamera _cam;
@@ -357,13 +359,22 @@ public class PlayerGun : MonoBehaviour
     // 소리가 비어 있을 때 쓰는 길이 (초)
     const float FallbackStartTime = 0.4f, FallbackEndTime = 0.8f;
 
+    /// <summary>탄 넣는 손짓 하나의 길이 (초): 첫 탄이 들어갈 차례부터, 마지막 탄의 차례에서 이만큼 지나면 마무리.
+    /// 재장전 클립(build_reload.py의 T_TAIL)과 같은 값</summary>
+    public const float ReloadGestureTail = 0.42f;
+
     public float ReloadStartLength => reloadStartClip ? reloadStartClip.length : FallbackStartTime;
-    public float ReloadBulletLength => Mathf.Max(0.05f, bulletInterval);
+    /// <summary>탄이 하나씩 들어가는 간격 (초)</summary>
+    public float ReloadRoundGap => Mathf.Max(0.02f, roundGap);
+    /// <summary>탄을 넣는 구간의 길이 (초): 시작이 끝난 뒤부터 마무리 소리까지</summary>
+    public float ReloadLoadLength => (ReloadRounds - 1) * ReloadRoundGap + ReloadGestureTail;
     public float ReloadEndLength => reloadEndClip ? reloadEndClip.length : FallbackEndTime;
     /// <summary>재장전을 시작하고 지난 시간 (초). 재장전 중이 아니면 -1</summary>
     public float ReloadElapsed => IsReloading ? Time.time - _reloadStartedAt : -1f;
-    /// <summary>이번 재장전에 넣는 탄 수</summary>
-    public int ReloadRounds => _bulletsToLoad;
+    /// <summary>이번 재장전에 넣는 탄 수 (늘 탄창 가득)</summary>
+    public int ReloadRounds => Mathf.Max(1, magazineSize);
+    /// <summary>이번 재장전에서 쏟아 내는 것 중 쏜 탄피 수. 나머지(ReloadRounds - 이것)는 쏘지 않은 탄째로 떨어짐</summary>
+    public int ReloadSpentRounds => _spentRounds;
 
     /// <summary>새 게임 · 불러오기에서 총 상태를 처음으로: 탄창 가득, 재장전 · 속성 탄환 비움</summary>
     public void ResetState()
@@ -371,7 +382,7 @@ public class PlayerGun : MonoBehaviour
         _ammo = magazineSize;
         _pendingAmmo = 0;
         _reloadEndTime = -1f;
-        _bulletsToLoad = _bulletsPlayed = 0;
+        _bulletsPlayed = _spentRounds = 0;
         _queuedUntil = 0f;
         _nextFireTime = 0f;
         _spread = maxSpread;
@@ -396,14 +407,14 @@ public class PlayerGun : MonoBehaviour
         if (_ammo <= 0) StartReload();
     }
 
-    /// <summary>시작 → 빈 탄 수만큼 탄 넣기 → 마무리. 걸리는 시간은 넣을 탄 수에 비례해 늘어남</summary>
+    /// <summary>시작(남은 탄까지 모두 쏟음) → 한 손짓에 6발을 연달아 넣기 → 마무리. 남은 탄 수와 상관없이 늘 같은 시간</summary>
     void StartReload()
     {
-        _bulletsToLoad = magazineSize - _ammo;
+        _spentRounds = Mathf.Clamp(magazineSize - _ammo, 0, ReloadRounds);
         _bulletsPlayed = 0;
         _endPlayed = false;
         _reloadStartedAt = Time.time;
-        _reloadEndTime = Time.time + ReloadStartLength + _bulletsToLoad * ReloadBulletLength + ReloadEndLength;
+        _reloadEndTime = Time.time + ReloadStartLength + ReloadLoadLength + ReloadEndLength;
         Play(reloadStartClip);
     }
 
@@ -411,13 +422,13 @@ public class PlayerGun : MonoBehaviour
     void UpdateReload()
     {
         float elapsed = Time.time - _reloadStartedAt;
-        if (_bulletsPlayed < _bulletsToLoad && elapsed >= ReloadStartLength + _bulletsPlayed * ReloadBulletLength)
+        // 탄 넣는 소리는 탄이 날아가기 시작할 때 틀고, 소리 안의 딸깍이 탄이 들어가는 순간 (ReloadAnim의 Seat)
+        if (_bulletsPlayed < ReloadRounds && elapsed >= ReloadStartLength + _bulletsPlayed * ReloadRoundGap)
         {
             _bulletsPlayed++;
-            Play(reloadBulletClip);
+            Play(reloadBulletClip, roundVolume);
         }
-        if (!_endPlayed && _bulletsPlayed >= _bulletsToLoad &&
-            elapsed >= ReloadStartLength + _bulletsToLoad * ReloadBulletLength)
+        if (!_endPlayed && _bulletsPlayed >= ReloadRounds && elapsed >= ReloadStartLength + ReloadLoadLength)
         {
             _endPlayed = true;
             Play(reloadEndClip);
@@ -435,9 +446,9 @@ public class PlayerGun : MonoBehaviour
         }
     }
 
-    void Play(AudioClip clip)
+    void Play(AudioClip clip, float scale = 1f)
     {
-        if (clip != null) _audio.PlayOneShot(clip, volume);
+        if (clip != null) _audio.PlayOneShot(clip, volume * scale);
     }
 
     /// <summary>총소리. 속성 탄환은 그 위에 속성 소리를 겹침</summary>
@@ -507,6 +518,8 @@ public class PlayerGun : MonoBehaviour
         Vector3 direction = ApplySpread((aimPoint - origin).normalized, CurrentSpread);
         _spread = Mathf.Min(Mathf.Max(maxSpread * 1.5f, jumpSpread), _spread + fireKick);
         Vector3 end = origin + direction * range;
+        _shotId++;
+        RunStats.Shot();
         bool frozen = TimeStop.Active;
         if (frozen) SpawnFrozenBullet(origin, direction, element);   // 시간 정지 중: 그 자리에 멈춰 있다가 풀리면 날아감
         else if (element == Element.Water) end = FirePierce(origin, direction);
@@ -537,8 +550,10 @@ public class PlayerGun : MonoBehaviour
         Vector3 direction = pressPoint - origin;
         direction = direction.sqrMagnitude > 1e-4f ? direction.normalized : -transform.up;
         bool hit = boss != null && boss.TakeHit(shotDamage, direction, part);
+        RunStats.Shot();
         if (hit)
         {
+            RunStats.Hit(true);
             ChargeMana(true);
             _headshotUntil = Time.time + headshotMarkTime;
             HeadshotSound(boss, part);
@@ -562,6 +577,9 @@ public class PlayerGun : MonoBehaviour
         if (_vitalsRef != null) _vitalsRef.AddMana(Difficulty.ManaPerHit * (headshot ? 1.5f : 1f));
     }
     PlayerVitals _vitalsRef;
+
+    // 결과 화면의 명중률: 관통탄이 한 발로 여러 번 맞아도 한 번만 셈
+    int _shotId, _countedShotId = -1;
 
     /// <summary>맞은 곳 하나의 처리: 보스면 피해 · 헤드샷 · 속성 효과, 어디든 파편</summary>
     void HitAt(RaycastHit hit, Vector3 direction, Element? element)
@@ -608,6 +626,11 @@ public class PlayerGun : MonoBehaviour
             }
             if (hitBoss) ChargeMana(headshot);
             if (hitBoss && _cam) _cam.effects.HitConfirm(headshot);
+        }
+        if (hitBoss && _countedShotId != _shotId)
+        {
+            _countedShotId = _shotId;
+            RunStats.Hit(headshot);
         }
         if (hitBoss && !headshot) Sfx.At("Hit_Flesh", hit.point);
         if (element.HasValue) Sfx.At("Hit_" + element.Value, hit.point, hitBoss ? 0.9f : 0.6f);

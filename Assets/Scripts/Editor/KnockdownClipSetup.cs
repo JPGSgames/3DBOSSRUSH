@@ -7,7 +7,7 @@ using UnityEngine;
 /// <summary>
 /// 날아감 · 일어나기 · 사망 · 움찔 클립(C_down.fbx)을 게임에 연결하는 설정 도구 (한 번 실행하면 됨, 다시 실행해도 같은 결과).
 /// - 클립은 C.fbx와 뼈대가 같은 별도 파일 C_down.fbx에 있음 (C.fbx가 GitHub 파일 한도 100 MB에 가까워서 나눔).
-///   c-unity의 build_knock.py가 down=&lt;경로&gt;로 만듦
+///   c-unity의 build_death.py가 down=&lt;경로&gt;로 만듦 (Death만 그 파일의 표로, 나머지 넷은 build_knock.py 그대로)
 /// - KnockAway · GetUp · Death · DownDie는 기본 레이어의 상태로(재생 위치는 DownTime 값), Flinch는 허리 위 더하기 레이어로 붙임
 /// 메뉴: Tools ▸ Player ▸ Set Up Knockdown Clips. 명령줄: -executeMethod KnockdownClipSetup.Run
 /// </summary>
@@ -21,10 +21,10 @@ public static class KnockdownClipSetup
     public const string FlinchLayer = "Flinch";
     public const string DownTime = "DownTime"; // 쓰러짐 클립의 재생 위치 (0~1)
 
-    // 클립 이름, 프레임 수 (60fps). build_knock.py의 표 길이와 PlayerVitals의 시간(초 × 60)과 같음
+    // 클립 이름, 프레임 수 (60fps). build_knock.py · build_death.py의 표 길이와 PlayerVitals의 시간(초 × 60)과 같음
     static readonly (string name, int frames)[] Clips =
     {
-        ("KnockAway", 60), ("GetUp", 48), ("Death", 60), ("DownDie", 36), ("Flinch", 24),
+        ("KnockAway", 60), ("GetUp", 48), ("Death", 120), ("DownDie", 36), ("Flinch", 24),
     };
 
     [MenuItem("Tools/Player/Set Up Knockdown Clips")]

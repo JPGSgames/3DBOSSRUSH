@@ -79,7 +79,7 @@ public class AcidShot : MonoBehaviour
             {
                 if (_vitals.TakeHit(_damage)) Debug.Log($"[보스 피해] 염산에 맞음 / 피해 {_damage} + 중독");
                 _vitals.Poison(_poisonTime, _poisonDamage);
-                AcidPuddle.Create(new Vector3(_player.position.x, _player.position.y + 0.05f, _player.position.z), _puddleRadius, _puddleTime, _player, _vitals, _poisonDamage);
+                AcidPuddle.Create(FloorUnder(_player) + Vector3.up * 0.05f, _puddleRadius, _puddleTime, _player, _vitals, _poisonDamage);
                 Destroy(gameObject);
                 return;
             }
@@ -94,6 +94,28 @@ public class AcidShot : MonoBehaviour
         }
         transform.position = to;
         if (_age > 4f) Destroy(gameObject);
+    }
+
+    static readonly RaycastHit[] _floorHits = new RaycastHit[32];
+
+    /// <summary>플레이어 발밑의 바닥. 플레이어 위치는 발이 아니라 몸 한가운데이고, 떠 있을 수도 있어 아래로 찾음 (보스 몸 · 튄 돌은 건너뜀)</summary>
+    static Vector3 FloorUnder(Transform player)
+    {
+        Vector3 from = player.position;
+        // 바닥을 못 찾으면 발 높이
+        Vector3 floor = from;
+        if (player.TryGetComponent(out CharacterController body)) floor.y += body.center.y - body.height * 0.5f;
+        int count = Physics.RaycastNonAlloc(from, Vector3.down, _floorHits, 40f, ~0, QueryTriggerInteraction.Ignore);
+        float nearest = float.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = _floorHits[i];
+            if (hit.distance >= nearest || hit.transform.IsChildOf(player)) continue;
+            if (hit.collider.GetComponentInParent<BossTarget>() || hit.collider.GetComponentInParent<BossRock>()) continue;
+            nearest = hit.distance;
+            floor = hit.point;
+        }
+        return floor;
     }
 }
 

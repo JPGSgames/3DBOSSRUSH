@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class GameMenu : MonoBehaviour
 {
-    enum Screen_ { Main, Cutscene, Playing, Pause, GameOver }
+    enum Screen_ { Main, Cutscene, Playing, Pause, Result }
     enum SlotMode { None, Save, Load }
 
     /// <summary>메뉴가 열려 있으면 게임 조작을 막습니다.</summary>
@@ -16,6 +16,7 @@ public class GameMenu : MonoBehaviour
     Screen_ _screen = Screen_.Main;
     CylinderMenu _cylinder;  // 메인메뉴 첫 화면 (실린더와 탄)
     LoadingScreen _loading;  // 게임을 켠 직후와 저장한 게임을 불러올 때 덮는 검은 화면
+    ResultScreen _result;    // 보스를 잡았을 때 · 쓰러졌을 때의 결과 연출과 통계
     bool _mainSettings;      // 메인메뉴에서 설정을 연 상태
     SlotMode _slotMode;      // 슬롯 선택 화면
     int _overwriteSlot = -1; // 덮어쓰기 확인 중인 슬롯
@@ -27,20 +28,29 @@ public class GameMenu : MonoBehaviour
     SaveData _initialState;  // 새 게임용 시작 상태
 
     float _autoSaveTimer;
+    float _winScaled, _winUnscaled; // 보스가 모두 쓰러진 뒤 지난 시간 (게임 시간 · 실제 시간)
+
+    // 승리 결과는 보스 처치 슬로모션(실제 시간 약 2.5초)과 쓰러지는 동작(게임 시간 1.3초)이 끝나고 잠깐 쉰 뒤에 시작 (임시 값)
+    const float WinAfterSlowMo = 2.5f, WinAfterFall = 1.3f, WinBeat = 0.35f;
     string _message;
     float _messageUntil;
 
     static readonly string[,] KeyList =
     {
-        { "W / A / S / D", "이동" },
+        { "W A S D / Shift", "이동 / 빠르게 달리기" },
         { "Space", "점프 (길게 누르면 높이)" },
         { "C", "슬라이딩 (스태미나 사용)" },
-        { "마우스 이동", "시점 회전" },
-        { "마우스 휠", "줌 (락온 중: 대상 전환)" },
+        { "마우스 이동 / 휠", "시점 / 거리 (락온 중: 대상 전환)" },
         { "Tab", "락온 / 해제" },
-        { "Q", "빔 (모았다가 발사)" },
+        { "왼쪽 클릭 / R", "발사 / 재장전" },
+        { "오른쪽 클릭", "조준 (누르고 있는 동안)" },
+        { "Q", "무작위 스킬 (마나 절반 사용)" },
+        { "T", "속성 탄환 켜기 / 끄기 (Q로 얻음)" },
+        { "E", "기절한 지렁이에 매달리기 / 내리기" },
+        { "F", "머리 위에서 총구 대고 연사" },
         { "ESC", "메뉴 열기 / 닫기" },
     };
+    const float KeyRow = 24f; // 한 줄 높이. 메인메뉴 설정 판(500)에서 12줄이 "뒤로" 버튼과 겹치지 않는 값
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -76,6 +86,17 @@ public class GameMenu : MonoBehaviour
         };
         _cylinder.onQuit = Quit;
         _loading = gameObject.AddComponent<LoadingScreen>();
+        _result = gameObject.AddComponent<ResultScreen>();
+        _result.onRetry = () =>
+        {
+            _result.Hide();
+            Retry();
+        };
+        _result.onMenu = () =>
+        {
+            _result.Hide();
+            SetScreen(Screen_.Main);
+        };
         SetScreen(Screen_.Main);
         _cylinder.Locked = true; // 로딩 화면 뒤에서 미리 그려 두되 입력은 받지 않음
         _loading.Run(true, _loading.Warm(), () => _cylinder.Locked = false);
@@ -122,10 +143,23 @@ public class GameMenu : MonoBehaviour
 
         if (_screen == Screen_.Playing && _vitals.IsDead)
         {
-            // 쓰러지는 동안에는 메뉴도 자동 저장도 하지 않음 (쓰러진 채로 저장되지 않게)
-            if (_vitals.DownShown) SetScreen(Screen_.GameOver);
+            // 쓰러지는 동안에는 메뉴도 자동 저장도 하지 않음 (쓰러진 채로 저장되지 않게).
+            // 쓰러지는 순간부터 소리가 먹먹해지고, 동작이 끝나면 패배 결과
+            _result.BeginLead(_vitals.downTime);
+            if (_vitals.DownShown) ShowResult(false);
             return;
         }
+
+        if (_screen == Screen_.Playing && BossTarget.AllDefeated)
+        {
+            // 보스를 다 잡음: 시간은 더 세지 않고, 슬로모션과 쓰러지는 동작이 끝나면 승리 결과 (그 사이 되살아나면 다시 셈)
+            _winScaled += Time.deltaTime;
+            _winUnscaled += Time.unscaledDeltaTime;
+            if (_winUnscaled >= WinAfterSlowMo + WinBeat && _winScaled >= WinAfterFall + WinBeat) ShowResult(true);
+            return;
+        }
+        _winScaled = _winUnscaled = 0f;
+        if (_screen == Screen_.Playing) RunStats.Tick(Time.unscaledDeltaTime);
 
         var kb = Keyboard.current;
         if (kb != null && kb.escapeKey.wasPressedThisFrame)
@@ -172,7 +206,7 @@ public class GameMenu : MonoBehaviour
 
     void OnApplicationQuit()
     {
-        if (_screen != Screen_.Main && GameSettings.AutoSave && !_vitals.IsDead) AutoSaveNow();
+        if (_screen != Screen_.Main && _screen != Screen_.Result && GameSettings.AutoSave && !_vitals.IsDead && !BossTarget.AllDefeated) AutoSaveNow();
         GameSettings.Save();
     }
 
@@ -185,7 +219,14 @@ public class GameMenu : MonoBehaviour
             playerPosition = _player.transform.position,
             playerRotation = _player.transform.rotation,
             playerDamage = _vitals.DamageTaken,
+            difficulty = (int)Difficulty.Current,
         };
+        // 매달린 채 저장하면 공중의 기울어진 자세 대신, 매달리기 전에 서 있던 자리로
+        if (_player.TryGetComponent(out WormRider rider) && rider.Riding)
+        {
+            data.playerPosition = rider.GrabbedFrom;
+            data.playerRotation = rider.GrabbedFacing;
+        }
         if (_camera)
         {
             data.cameraYaw = _camera.yaw;
@@ -199,10 +240,14 @@ public class GameMenu : MonoBehaviour
 
     void Restore(SaveData data)
     {
+        // 매달린 채 저장된 예전 파일은 몸이 기울어 있으므로 똑바로 세움
+        var facing = Quaternion.Euler(0f, data.playerRotation.eulerAngles.y, 0f);
+        // 지렁이에 매달려 있으면 먼저 놓음 (보스를 되돌릴 때 다시 몸에 붙지 않게)
+        if (_player.TryGetComponent(out WormRider rider)) rider.LetGo(facing);
         // CharacterController가 켜져 있으면 위치 이동이 무시될 수 있음
         var cc = _player.GetComponent<CharacterController>();
         cc.enabled = false;
-        _player.transform.SetPositionAndRotation(data.playerPosition, data.playerRotation);
+        _player.transform.SetPositionAndRotation(data.playerPosition, facing);
         cc.enabled = true;
         _vitals.SetDamage(data.playerDamage);   // 체력 · 스태미나 · 마나도 같이 처음 값으로
         // 총(탄창 · 재장전 · 속성 탄환)과 Q 스킬(쿨타임 · 분신 · 시간 정지)도 처음 상태로
@@ -227,6 +272,16 @@ public class GameMenu : MonoBehaviour
             _camera.SnapToTarget();
         }
         _autoSaveTimer = 0f;
+        _winScaled = _winUnscaled = 0f;
+        RunStats.Reset();   // 결과 화면의 기록은 새 게임 · 다시 도전 · 불러오기 때마다 처음부터
+        _result.Hide();
+    }
+
+    /// <summary>승리 · 패배 결과 연출과 통계를 띄움 (게임은 멈춤)</summary>
+    void ShowResult(bool win)
+    {
+        SetScreen(Screen_.Result);
+        _result.Play(win);
     }
 
     void AutoSaveNow()
@@ -274,7 +329,12 @@ public class GameMenu : MonoBehaviour
             return;
         }
         _cylinder.Locked = true;
-        _loading.Run(false, LoadingScreen.Once(() => Restore(data)), () =>
+        _loading.Run(false, LoadingScreen.Once(() =>
+        {
+            // 받은 피해는 저장한 난이도의 보스 체력 기준이므로 난이도부터 맞춤 (새 게임 · 다시 도전은 메뉴에서 고른 난이도 그대로)
+            if (System.Enum.IsDefined(typeof(Difficulty.Level), data.difficulty)) Difficulty.Current = (Difficulty.Level)data.difficulty;
+            Restore(data);
+        }), () =>
         {
             _cylinder.Locked = false;
             SetScreen(Screen_.Playing);
@@ -403,14 +463,14 @@ public class GameMenu : MonoBehaviour
         float w = Screen.width, h = Screen.height;
 
         _cylinder.Present();
-        if (IsOpen && _screen != Screen_.Cutscene)
+        _result.Present();
+        if (IsOpen && _screen != Screen_.Cutscene && _screen != Screen_.Result)
         {
             if (_screen == Screen_.Main) DrawMainPanel(w, h);
             else
             {
                 UiTheme.Fill(new Rect(0, 0, w, h), UiTheme.Fade(UiTheme.Ink, 0.72f));
-                if (_screen == Screen_.GameOver) DrawGameOver(w, h);
-                else DrawPause(w, h);
+                DrawPause(w, h);
             }
         }
 
@@ -540,24 +600,6 @@ public class GameMenu : MonoBehaviour
         VerticalDivider();
         DrawSettingsColumns();
         GUILayout.EndHorizontal();
-        GUILayout.EndArea();
-    }
-
-    void DrawGameOver(float w, float h)
-    {
-        bool slots = _slotMode != SlotMode.None;
-        GUILayout.BeginArea(slots
-            ? TitledPanel(w, h, "쓰러졌습니다", 560, SlotPanelHeight(), PaperCanvas.Suit.Heart, UiTheme.Crimson)
-            : TitledPanel(w, h, "쓰러졌습니다", 400, 262, PaperCanvas.Suit.Heart, UiTheme.Crimson));
-        if (slots) DrawSlots();
-        else
-        {
-            if (PrimaryButton("다시 도전", 52f)) Retry();
-            GUI.enabled = SaveSystem.HasAny;
-            if (Button("불러오기", 52f)) OpenSlots(SlotMode.Load);
-            GUI.enabled = true;
-            if (Button("메인메뉴로", 52f)) SetScreen(Screen_.Main);
-        }
         GUILayout.EndArea();
     }
 
@@ -697,9 +739,9 @@ public class GameMenu : MonoBehaviour
         Header("키 설정 (보기 전용)");
         for (int i = 0; i < KeyList.GetLength(0); i++)
         {
-            GUILayout.BeginHorizontal(GUILayout.Height(S(32f)));
-            GUILayout.Label(KeyList[i, 0], _small, GUILayout.Width(S(140f)), GUILayout.Height(S(32f)));
-            GUILayout.Label(KeyList[i, 1], _small, GUILayout.Height(S(32f)));
+            GUILayout.BeginHorizontal(GUILayout.Height(S(KeyRow)));
+            GUILayout.Label(KeyList[i, 0], _small, GUILayout.Width(S(140f)), GUILayout.Height(S(KeyRow)));
+            GUILayout.Label(KeyList[i, 1], _small, GUILayout.Height(S(KeyRow)));
             GUILayout.EndHorizontal();
         }
         GUILayout.EndVertical();

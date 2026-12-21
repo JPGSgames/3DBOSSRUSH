@@ -191,6 +191,7 @@ public class WormChase : MonoBehaviour
     readonly Collider[] _overlaps = new Collider[16];
 
     WormBoss _boss;
+    BossTarget _target;
     WormHole _hole;
     WormBurrow _burrow;
     Transform _player;
@@ -224,6 +225,29 @@ public class WormChase : MonoBehaviour
         if (_boss && _boss.Target) _boss.Target.bulletImmune = () => _act == Act.Quake;
         var player = FindFirstObjectByType<SimplePlayerMover>();
         if (player) _player = player.transform;
+        _target = GetComponent<BossTarget>();
+    }
+
+    void OnEnable()
+    {
+        if (_target) _target.Restored += OnRestored;
+    }
+
+    void OnDisable()
+    {
+        if (_target) _target.Restored -= OnRestored;
+    }
+
+    /// <summary>새 게임 · 불러오기 · 다시 도전 · 부활: 하던 패턴(특히 지진 충격파)을 버리고 처음처럼 startDelay를 기다렸다가 시작</summary>
+    void OnRestored()
+    {
+        _act = Act.Roam;
+        _waited = _speed = 0f;
+        _under = _trackLeg = false;
+        _crossings.Clear();
+        _quakeTime = 0f;
+        _quakeDone = 0;
+        _quakeBurst = _quakeRoar = false;
     }
 
     void OnEnable()

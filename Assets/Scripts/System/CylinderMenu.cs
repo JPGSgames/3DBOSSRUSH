@@ -36,8 +36,8 @@ public class CylinderMenu : MonoBehaviour
     const float SeatAt = 0.17f, CloseAt = 0.22f, SpinAt = 0.31f, StopAt = 0.98f, FireAt = 1.14f; // 새 게임
     const float QuickSeatAt = 0.13f, QuickEnd = 0.42f;  // 불러오기 · 설정
     const float BackEnd = 0.44f, CancelEnd = 0.24f, QuitEnd = 0.62f;
-    const float DiveFrom = 0.1f, DiveTo = 0.58f;        // 발사 뒤 총열을 지나는 동안
-    const float FireEnd = 1.4f;                         // 발사 뒤 남은 카드까지 다 사라질 때
+    const float DiveFrom = 0.08f, DiveTo = 0.4f;        // 발사 뒤 총열을 지나는 동안
+    const float FireEnd = 0.62f;                        // 총구를 빠져나온 고리와 집중선까지 다 사라질 때
 
     static readonly Shell[] Rounds =
     {
@@ -49,7 +49,7 @@ public class CylinderMenu : MonoBehaviour
     static readonly Difficulty.Level[] Levels = { Difficulty.Level.Easy, Difficulty.Level.Normal, Difficulty.Level.Hard, Difficulty.Level.VeryHard };
     static readonly float[] LevelWidths = { 1f, 1f, 1f, 1.45f };
 
-    static readonly Color32[] WhitePink = { White, Pink }, PinkWhite = { Pink, White }, WhiteHotPink = { White, Hot, Pink };
+    static readonly Color32[] WhitePink = { White, Pink }, WhiteHotPink = { White, Hot, Pink };
     static readonly Color32[] WhitePinkHot = { White, Pink, Hot }, WhitePinkWhite = { White, Pink, White };
     static readonly Color32[] SparkColors = { White, White, Pink, Hot }, SpinColors = { Pink, White, Hot, Crimson };
     static readonly Color32[] FlightColors = { White, Pink, Ink, White, Wine }, RollColors = { White, Wine, Ink };
@@ -397,7 +397,7 @@ public class CylinderMenu : MonoBehaviour
         DrawCylinderScene(g, o);
         g.Restore();
         if (o.drop >= 0f) DrawIris(g, o.drop);
-        if (o.fire >= 0f) DrawCards(g, o.fire);
+        if (o.fire >= 0f) DrawBarrelExit(g, o.fire);
     }
 
     Vector2 _muzzle; // 발사한 약실이 화면에 보이는 자리
@@ -435,7 +435,7 @@ public class CylinderMenu : MonoBehaviour
                 if (flash > 0) g.Focus(_muzzle.x, _muzzle.y, bore * (flash == 1 ? 1.9f : 2.6f), 46, 1f, flash == 1 ? Ink : White, flash * 13);
             }
             if (fire >= 0.05f)
-                g.Barrel(_muzzle.x, _muzzle.y, bore * 1.035f, depth, past ? 2400f : bore * zoom * Mathf.Clamp01((fire - 0.05f) / 0.05f), Boil);
+                g.Barrel(_muzzle.x, _muzzle.y, bore * 1.035f, depth, past ? 2400f : bore * zoom * Mathf.Clamp01((fire - 0.05f) / 0.05f), fire * 160f);
         }
         if (fire >= 0f) return;
 
@@ -515,18 +515,15 @@ public class CylinderMenu : MonoBehaviour
         g.Sparks(loaded.x, loaded.y, fire - 0.03f, 30, 11f, 2500f, 0.34f, SparkColors, 300f);
     }
 
-    /// <summary>총열을 빠져나오며 같이 쏟아지는 카드. 컷신이 시작된 화면 위에 남아 흩어짐</summary>
-    void DrawCards(PaperCanvas g, float fire)
+    /// <summary>총구를 빠져나오는 순간 흰 고리가 퍼지며 컷신이 열림</summary>
+    void DrawBarrelExit(PaperCanvas g, float fire)
     {
-        if (fire < 0.03f) return;
-        float outside = fire - DiveTo;
-        if (outside > 0f && outside < 0.5f)
-        {
-            g.Ticks(W * 0.5f, H * 0.5f, 330f, 1000f, 26, Seg(outside, -0.02f, 0.26f), 24f, WhitePinkHot, 51f);
-            g.Shock(W * 0.5f, H * 0.5f, 420f, 980f, Seg(outside, -0.03f, 0.3f), 60f, PinkWhite, 57f);
-        }
-        g.Cards(_muzzle.x, _muzzle.y, fire - 0.03f, 9, 3f);
-        g.Cards(W * 0.5f, H * 0.5f, outside + 0.06f, 6, 40f, 230f, 1.6f);
+        float after = fire - DiveTo;
+        if (after < -0.02f) return;
+        float cx = W * 0.5f, cy = H * 0.5f, p = Seg(after, -0.02f, 0.2f);
+        g.Shock(cx, cy, 240f, 1150f, p, 90f, WhitePink, 5f);
+        g.Ticks(cx, cy, 300f, 1050f, 22, Seg(after, -0.02f, 0.18f), 20f, WhitePinkHot, 41f);
+        g.Focus(cx, cy, 340f, 30, (1f - Seg(after, 0f, FireEnd - DiveTo)) * 0.7f, White, 63f);
     }
 
     void DrawLeftSide(PaperCanvas g, in Pose o)

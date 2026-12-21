@@ -15,7 +15,7 @@ public class PlayerVitals : MonoBehaviour
     [Tooltip("맞은 뒤 다시 피해를 받기까지 (초)")]
     public float hitInvincibleTime = 1f;
     [Tooltip("쓰러진 뒤 다시 도전 화면이 뜰 때까지 (초)")]
-    public float downTime = 1.8f;
+    public float downTime = 2.6f; // 쓰러짐(2초) 뒤 엎드린 모습을 잠깐 보여 줌 (임시 값)
     [Tooltip("날아갔다가 일어선 뒤 피해를 받지 않는 시간 (초)")]
     public float knockSafeAfter = 1f;
 
@@ -52,7 +52,7 @@ public class PlayerVitals : MonoBehaviour
     // 쓰러짐 동작의 길이 (초). 클립 길이와 같음 (KnockdownClipSetup)
     public const float KnockTime = 1f;     // 날아가서 눕기까지
     public const float GetUpTime = 0.8f;
-    public const float DieTime = 1f;       // 서서 맞아 쓰러짐
+    public const float DieTime = 2f;       // 서서 맞아 앞으로 엎어짐
     public const float DownDieTime = 0.6f; // 날아간 뒤 그대로 숨짐
 
     /// <summary>날아가거나 일어나는 중. 조작을 받지 않음. 날아가다 체력이 다하면 쓰러진 채로 계속 참</summary>
@@ -123,6 +123,7 @@ public class PlayerVitals : MonoBehaviour
         if (damage <= 0 || IsDead || Knocked || _safeFor > 0f || (_slideSafeFor > 0f && !ignoreSlideSafe) || GameMenu.IsOpen) return false;
         // 마법 빔을 쓰는 동안은 무적 (스킬이 끊기지 않게)
         if (BeamSkill.AnyActive) return false;
+        RunStats.Damaged(Mathf.Min(damage, Health));
         _damageTaken = Mathf.Min(maxHealth, _damageTaken + damage);
         _safeFor = hitInvincibleTime;
         if (heavy)
@@ -170,6 +171,7 @@ public class PlayerVitals : MonoBehaviour
         int damage = Mathf.Min(_poisonDamage, Health - 1);   // 도트로는 쓰러지지 않음
         if (damage > 0)
         {
+            RunStats.Damaged(damage);
             _damageTaken += damage;
             _trailWait = 0.5f;
             _hitFlash = Mathf.Max(_hitFlash, 0.5f);
@@ -252,6 +254,7 @@ public class PlayerVitals : MonoBehaviour
         _slideSafeFor = 0f;
         _safeFor = _staminaWait = _downFor = _trailWait = _hitFlash = _emptyFlash = _red = 0f;
         _knockFor = -1f;
+        EnableBeam(false); // 쏘던 빔을 끊음 (불러온 뒤에도 이어져 복원된 보스를 맞히지 않게)
         EnableBeam(!IsDead);
     }
 

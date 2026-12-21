@@ -232,6 +232,7 @@ public class BeamSkill : MonoBehaviour
         _phase = Phase.Idle;
         _camWeight = 0f;
         LockInput(false);
+        if (_cutIn) _cutIn.Stop(); // 메뉴가 열려 있으면 컷신이 스스로 끝나지 못하므로 바로 끊음
         EndImpactFrame();
         _blastTime = -1f;
         _blastShakeAmount = 0f;
