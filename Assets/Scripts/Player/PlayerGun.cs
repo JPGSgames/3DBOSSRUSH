@@ -495,6 +495,8 @@ public class PlayerGun : MonoBehaviour
         Vector3 direction = ApplySpread((aimPoint - origin).normalized, CurrentSpread);
         _spread = Mathf.Min(Mathf.Max(maxSpread * 1.5f, jumpSpread), _spread + fireKick);
         Vector3 end = origin + direction * range;
+        _shotId++;
+        RunStats.Shot();
         bool frozen = TimeStop.Active;
         if (frozen) SpawnFrozenBullet(origin, direction, element);   // 시간 정지 중: 그 자리에 멈춰 있다가 풀리면 날아감
         else if (element == Element.Water) end = FirePierce(origin, direction);
@@ -525,8 +527,10 @@ public class PlayerGun : MonoBehaviour
         Vector3 direction = pressPoint - origin;
         direction = direction.sqrMagnitude > 1e-4f ? direction.normalized : -transform.up;
         bool hit = boss != null && boss.TakeHit(shotDamage, direction, part);
+        RunStats.Shot();
         if (hit)
         {
+            RunStats.Hit(true);
             ChargeMana(true);
             _headshotUntil = Time.time + headshotMarkTime;
             HeadshotSound(boss, part);
@@ -550,6 +554,9 @@ public class PlayerGun : MonoBehaviour
         if (_vitalsRef != null) _vitalsRef.AddMana(Difficulty.ManaPerHit * (headshot ? 1.5f : 1f));
     }
     PlayerVitals _vitalsRef;
+
+    // 결과 화면의 명중률: 관통탄이 한 발로 여러 번 맞아도 한 번만 셈
+    int _shotId, _countedShotId = -1;
 
     /// <summary>맞은 곳 하나의 처리: 보스면 피해 · 헤드샷 · 속성 효과, 어디든 파편</summary>
     void HitAt(RaycastHit hit, Vector3 direction, Element? element)
@@ -593,6 +600,11 @@ public class PlayerGun : MonoBehaviour
             }
             if (hitBoss) ChargeMana(headshot);
             if (hitBoss && _cam) _cam.effects.HitConfirm(headshot);
+        }
+        if (hitBoss && _countedShotId != _shotId)
+        {
+            _countedShotId = _shotId;
+            RunStats.Hit(headshot);
         }
         if (hitBoss && !headshot) Sfx.At("Hit_Flesh", hit.point);
         if (element.HasValue) Sfx.At("Hit_" + element.Value, hit.point, hitBoss ? 0.9f : 0.6f);

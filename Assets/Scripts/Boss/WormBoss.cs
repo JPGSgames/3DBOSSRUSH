@@ -663,8 +663,10 @@ public class WormBoss : MonoBehaviour
 
     void OnRestored()
     {
+        keepStun = false; // 충격파 도중에 다시 시작해도 기절 게이지가 넘어가지 않게
         _recoil = _recoilVelocity = 0f;
         Sfx.Stop("Boss_Death");
+        Hush(); // 지르던 소리가 다시 시작한 뒤까지 이어지지 않게
         _fallClock = Target.IsDead ? fallTime : 0f;
         _fall = Target.IsDead ? 1f : 0f;
         Stand();

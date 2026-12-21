@@ -322,7 +322,8 @@ public class BeamCutscene : MonoBehaviour
         }
     }
 
-    void Stop()
+    /// <summary>컷신을 끊고 카메라 · 캐릭터를 원래대로 되돌림 (재생 중이 아니면 아무 일도 없음)</summary>
+    public void Stop()
     {
         Isolate(false);
         if (_front) _front.SetActive(false);
