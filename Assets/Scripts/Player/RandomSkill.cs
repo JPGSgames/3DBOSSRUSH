@@ -124,11 +124,11 @@ public class RandomSkill : MonoBehaviour
         if (GameMenu.IsOpen || Time.timeScale <= 0f) return;
         if (_pending != null)
         {
-            // 결과가 멈출 때까지 기다린 효과. 그동안은 Q를 받지 않음
+            // 결과가 멈출 때까지 기다린 효과. 그동안은 Q를 받지 않음. 그사이 쓰러지면 나가지 않음
             if (Time.unscaledTime < _pendingAt) return;
             var waited = _pending;
             _pending = null;
-            RunEffect(waited);
+            if (_vitals == null || !_vitals.IsDead) RunEffect(waited);
         }
         var kb = Keyboard.current;
         if (kb != null && kb[sniperTestKey].wasPressedThisFrame)
@@ -208,7 +208,7 @@ public class RandomSkill : MonoBehaviour
             effect = () => StartAmmo(amount);
         }
 
-        // 뽑힌 순간의 연출 (조준점 둘레 룰렛). effectAfterLand를 켜면 효과는 불빛이 결과에 멈출 때 나감
+        // 뽑힌 순간의 연출 (조준점 둘레 룰렛). 효과는 불빛이 결과에 멈출 때 나감 (effectAfterLand를 끄면 바로)
         if (_reveal != null) _reveal.Play(result, label);
         if (_reveal != null && _reveal.effectAfterLand)
         {

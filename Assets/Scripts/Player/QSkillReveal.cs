@@ -4,9 +4,10 @@ using static PaperCanvas;
 
 /// <summary>
 /// Q 스킬 결과가 뽑히는 순간의 연출: 조준점 둘레 룰렛 (docs/intent/q-skill-reveal.md).
-/// 조준점을 둘러싼 결과 구슬 위로 불빛이 한 칸씩 건너뛰며 돌다가 결과에서 멈추고,
-/// 멈춘 구슬이 조준점 아래로 내려와 커지며 이름표가 붙습니다. RandomSkill이 결과를 정하면 Play를 부릅니다.
-/// 연출 중에도 시간은 그대로 흐르고(Time.timeScale을 건드리지 않음) 계속 움직이고 쏠 수 있습니다. 시간 · 크기는 모두 임시 값입니다.
+/// 조준점을 둘러싼 결과 구슬 위로 불빛이 한 칸씩 건너뛰며(칸마다 "딸깍") 점점 느려지다 결과에서 멈추고("철컥"),
+/// 멈춘 구슬이 조준점 아래로 내려와 이름표가 붙습니다. RandomSkill이 결과를 정하면 Play를 부르고,
+/// 스킬 효과는 불빛이 결과에 멈출 때(land) 냅니다.
+/// 연출 중에도 시간은 그대로 흐르고(Time.timeScale을 건드리지 않음) 계속 움직이고 쏠 수 있습니다. 시간 · 크기 · 소리 크기는 모두 임시 값입니다.
 /// </summary>
 [DefaultExecutionOrder(120)]
 public class QSkillReveal : MonoBehaviour
@@ -15,19 +16,27 @@ public class QSkillReveal : MonoBehaviour
 
     [Header("길이 (초, 임시 값)")]
     [Tooltip("연출 전체 길이. 이 안에서 사라짐")]
-    public float length = 1f;
+    public float length = 1.6f;
     [Tooltip("사라지기 시작하는 때")]
-    public float fadeFrom = 0.8f;
-    [Tooltip("불빛이 결과에 멈추는 때")]
-    public float land = 0.5f;
+    public float fadeFrom = 1.3f;
+    [Tooltip("불빛이 결과에 멈추는 때. 스킬 효과도 이때 나감")]
+    public float land = 0.85f;
 
     [Header("크기 (화면 높이 720 기준, 임시 값)")]
     [Tooltip("조준점에서 구슬 고리까지")]
-    public float radius = 66f;
+    public float radius = 92f;
+    [Tooltip("구슬 반지름 (불빛이 없는 구슬)")]
+    public float marble = 13f;
+
+    [Header("소리 (임시 값)")]
+    [Tooltip("불빛이 한 칸 건너갈 때 (Skill_Tick)")]
+    public float tickVolume = 0.7f;
+    [Tooltip("불빛이 결과에 멈출 때 (Skill_Land)")]
+    public float landVolume = 1f;
 
     [Header("정하지 않은 것 (임시 값)")]
     [Tooltip("켜면 스킬 효과가 불빛이 결과에 멈춘 뒤에 나감 (끄면 Q를 누르자마자)")]
-    public bool effectAfterLand;
+    public bool effectAfterLand = true;
     [Tooltip("화면 위쪽의 결과 글자 한 줄(RandomSkill)도 띄울지")]
     public bool showBanner = true;
 
@@ -43,7 +52,11 @@ public class QSkillReveal : MonoBehaviour
     bool _active;
     float _seed;
     readonly List<Result> _ring = new List<Result>();
+    int _start0, _hops;     // 불빛이 처음 켜지는 칸, 결과까지 건너뛰는 횟수
+    int _heard;             // 소리를 낸 마지막 건너뜀 (-1 = 멈춤 소리까지 냄)
     PaperCanvas _canvas;
+
+    const float SpinFrom = 0.08f;   // 고리가 펼쳐진 뒤 불빛이 돌기 시작하는 때
 
     public static QSkillReveal Of(GameObject player) =>
         player.TryGetComponent(out QSkillReveal reveal) ? reveal : player.AddComponent<QSkillReveal>();
@@ -69,7 +82,20 @@ public class QSkillReveal : MonoBehaviour
         _ring.Clear();
         _ring.AddRange(RingOrder);
         if (!_ring.Contains(result)) _ring.Add(result);
+        // 한 바퀴 남짓 돌다 결과에서 멈춤 (처음 칸은 무작위라 결과를 미리 알 수 없음)
+        int n = _ring.Count, win = _ring.IndexOf(result);
+        _start0 = Random.Range(0, n);
+        _hops = n + ((win - _start0) % n + n) % n;
+        _heard = 0;
     }
+
+    /// <summary>t초까지 불빛이 건너뛴 횟수. 처음엔 빠르고 끝으로 갈수록 느려져 land에 마지막 칸에 닿음</summary>
+    int HopAt(float t) => Mathf.Min(_hops, Mathf.FloorToInt(_hops * (1f - Sq(1f - Seg(t, SpinFrom, land))) + 0.0001f));
+
+    /// <summary>k번째로 건너뛴 때 (초)</summary>
+    float HopTime(int k) => SpinFrom + (land - SpinFrom) * (1f - Mathf.Sqrt(Mathf.Max(0f, 1f - k / (float)_hops)));
+
+    static float Sq(float x) => x * x;
 
     /// <summary>연출을 바로 끔 (새 게임 · 불러오기)</summary>
     public void Stop() => _active = false;
@@ -85,6 +111,8 @@ public class QSkillReveal : MonoBehaviour
             Stop();
             return;
         }
+
+        PlaySounds(t);
 
         _canvas ??= new PaperCanvas();
         if (!_canvas.Ready) return;
@@ -103,24 +131,37 @@ public class QSkillReveal : MonoBehaviour
         if (_active && _canvas != null && _canvas.Ready) _canvas.Present();
     }
 
+    /// <summary>칸을 건너갈 때마다 딸깍, 결과에 멈출 때 철컥 (Sfx: Resources/Sounds/Combat)</summary>
+    void PlaySounds(float t)
+    {
+        if (_heard < 0) return;
+        if (t >= land)
+        {
+            _heard = -1;
+            Sfx.Play("Skill_Land", landVolume);
+            return;
+        }
+        int hop = HopAt(t);
+        if (hop <= _heard) return;
+        _heard = hop;
+        // 끝으로 갈수록(느려질수록) 한 번씩 또렷하게
+        Sfx.Play("Skill_Tick", tickVolume * Mathf.Lerp(0.7f, 1f, hop / (float)_hops));
+    }
+
     void Draw(PaperCanvas g, float t)
     {
         Vector2 c = new Vector2(W * 0.5f, H * 0.5f);   // 조준점 (화면 가운데)
         int n = _ring.Count, win = Mathf.Max(0, _ring.IndexOf(_result));
         float fade = 1f - Seg(t, fadeFrom, length);
         float open = OutBack(Seg(t, 0f, 0.12f), 1.4f), shown = Mathf.Clamp01(open);
-        float r = radius * Mathf.Lerp(0.55f, 1f, shown);
-        // 불빛이 두 바퀴 넘게 돌다 결과에서 멈춤. 칸을 하나씩 건너뛰며 점점 느려짐
-        int start = Mathf.FloorToInt(Rnd(_seed + 5f) * n) % n;
-        int total = 2 * n + ((win - start) % n + n) % n;
-        float u = Seg(t, 0.03f, land);
-        int hop = Mathf.Min(total, Mathf.FloorToInt(total * (1f - Mathf.Pow(1f - u, 2.4f)) + 0.0001f));
-        int lit = (start + hop) % n;
-        float after = Seg(t, land, land + 0.2f);
+        float r = radius * Mathf.Lerp(0.6f, 1f, shown);
+        int hop = HopAt(t), lit = (_start0 + hop) % n;
+        float pop = hop > 0 ? 1f - Seg(t, HopTime(hop), HopTime(hop) + 0.09f) : 0f;   // 불빛이 막 옮겨 온 구슬이 톡 커짐
+        float after = Seg(t, land + 0.1f, land + 0.3f);   // 나머지 구슬이 사라짐
         Color32 glow = C32(GlowOf(_result));
 
-        g.Alpha = fade * shown * 0.3f * (1f - after);
-        g.Ring(c.x, c.y, r, 1.6f, White);
+        g.Alpha = fade * shown * 0.35f * (1f - after);
+        g.Ring(c.x, c.y, r, 2f, White);
         for (int i = 0; i < n; i++)
         {
             if (t >= land && i == win) continue;
@@ -128,32 +169,41 @@ public class QSkillReveal : MonoBehaviour
             if (shrink <= 0.01f) continue;
             float a = -Mathf.PI * 0.5f + i * Mathf.PI * 2f / n;
             float x = c.x + Mathf.Cos(a) * r, y = c.y + Mathf.Sin(a) * r;
-            int back = ((lit - i) % n + n) % n;   // 불빛이 지나간 지 몇 칸
-            float trail = t < land && back < 3 ? 1f - back / 3f : 0f;
-            float rad = (8.5f + 5.5f * trail) * shrink * shown;
-            g.Alpha = fade * shown * (0.55f + 0.45f * trail) * shrink;
-            g.Disc(x, y, rad + 2f, Ink);
+            int back = t < land ? ((lit - i) % n + n) % n : n;   // 불빛이 지나간 지 몇 칸
+            float grow = back == 0 ? 1.4f + 0.25f * pop : back == 1 ? 1.12f : back == 2 ? 1.04f : 1f;
+            float rad = marble * grow * shrink * shown;
+            g.Alpha = fade * shown * shrink * (back <= 2 ? 1f : 0.8f);
+            if (back == 0)
+            {
+                g.Alpha *= 0.4f;
+                g.Disc(x, y, rad + 10f, White);
+                g.Alpha = fade * shown * shrink;
+            }
+            g.Disc(x, y, rad + 2.5f, Ink);
             g.Disc(x, y, rad, ColorOf(_ring[i]));
-            if (back == 0 && t < land) g.Ring(x, y, rad + 4.5f, 2.5f, White);
+            if (back == 0) g.Ring(x, y, rad + 5f, 3f, White);
             DrawIcon(g, _ring[i], x, y, rad * 1.35f, _seed + i, ColorOf(_ring[i]));
         }
 
         if (t >= land)
         {
-            // 멈춘 구슬이 조준점 아래로 내려와 커지고 이름표가 붙음
+            // 멈춘 구슬: 제자리에서 번쩍 커졌다가(0.15초) 조준점 아래로 내려와 이름표가 붙음
             float a = -Mathf.PI * 0.5f + win * Mathf.PI * 2f / n;
             Vector2 from = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
-            Vector2 to = c + new Vector2(0f, radius + 30f);
-            float m = OutCubic(Seg(t, land + 0.04f, land + 0.24f));
+            Vector2 to = c + new Vector2(0f, 64f);
+            float m = OutCubic(Seg(t, land + 0.15f, land + 0.35f));
             Vector2 p = Vector2.Lerp(from, to, m);
-            float rad = Mathf.Lerp(14f, 19f, m) * (1f + 0.35f * (1f - Seg(t, land, land + 0.14f)));
+            float rad = marble * Mathf.Lerp(1.55f, 1.45f, m) * (1f + 0.35f * (1f - Seg(t, land, land + 0.14f)));
             g.Alpha = fade;
-            g.Shock(from.x, from.y, 8f, 48f, Seg(t, land, land + 0.32f), 6f, FlashColors, _seed + 7f);
+            g.Shock(from.x, from.y, rad, rad * 3.2f, Seg(t, land, land + 0.35f), 7f, FlashColors, _seed + 7f);
+            g.Alpha = fade * 0.45f * (1f - Seg(t, land, land + 0.3f));
+            g.Disc(p.x, p.y, rad + 14f, glow);
+            g.Alpha = fade;
             g.Disc(p.x, p.y, rad + 3f, Ink);
             g.Disc(p.x, p.y, rad, ColorOf(_result));
-            g.Ring(p.x, p.y, rad + 5f, 2.5f, glow);
+            g.Ring(p.x, p.y, rad + 5f, 3f, glow);
             DrawIcon(g, _result, p.x, p.y, rad * 1.35f, _seed, ColorOf(_result));
-            DrawLabel(g, p.x + rad + 10f, p.y, 17f, OutBack(Seg(t, land + 0.12f, land + 0.26f), 1.4f));
+            DrawLabel(g, p.x + rad + 11f, p.y, 18f, OutBack(Seg(t, land + 0.25f, land + 0.4f), 1.4f));
         }
         g.Alpha = 1f;
     }
