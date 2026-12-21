@@ -127,6 +127,7 @@ public class PlayerVitals : MonoBehaviour
             damage = Mathf.Max(1, Mathf.RoundToInt(damage * (1f - beamDamageReduction)));
             heavy = false;
         }
+        RunStats.Damaged(Mathf.Min(damage, Health));
         _damageTaken = Mathf.Min(maxHealth, _damageTaken + damage);
         _safeFor = hitInvincibleTime;
         if (heavy)
@@ -174,6 +175,7 @@ public class PlayerVitals : MonoBehaviour
         int damage = Mathf.Min(_poisonDamage, Health - 1);   // 도트로는 쓰러지지 않음
         if (damage > 0)
         {
+            RunStats.Damaged(damage);
             _damageTaken += damage;
             _trailWait = 0.5f;
             _hitFlash = Mathf.Max(_hitFlash, 0.5f);
