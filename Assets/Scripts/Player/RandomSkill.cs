@@ -3,7 +3,10 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Q: 스킬을 무작위로 씁니다. 지금은 네 가지입니다.
+/// Q: 스킬을 무작위로 씁니다.
+/// 뽑는 방식(룰렛 기획안 A "6약실 실린더"의 시험판, useCylinder): 약실 6개에 스킬이 하나씩 들어 있고, 나온 약실은 비어서
+/// 다 쓸 때까지 다시 나오지 않습니다. 남은 약실과 다음에 꽝(보스 회복)이 나올 확률을 오른쪽 아래에 글자로 보여 줍니다.
+/// useCylinder를 끄면 예전처럼 아래 비중대로 매번 새로 뽑습니다. 스킬은 다음과 같습니다.
 ///  - 빔: 기존 BeamSkill (총구에서 빔을 쏴 보스에게 피해)
 ///  - 회복: 70%는 보스 회복(보스 몸에서 초록 빛이 피어오르며 체력을 되찾음, 불리한 결과), 30%는 플레이어 체력 소량 회복
 ///  - 속성 탄환: 속성(불 · 얼음 · 물 · 바람 · 땅)이 무작위로 정해진 탄환 2발을 받음 (ElementalAmmo)
@@ -16,7 +19,9 @@ public class RandomSkill : MonoBehaviour
 {
     [Header("키 · 확률 (임시 값)")]
     public Key key = Key.Q;
-    [Tooltip("확률(%)처럼 쓰는 비중. 지금 합이 100: 빔 10 · 보스 회복 10 · 내 회복 5 · 분신 15 · 속성 탄환 20 · 시간 정지 10 · 탄환 증감 30")]
+    [Tooltip("룰렛 시험판: 켜면 6약실 실린더로 뽑음(한 번 나온 스킬은 6개를 다 쓸 때까지 다시 안 나옴). 끄면 예전처럼 아래 비중대로 뽑음. 플레이 중에 바꿔 비교할 수 있음")]
+    public bool useCylinder = true;
+    [Tooltip("(useCylinder를 껐을 때만) 확률(%)처럼 쓰는 비중. 지금 합이 100: 빔 10 · 보스 회복 10 · 내 회복 5 · 분신 15 · 속성 탄환 20 · 시간 정지 10 · 탄환 증감 30")]
     public float beamWeight = 10f;
     public float bossHealWeight = 10f;
     public float playerHealWeight = 5f;
@@ -101,6 +106,7 @@ public class RandomSkill : MonoBehaviour
     void Update()
     {
         if (_healing) UpdateHeal();
+        if (_chambers.Count == 0) FillCylinder();   // 시작할 때, 6개를 다 썼을 때, 새 게임 · 불러오기 뒤
 
         if (GameMenu.IsOpen || Time.timeScale <= 0f) return;
         var kb = Keyboard.current;
@@ -133,6 +139,12 @@ public class RandomSkill : MonoBehaviour
         // 보스를 다 잡은 뒤에는 쿨타임이 2초로 줄어듦
         _cooldownUntil = Time.time + (BossTarget.AllDefeated ? Mathf.Min(2f, Difficulty.SkillCooldown) : Difficulty.SkillCooldown);
 
+        if (useCylinder)
+        {
+            CastFromCylinder();
+            return;
+        }
+
         float beam = _beam != null ? Mathf.Max(0f, beamWeight) : 0f;
         // 매우 어려움: 보스 회복은 1%로 줄고, 줄어든 만큼 내 체력 회복이 늘어남 (합계는 그대로)
         float bossHeal = Mathf.Max(0f, bossHealWeight);
@@ -161,6 +173,75 @@ public class RandomSkill : MonoBehaviour
         else if (pick < beam + bossHeal + playerHeal + decoy + elemental) StartElemental();
         else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop) StartTimeStop();
         else StartAmmo();
+    }
+
+    // ───────────────────────── 6약실 실린더 (룰렛 시험판) ─────────────────────────
+
+    enum Chamber { Beam, Decoy, Elemental, TimeStop, PlayerHeal, BossHeal }
+
+    readonly List<Chamber> _chambers = new List<Chamber>(6);   // 아직 안 나온 약실
+
+    /// <summary>약실 6개를 스킬 하나씩으로 채움. 쓸 수 없는 스킬(빔을 못 만들었을 때 등)은 넣지 않음</summary>
+    void FillCylinder()
+    {
+        _chambers.Clear();
+        if (_beam != null) _chambers.Add(Chamber.Beam);
+        if (_mover != null) _chambers.Add(Chamber.Decoy);
+        _chambers.Add(Chamber.Elemental);
+        _chambers.Add(Chamber.TimeStop);
+        if (_vitals != null) _chambers.Add(Chamber.PlayerHeal);
+        _chambers.Add(Chamber.BossHeal);
+    }
+
+    /// <summary>남은 약실 중 하나를 같은 확률로 골라 쓰고, 그 약실을 비움</summary>
+    void CastFromCylinder()
+    {
+        int at = Random.Range(0, _chambers.Count);
+        Chamber chamber = _chambers[at];
+        _chambers.RemoveAt(at);
+        Sfx.Play("Skill_Roll");
+        switch (chamber)
+        {
+            case Chamber.Beam:
+                Announce("스킬: 빔", new Color(1f, 0.55f, 0.95f));
+                _beam.StartBeam();
+                break;
+            case Chamber.Decoy: StartDecoy(); break;
+            case Chamber.Elemental: StartElemental(); break;
+            case Chamber.TimeStop: StartTimeStop(); break;
+            case Chamber.PlayerHeal: StartHeal(true); break;
+            default: StartHeal(false); break;
+        }
+    }
+
+    static string NameOf(Chamber chamber)
+    {
+        switch (chamber)
+        {
+            case Chamber.Beam: return "빔";
+            case Chamber.Decoy: return "분신";
+            case Chamber.Elemental: return "속성탄";
+            case Chamber.TimeStop: return "시간 정지";
+            case Chamber.PlayerHeal: return "내 회복";
+            default: return "꽝(보스 회복)";
+        }
+    }
+
+    // Q 상태 글자 위에 두 줄: 남은 약실 수와 다음에 꽝일 확률, 남은 스킬 이름
+    void DrawChambers(float scale)
+    {
+        if (!useCylinder || _chambers.Count == 0) return;
+        bool blank = _chambers.Contains(Chamber.BossHeal);
+        float chance = blank ? 1f / _chambers.Count : 0f;
+        string odds = "남은 약실 " + _chambers.Count + "개 · " + (blank ? "다음 꽝 " + Mathf.RoundToInt(chance * 100f) + "%" : "꽝 없음");
+        string names = "";
+        foreach (var chamber in _chambers) names += (names.Length > 0 ? " · " : "") + NameOf(chamber);
+
+        var rect = new Rect(Screen.width - 544f * scale, Screen.height - 258f * scale, 500f * scale, 24f * scale);
+        UiTheme.Label(rect, odds, UiTheme.Style(UiTheme.Face.Bold, 15f * scale, TextAnchor.MiddleRight),
+            !blank ? UiTheme.Accent : chance >= 0.5f ? UiTheme.Danger : UiTheme.Text, 0.7f, 1f * scale);
+        rect.y += 23f * scale;
+        UiTheme.Label(rect, names, UiTheme.Style(UiTheme.Face.Bold, 13f * scale, TextAnchor.MiddleRight), UiTheme.Muted, 0.7f, 1f * scale);
     }
 
     // ───────────────────────── 탄환 증가 · 감소 ─────────────────────────
@@ -318,6 +399,7 @@ public class RandomSkill : MonoBehaviour
         if (_healing) EndHeal(false);
         _nextReady = 0f;
         _cooldownUntil = 0f;
+        _chambers.Clear();   // 다음 프레임에 새로 채움
         _messageUntil = 0f;
         if (PhantomDecoy.Current != null) Destroy(PhantomDecoy.Current.gameObject);
         if (TryGetComponent(out TimeStop stop)) stop.End();
@@ -441,6 +523,7 @@ public class RandomSkill : MonoBehaviour
         if (GameMenu.IsOpen || Event.current.type != EventType.Repaint) return;
         float scale = Screen.height / 720f;
         DrawCooldown(scale);
+        DrawChambers(scale);
         if (Time.time >= _messageUntil) return;
         float alpha = Mathf.Clamp01((_messageUntil - Time.time) / 0.3f);
         var rect = new Rect(0f, Screen.height * 0.16f, Screen.width, 50f * scale);
