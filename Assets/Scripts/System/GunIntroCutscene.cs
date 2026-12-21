@@ -13,7 +13,9 @@ public class GunIntroCutscene : MonoBehaviour
 
     const float FadeInTime = 0.4f;   // 시작 페이드 인
     float PreRoll => _shot ? _shot.preRoll : 0.35f;   // 첫 프레임에서 잠깐 멈춤
-    float HoldTime => _shot ? _shot.hold : 0.9f;      // 마지막 포즈 유지
+    // 마지막 포즈 유지. 클립 끝에 숨 쉬는 유지 구간(LiveHold)이 들어 있어서 그만큼 멈춘 채 기다리는 시간을 줄임
+    float HoldTime => Mathf.Max(0f, (_shot ? _shot.hold : 0.9f) - LiveHold);
+    const float LiveHold = 22f / 24f; // GunIntro.fbx의 57~78프레임 (Tools/Blender/build_gun_intro.py)
     float Letterbox => _shot ? _shot.letterbox : 0.11f;
     const float FadeOutTime = 0.4f;  // 끝 페이드 아웃
     const float ReturnFadeTime = 0.45f; // 게임 화면으로 돌아온 뒤 페이드 인
@@ -35,6 +37,7 @@ public class GunIntroCutscene : MonoBehaviour
 
     Transform _head, _eyeL, _eyeR;
     Renderer _gun;
+    GunIntroSpinArc _arc; // 총을 돌리는 가장 빠른 순간의 호 궤적
     float _height = 1.6f;
     Vector3 _smoothLook;
 
@@ -164,6 +167,8 @@ public class GunIntroCutscene : MonoBehaviour
         var revolver = FindDeep(_rig.transform, "revolver");
         if (revolver) _gun = revolver.GetComponent<Renderer>();
 
+        _arc = GunIntroSpinArc.Create(_rig, _clip);
+
         _clip.SampleAnimation(_rig, 0f);
         var body = FindDeep(_rig.transform, "body");
         if (body && body.TryGetComponent(out Renderer bodyRenderer)) _height = Mathf.Max(0.5f, bodyRenderer.bounds.size.y);
@@ -239,6 +244,7 @@ public class GunIntroCutscene : MonoBehaviour
 
         float animTime = Mathf.Clamp(_time - FadeInTime - PreRoll, 0f, _clip.length);
         _clip.SampleAnimation(_rig, animTime);
+        if (_arc) _arc.Show(animTime);
         if (_springs) _springs.breeze = -Forward() * _breeze; // 앞에서 뒤로 부는 바람
 
         float endStart = _skipAt >= 0f ? _skipAt : TotalLength;
@@ -331,6 +337,7 @@ public class GunIntroCutscene : MonoBehaviour
     {
         _done = true;
         if (_rig) Destroy(_rig);
+        if (_arc) Destroy(_arc.gameObject);
         foreach (var r in _hiddenRenderers) if (r) r.enabled = true;
 
         _cam.transform.SetPositionAndRotation(_camPos, _camRot);
@@ -347,6 +354,7 @@ public class GunIntroCutscene : MonoBehaviour
     {
         IsPlaying = false;
         if (_rig) Destroy(_rig);
+        if (_arc) Destroy(_arc.gameObject);
         if (_black) Destroy(_black);
     }
 
