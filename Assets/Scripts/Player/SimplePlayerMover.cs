@@ -37,6 +37,8 @@ public class SimplePlayerMover : MonoBehaviour
     bool _sprintSpent; // 스태미나가 떨어짐: Shift를 뗐다 다시 눌러야 달림
     /// <summary>지렁이에 올라타 있음 (WormRider가 켬). 이동 코드는 쉼</summary>
     [System.NonSerialized] public bool riding;
+    /// <summary>그래플링훅에 끌려가는 중 (GrapplingHook이 켜고 끔)</summary>
+    [System.NonSerialized] public bool grappling;
     [Tooltip("몸이 도는 최대 속도 (도/초)")]
     public float turnSpeed = 720f;
     [Tooltip("돌기 시작하고 끝낼 때의 부드러움 (초). 클수록 느긋하게 돎")]
@@ -236,6 +238,20 @@ public class SimplePlayerMover : MonoBehaviour
             _speed = _verticalVelocity = 0f;
             _turnVelocity = 0f;
             Sliding = _launching = Airborne = _jumping = Sprinting = false;
+            Pushing = false;
+            _shove = Vector3.zero;
+            _jumpPressedAt = -1f;
+            return;
+        }
+
+        // 그래플링훅에 끌려가는 동안: 일반 이동은 멈추고 GrapplingHook이 직접 움직임
+        if (grappling)
+        {
+            EndDodge();
+            _speed = _verticalVelocity = 0f;
+            _turnVelocity = 0f;
+            Sliding = _launching = _jumping = Sprinting = false;
+            Airborne = true;
             Pushing = false;
             _shove = Vector3.zero;
             _jumpPressedAt = -1f;
