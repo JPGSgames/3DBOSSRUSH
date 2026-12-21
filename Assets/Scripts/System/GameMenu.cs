@@ -32,15 +32,20 @@ public class GameMenu : MonoBehaviour
 
     static readonly string[,] KeyList =
     {
-        { "W / A / S / D", "이동" },
+        { "W A S D / Shift", "이동 / 빠르게 달리기" },
         { "Space", "점프 (길게 누르면 높이)" },
         { "C", "슬라이딩 (스태미나 사용)" },
-        { "마우스 이동", "시점 회전" },
-        { "마우스 휠", "줌 (락온 중: 대상 전환)" },
+        { "마우스 이동 / 휠", "시점 / 거리 (락온 중: 대상 전환)" },
         { "Tab", "락온 / 해제" },
-        { "Q", "빔 (모았다가 발사)" },
+        { "왼쪽 클릭 / R", "발사 / 재장전" },
+        { "오른쪽 클릭", "조준 (누르고 있는 동안)" },
+        { "Q", "무작위 스킬 (마나 절반 사용)" },
+        { "T", "속성 탄환 켜기 / 끄기 (Q로 얻음)" },
+        { "E", "기절한 지렁이에 매달리기 / 내리기" },
+        { "F", "머리 위에서 총구 대고 연사" },
         { "ESC", "메뉴 열기 / 닫기" },
     };
+    const float KeyRow = 24f; // 한 줄 높이. 메인메뉴 설정 판(500)에서 12줄이 "뒤로" 버튼과 겹치지 않는 값
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -185,7 +190,14 @@ public class GameMenu : MonoBehaviour
             playerPosition = _player.transform.position,
             playerRotation = _player.transform.rotation,
             playerDamage = _vitals.DamageTaken,
+            difficulty = (int)Difficulty.Current,
         };
+        // 매달린 채 저장하면 공중의 기울어진 자세 대신, 매달리기 전에 서 있던 자리로
+        if (_player.TryGetComponent(out WormRider rider) && rider.Riding)
+        {
+            data.playerPosition = rider.GrabbedFrom;
+            data.playerRotation = rider.GrabbedFacing;
+        }
         if (_camera)
         {
             data.cameraYaw = _camera.yaw;
@@ -199,10 +211,14 @@ public class GameMenu : MonoBehaviour
 
     void Restore(SaveData data)
     {
+        // 매달린 채 저장된 예전 파일은 몸이 기울어 있으므로 똑바로 세움
+        var facing = Quaternion.Euler(0f, data.playerRotation.eulerAngles.y, 0f);
+        // 지렁이에 매달려 있으면 먼저 놓음 (보스를 되돌릴 때 다시 몸에 붙지 않게)
+        if (_player.TryGetComponent(out WormRider rider)) rider.LetGo(facing);
         // CharacterController가 켜져 있으면 위치 이동이 무시될 수 있음
         var cc = _player.GetComponent<CharacterController>();
         cc.enabled = false;
-        _player.transform.SetPositionAndRotation(data.playerPosition, data.playerRotation);
+        _player.transform.SetPositionAndRotation(data.playerPosition, facing);
         cc.enabled = true;
         _vitals.SetDamage(data.playerDamage);   // 체력 · 스태미나 · 마나도 같이 처음 값으로
         // 총(탄창 · 재장전 · 속성 탄환)과 Q 스킬(쿨타임 · 분신 · 시간 정지)도 처음 상태로
@@ -274,7 +290,12 @@ public class GameMenu : MonoBehaviour
             return;
         }
         _cylinder.Locked = true;
-        _loading.Run(false, LoadingScreen.Once(() => Restore(data)), () =>
+        _loading.Run(false, LoadingScreen.Once(() =>
+        {
+            // 받은 피해는 저장한 난이도의 보스 체력 기준이므로 난이도부터 맞춤 (새 게임 · 다시 도전은 메뉴에서 고른 난이도 그대로)
+            if (System.Enum.IsDefined(typeof(Difficulty.Level), data.difficulty)) Difficulty.Current = (Difficulty.Level)data.difficulty;
+            Restore(data);
+        }), () =>
         {
             _cylinder.Locked = false;
             SetScreen(Screen_.Playing);
@@ -697,9 +718,9 @@ public class GameMenu : MonoBehaviour
         Header("키 설정 (보기 전용)");
         for (int i = 0; i < KeyList.GetLength(0); i++)
         {
-            GUILayout.BeginHorizontal(GUILayout.Height(S(32f)));
-            GUILayout.Label(KeyList[i, 0], _small, GUILayout.Width(S(140f)), GUILayout.Height(S(32f)));
-            GUILayout.Label(KeyList[i, 1], _small, GUILayout.Height(S(32f)));
+            GUILayout.BeginHorizontal(GUILayout.Height(S(KeyRow)));
+            GUILayout.Label(KeyList[i, 0], _small, GUILayout.Width(S(140f)), GUILayout.Height(S(KeyRow)));
+            GUILayout.Label(KeyList[i, 1], _small, GUILayout.Height(S(KeyRow)));
             GUILayout.EndHorizontal();
         }
         GUILayout.EndVertical();

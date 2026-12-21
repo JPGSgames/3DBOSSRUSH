@@ -18,6 +18,7 @@ public class SaveData
     public Vector3 playerPosition;
     public Quaternion playerRotation;
     public int playerDamage; // 받은 피해 (이 값이 없던 저장은 0 = 가득 찬 체력)
+    public int difficulty = -1; // 저장할 때의 난이도 (이 값이 없던 저장은 -1 = 지금 난이도 그대로)
     public float cameraYaw, cameraPitch, cameraDistance;
     public List<BossSave> bosses = new List<BossSave>();
 }

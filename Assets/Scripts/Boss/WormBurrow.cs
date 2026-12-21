@@ -26,14 +26,15 @@ public class WormBurrow : MonoBehaviour
     Material _warnMaterial;
     Mesh _quad;
     float _show, _warnShow, _warnFill, _wobble;
-    bool _follow, _warning;
+    bool _follow, _warning, _rocksOn = true;
     Vector3 _target, _warnAt;
     WormHole _hole;
     BossTarget _boss;
 
     /// <summary>땅속 머리의 바로 위 바닥 (이번 프레임)</summary>
-    public void Follow(Vector3 ground)
+    public void Follow(Vector3 ground, bool rocks = true)
     {
+        _rocksOn = rocks;
         _follow = true;
         _target = ground;
     }
@@ -174,6 +175,8 @@ public class WormBurrow : MonoBehaviour
             for (int i = 0; i < RockCount; i++)
             {
                 if (!_rocks[i]) continue;
+                if (_rocks[i].gameObject.activeSelf != _rocksOn) _rocks[i].gameObject.SetActive(_rocksOn);   // 땅속 이동 중에는 바위 파편이 따라다니지 않음
+                if (!_rocksOn) continue;
                 // 흙이 들썩이는 느낌으로 조금씩 오르내림
                 float bob = 0.12f * Mathf.Sin(time * 14f + i * 1.7f) + 0.25f * _wobble * Mathf.Sin(time * 40f + i);
                 float lift = (i == 0 ? moundHeight : moundHeight * 0.55f) + bob;
@@ -195,5 +198,6 @@ public class WormBurrow : MonoBehaviour
         }
 
         _follow = _warning = false;
+        _rocksOn = true;
     }
 }
