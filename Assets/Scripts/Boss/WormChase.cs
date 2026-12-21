@@ -97,7 +97,7 @@ public class WormChase : MonoBehaviour
     [Tooltip("염산이 바닥에 맞은 자리에 웅덩이가 남는 시간 (초). 밟고 있으면 중독")]
     public float acidPuddleTime = 10f;
     [Tooltip("다 뱉은 뒤 땅으로 돌아가기 전에 멈추는 시간 (초)")]
-    public float acidRecover = 0.6f;
+    public float acidRecover = 0f;
 
     [Header("매우 어려움: 솟기 · 뛰어넘기 속도 배율")]
     [Tooltip("속도가 바뀔 때(뛰어넘기 ↔ 땅속) 따라잡는 가속 배율. 높을수록 패턴 사이에 느려지는 구간이 짧음")]
@@ -138,7 +138,7 @@ public class WormChase : MonoBehaviour
     [Tooltip("충격파 피해 (× 난이도 보스 피해)")]
     public int quakeDamage = 18;
     [Tooltip("다 퍼뜨린 뒤 땅으로 돌아가기 전에 멈추는 시간 (초)")]
-    public float quakeRecover = 0.9f;
+    public float quakeRecover = 0f;
 
     [Header("솟을 때 튀는 돌덩이 (돌진 · 염산)")]
     [Tooltip("땅에서 솟아오를 때 사방으로 튀는 돌덩이 수. 총으로 맞히면 부서지고 바닥에 닿으면 3초 뒤 사라짐")]
@@ -228,7 +228,7 @@ public class WormChase : MonoBehaviour
         if (!_player || dt <= 0f || GameMenu.IsOpen || _boss.Target.IsDead) return;
         RecordFocus();
         // 매우 어려움: 솟기까지(땅속)와 솟은 뒤 뛰어넘기를 조금 느리게 해 슬라이딩으로 피할 틈을 늘림
-        if (Difficulty.VeryHard && _act == Act.Roam) dt *= _under ? underSlow : leapSlow;
+        if (Difficulty.VeryHard && _act == Act.Roam && !_under) dt *= leapSlow;   // 땅속 이동은 어려움과 같은 속도
 
         if (!Chasing && _act == Act.Quake)
         {

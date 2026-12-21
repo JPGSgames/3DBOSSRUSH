@@ -47,7 +47,7 @@ public class PlayerVitals : MonoBehaviour
     /// <summary>마나는 저절로 차지 않고 보스를 맞혀야 참</summary>
     public float Mana => _mana;
     /// <summary>Q 스킬을 쓸 수 있을 만큼(절반) 찼는지</summary>
-    public bool CanCast => _mana >= maxMana * Difficulty.SkillManaCost - 0.01f;
+    public bool CanCast => BossTarget.AllDefeated || _mana >= maxMana * Difficulty.SkillManaCost - 0.01f;
     public bool IsDead => Health <= 0;
     // 쓰러짐 동작의 길이 (초). 클립 길이와 같음 (KnockdownClipSetup)
     public const float KnockTime = 1f;     // 날아가서 눕기까지
@@ -200,6 +200,7 @@ public class PlayerVitals : MonoBehaviour
     public bool TrySpendMana()
     {
         if (!CanCast) return false;
+        if (BossTarget.AllDefeated) return true;   // 보스를 다 잡은 뒤에는 마나가 들지 않음 (부활하면 다시 듦)
         _mana = Mathf.Max(0f, _mana - maxMana * Difficulty.SkillManaCost);
         return true;
     }
@@ -218,6 +219,12 @@ public class PlayerVitals : MonoBehaviour
 
     /// <summary>스태미나를 조금씩 씀 (달리기 · 지렁이에 매달리기). 다 떨어졌으면 쓰지 않고 막대를 깜빡이며 false</summary>
     /// <summary>점프: 스태미나를 조금 쓰고, 스태미나가 다시 차기 시작하기까지의 대기 시간을 처음부터 다시 셈 (모자라도 점프는 막지 않음)</summary>
+    /// <summary>스태미나가 조금이라도 남아 있어야 점프할 수 있음</summary>
+    public bool CanJump => _stamina > 0.01f;
+
+    /// <summary>스태미나가 없어 점프하지 못함: 막대를 깜빡임</summary>
+    public void DenyJump() => _emptyFlash = 1f;
+
     public void SpendJump()
     {
         _stamina = Mathf.Max(0f, _stamina - jumpCost);

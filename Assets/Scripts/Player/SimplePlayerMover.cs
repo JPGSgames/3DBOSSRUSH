@@ -261,8 +261,13 @@ public class SimplePlayerMover : MonoBehaviour
 
         bool grounded = _cc.isGrounded && _verticalVelocity <= 0f;
         if (grounded) _groundedAt = Time.time;
-        if (kb != null && kb.spaceKey.wasPressedThisFrame) _jumpPressedAt = Time.time;
-        if (_jumpPressedAt >= 0f && Time.time - _jumpPressedAt <= jumpBuffer && !_jumping
+        if (kb != null && kb.spaceKey.wasPressedThisFrame)
+        {
+            // 스태미나가 다 떨어지면 점프하지 못함
+            if (_vitals && !_vitals.CanJump) { _vitals.DenyJump(); _jumpPressedAt = -1f; }
+            else _jumpPressedAt = Time.time;
+        }
+        if (_jumpPressedAt >= 0f && Time.time - _jumpPressedAt <= jumpBuffer && !_jumping && (!_vitals || _vitals.CanJump)
             && Time.time - _groundedAt <= coyoteTime && (!Dodging || HasHeadroom())) Jump();
         // 작은 턱에서 한두 프레임 뜨는 것은 공중으로 치지 않음
         Airborne = _jumping || Time.time - _groundedAt > 0.1f;

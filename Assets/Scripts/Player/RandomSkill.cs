@@ -130,7 +130,8 @@ public class RandomSkill : MonoBehaviour
             _gun.AddAmmo(-ammoCost);   // 0발이 되면 자동 재장전
         }
         if (_vitals != null) _vitals.TrySpendMana();
-        _cooldownUntil = Time.time + Difficulty.SkillCooldown;
+        // 보스를 다 잡은 뒤에는 쿨타임이 2초로 줄어듦
+        _cooldownUntil = Time.time + (BossTarget.AllDefeated ? Mathf.Min(2f, Difficulty.SkillCooldown) : Difficulty.SkillCooldown);
 
         float beam = _beam != null ? Mathf.Max(0f, beamWeight) : 0f;
         // 매우 어려움: 보스 회복은 1%로 줄고, 줄어든 만큼 내 체력 회복이 늘어남 (합계는 그대로)
@@ -247,6 +248,8 @@ public class RandomSkill : MonoBehaviour
             _healFx.Add(MakeFx());
         }
 
+        // 보스를 되살렸으면 쿨타임은 원래대로 (마나도 다시 듦)
+        if (revived > 0) _cooldownUntil = Time.time + Difficulty.SkillCooldown;
         Sfx.Play("Heal_Boss");
         Announce(revived > 0 ? "스킬: 보스 부활!!" : "스킬: 보스 회복!", new Color(1f, 0.45f, 0.4f));
         if (_healTargets.Count == 0) { _nextReady = Time.time + healCooldown; return; }
