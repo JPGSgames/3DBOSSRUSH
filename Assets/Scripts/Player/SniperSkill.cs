@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 저격총 스킬의 연출 (docs/intent/sniper-skill.md). 지금은 F9(시험 키)로만 켜고, Q 무작위 스킬의 확률은 0입니다.
+/// 저격총 스킬의 연출 (docs/intent/sniper-skill.md). Q 무작위 스킬의 결과로 나옵니다(RandomSkill, 비중은 임시 값).
 ///  1. 변신: 리볼버에서 총열이 두 번 뻗고 조준경이 서고 카드 다섯 장이 부채처럼 펼쳐져 개머리가 됨 (0.6초).
 ///     모양과 움직임은 블렌더에서 만든 Resources/Weapons/SniperParts.fbx (Tools/Blender/build_sniper.py, 시안 B 카드)의 클립을 그대로 재생함.
 ///     부품은 리볼버의 COG 뼈에 붙어서 손 · 팔의 움직임을 그대로 따라감.
