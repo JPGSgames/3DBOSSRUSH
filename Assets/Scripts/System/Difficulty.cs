@@ -53,17 +53,21 @@ public static class Difficulty
     /// <summary>보스 패턴 · 공격 속도 (쉬움 33% 느림 · 어려움 33% 빠름 · 매우 어려움 40% 빠름)</summary>
     public static float BossSpeed => Pick(0.67f, 1f, 1.33f, 1.49f);
     /// <summary>보스가 플레이어에게 주는 피해 (쉬움 33% 감소 · 어려움 33% 증가)</summary>
-    public static float BossDamage => Pick(0.67f, 1f, 1.33f);
+    public static float BossDamage => Pick(0.67f, 1f, 1.33f, 1.5f);
     /// <summary>기절(경직) 게이지가 차야 하는 양 (쉬움 33% 감소 · 어려움 33% 증가)</summary>
     public static float StunThreshold => Pick(0.67f, 1f, 1.33f);
     /// <summary>보스 체력 (어려움 50% 증가 · 매우 어려움 2배)</summary>
-    public static float BossHealth => Pick(1f, 1f, 1.5f, 1.75f);
+    /// <summary>빔을 끝까지 다 맞혔을 때 차는 경직 게이지 비율 (쉬움 100% · 보통 75% · 어려움 · 매우 어려움 50%)</summary>
+    public static float BeamStunShare => Pick(1f, 0.75f, 0.5f, 0.5f);
+    /// <summary>분신 폭발에 맞았을 때 차는 경직 게이지 비율 (쉬움 30% · 보통 20% · 어려움 · 매우 어려움 10%)</summary>
+    public static float DecoyStunShare => Pick(0.3f, 0.2f, 0.1f, 0.1f);
+    public static float BossHealth => Pick(1f, 1f, 1.5f, 2f);
     /// <summary>Q 스킬을 쓰려고 바치는 탄환 수 (모든 난이도에서 없음)</summary>
     public static int SkillAmmoCost => 0;
     /// <summary>Q 스킬 쿨타임 (초): 쉬움 없음 · 보통 10 · 어려움 · 매우 어려움 15</summary>
-    public static float SkillCooldown => Pick(0f, 10f, 15f);
+    public static float SkillCooldown => Pick(0f, 10f, 15f, 20f);
     /// <summary>회복 아이템이 되찾아 주는 플레이어 최대 체력의 비율 (쉬움 25% · 보통 25% · 어려움 15%)</summary>
-    public static float PickupHeal => Pick(0.25f, 0.25f, 0.15f);
+    public static float PickupHeal => Pick(0.25f, 0.25f, 0.15f, 0.10f);
     /// <summary>Q 스킬의 "내 체력 회복"이 되찾아 주는 최대 체력의 비율 (쉬움 25% · 보통 25% · 어려움 15%)</summary>
     public static float SkillHeal => Pick(0.25f, 0.25f, 0.15f);
     /// <summary>보스를 총으로 한 번 맞힐 때 차는 마나 (최대 마나의 %, 난이도가 오를수록 적게)</summary>

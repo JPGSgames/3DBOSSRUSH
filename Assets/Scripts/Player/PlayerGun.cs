@@ -53,6 +53,8 @@ public class PlayerGun : MonoBehaviour
     [Header("헤드샷 (임시 값)")]
     [Tooltip("머리에 맞았을 때 피해 배수")]
     public float headshotMultiplier = 2f;
+    [Tooltip("물 말고 다른 속성 탄환이 맞았을 때 기본 공격보다 세지는 배율")]
+    public float elementalDamageMultiplier = 1.5f;
     [Tooltip("조준선이 빨갛게 표시되는 시간 (초)")]
     public float headshotMarkTime = 0.4f;
     public Color headshotColor = new Color(1f, 0.12f, 0.1f, 1f);
@@ -388,6 +390,16 @@ public class PlayerGun : MonoBehaviour
     }
 
     /// <summary>탄환을 늘리거나 줄임 (스킬). 탄창 크기(최대)를 넘지 않고 0 아래로도 내려가지 않으며, 0이 되면 재장전. 재장전 중이면 끝난 뒤 적용</summary>
+    /// <summary>재장전을 멈추고 지금 탄창으로 돌아감 (재장전 중 받은 탄환 증감은 그대로 반영)</summary>
+    public void CancelReload()
+    {
+        if (!IsReloading) return;
+        _reloadEndTime = -1f;
+        _bulletsToLoad = _bulletsPlayed = 0;
+        _ammo = Mathf.Clamp(_ammo + _pendingAmmo, 0, magazineSize);
+        _pendingAmmo = 0;
+    }
+
     public void AddAmmo(int delta)
     {
         if (IsReloading) { _pendingAmmo += delta; return; }
@@ -583,6 +595,8 @@ public class PlayerGun : MonoBehaviour
         }
         var boss = hit.collider.GetComponentInParent<BossTarget>();
         bool hitBoss = boss != null && !boss.IsDead;
+        // 충격파 패턴 중에는 총알 · 속성 탄환(물 제외)이 보스에게 들어가지 않고 경직 게이지도 안 오름 (불꽃만 튐)
+        if (hitBoss && element != Element.Water && boss.bulletImmune != null && boss.bulletImmune()) hitBoss = false;
         bool headshot = hitBoss && boss.IsHeadHit(hit, direction);
         // 머리만 피해 모드: 물 속성(관통탄)만 몸통에도 피해가 들어감
         bool noDamage = headshotOnly && !headshot && element != Element.Water;
@@ -600,6 +614,7 @@ public class PlayerGun : MonoBehaviour
         {
             float amount = damage;
             if (element == Element.Water) amount *= waterDamageMultiplier;
+            else if (element.HasValue) amount *= elementalDamageMultiplier;
             if (headshot) amount *= headshotMultiplier;
             // 막힌 공격(지렁이 몸 등)은 보스를 맞힌 것으로 치지 않음: 피격 효과 · 헤드샷 표시 · 속성 효과 없이 불꽃만
             if (!boss.TakeHit(Mathf.RoundToInt(amount), direction, hit.collider, headshot)) hitBoss = headshot = false;

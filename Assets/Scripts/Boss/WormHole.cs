@@ -66,10 +66,12 @@ public class WormHole : MonoBehaviour
 
     void Update()
     {
+        // 시간 정지 중에는 구멍도 닫히지 않음 (멈춘 지렁이가 구멍 안에 있는 채로 땅이 덮이면 투명해져 맞지 않던 문제)
+        float dt = Time.deltaTime * TimeStop.WorldScale;
         foreach (var r in _rings)
         {
             if (!r.closing) continue;
-            SetOpen(r, Mathf.MoveTowards(r.open, 0f, Time.deltaTime / CloseTime));
+            SetOpen(r, Mathf.MoveTowards(r.open, 0f, dt / CloseTime));
             if (r.open <= 0f) r.closing = r.used = false;
         }
     }

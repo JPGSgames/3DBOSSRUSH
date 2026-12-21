@@ -95,7 +95,7 @@ public class WormChase : MonoBehaviour
     public int acidPoison = 4;
     public float acidPoisonTime = 5f;
     [Tooltip("염산 지름 (m)")]
-    public float acidSize = 2.6f;
+    public float acidSize = 5.2f;
     [Tooltip("염산이 바닥에 맞은 자리에 웅덩이가 남는 시간 (초). 밟고 있으면 중독")]
     public float acidPuddleTime = 10f;
     [Tooltip("다 뱉은 뒤 땅으로 돌아가기 전에 멈추는 시간 (초)")]
@@ -164,6 +164,8 @@ public class WormChase : MonoBehaviour
     public bool Charging => _act == Act.Rear || _act == Act.Windup || _act == Act.Feint || _act == Act.Spit || _act == Act.Charge;
 
     /// <summary>돌진 · 염산 같은 특수 패턴 사이에 평소 솟기를 거치는 수 (매우 어려움은 하나 적게 = 특수 패턴 간격이 짧음)</summary>
+    /// <summary>보스 체력이 절반 미만인지 (매우 어려움: 이때부터 땅 위 뛰어넘기가 모두 플레이어를 따라옴)</summary>
+    bool LowHealth => _boss && _boss.Target && _boss.Target.maxHealth > 0 && _boss.Target.Health * 2 < _boss.Target.maxHealth;
     int ChargeRest => Difficulty.VeryHard ? Mathf.Max(0, chargeRest - 1) : chargeRest;
 
     float S => _boss.scale;            // 몸 크기 배율
@@ -220,6 +222,7 @@ public class WormChase : MonoBehaviour
         _hole = GetComponent<WormHole>();
         _burrow = GetComponent<WormBurrow>();
         if (!_burrow) _burrow = gameObject.AddComponent<WormBurrow>();
+        if (_boss && _boss.Target) _boss.Target.bulletImmune = () => _act == Act.Quake;
         var player = FindFirstObjectByType<SimplePlayerMover>();
         if (player) _player = player.transform;
         _target = GetComponent<BossTarget>();
@@ -245,6 +248,38 @@ public class WormChase : MonoBehaviour
         _quakeTime = 0f;
         _quakeDone = 0;
         _quakeBurst = _quakeRoar = false;
+    }
+
+    void OnEnable()
+    {
+        var target = GetComponent<BossTarget>();
+        if (target) target.Restored += ResetPattern;
+    }
+
+    void OnDisable()
+    {
+        var target = GetComponent<BossTarget>();
+        if (target) target.Restored -= ResetPattern;
+    }
+
+    /// <summary>새 게임 · 불러오기: 하던 패턴(충격파 · 염산 · 돌진 · 땅속 이동)을 모두 버리고 처음 상태로 (그대로면 서 있는 채 충격파가 이어져 시작하자마자 나옴)</summary>
+    void ResetPattern()
+    {
+        _act = Act.Roam;
+        _under = false;
+        _rested = 0;
+        _sinceQuake = 0;
+        _quakeTime = 0f;
+        _quakeDone = 0;
+        _quakeBurst = _quakeRoar = false;
+        _acid = _feint = false;
+        _trackLeg = false;
+        _spitTime = 0f;
+        _spitDone = 0;
+        _waited = 0f;
+        _speed = 0f;
+        _crossings.Clear();
+        if (_boss) { _boss.keepStun = false; _boss.roar = 0f; }
     }
 
     // WormBoss.LateUpdate가 몸을 놓기 전에 머리를 움직임
@@ -345,8 +380,13 @@ public class WormChase : MonoBehaviour
         }
         if (_act == Act.ToQuake)
         {
-            StartQuake();        // 맵 한가운데에서 첫 컷신처럼 솟아 소리를 지름
-            return;
+            // 경직 게이지가 가득 차 있으면 충격파를 치지 않고 평소처럼 솟음 (숨은 채 끊기면 투명해져 맞지 않던 문제)
+            if (!_boss.StunFull)
+            {
+                StartQuake();        // 맵 한가운데에서 첫 컷신처럼 솟아 소리를 지름
+                return;
+            }
+            _act = Act.Roam;
         }
         _act = Act.Roam;
         _trackLeg = false;
@@ -373,7 +413,7 @@ public class WormChase : MonoBehaviour
         {
             SurfaceTo(from);
             // 매우 어려움: 뛰어넘는 구간이면 가끔 파고들 자리가 플레이어를 따라옴 (기어가는 구간은 제외)
-            _trackLeg = Difficulty.VeryHard && _act == Act.Roam && Mathf.Approximately(_legSpeed, leapSpeed) && Random.value < trackChance;
+            _trackLeg = Difficulty.VeryHard && _act == Act.Roam && Mathf.Approximately(_legSpeed, leapSpeed) && Random.value < (LowHealth ? 1f : trackChance);
             if (_trackLeg) _legSpeed = leapSpeed * trackLegSpeed;
         }
         AddCrossing();
@@ -633,7 +673,7 @@ public class WormChase : MonoBehaviour
     void Quake(float dt)
     {
         // 경직 게이지가 가득 차면 패턴이 끊기고 쓰러짐 (길로 돌아가면 머리가 땅 위라 곧바로 기절)
-        if (_boss.StunFull)
+        if (_quakeBurst && _boss.StunFull)   // 아직 숨어 있는 동안(솟기 전)에는 끊지 않음: 숨은 채 끊기면 투명해져 맞지 않음
         {
             _boss.roar = 0f;
             DiveHome();
@@ -1071,7 +1111,7 @@ public class WormChase : MonoBehaviour
         if (!_under && _act != Act.Charge) return;
         // 땅속 머리 위로 흙더미가 따라다님 (쏘면 맞음)
         Vector3 above = _boss.HeadPosition;
-        if (_under && above.y < transform.position.y - 1.5f) _burrow.Follow(new Vector3(above.x, transform.position.y, above.z), _act != Act.Roam);   // 그냥 땅속 이동 중에는 바위 파편을 없앰
+        if (_under && above.y < transform.position.y - 1.5f) _burrow.Follow(new Vector3(above.x, transform.position.y, above.z), false);   // 땅속에서 움직이는 동안(돌진 · 염산 · 충격파로 넘어갈 때 포함)에는 바위 파편이 따라다니지 않음
         _dustTime += dt;
         if (_dustTime < 0.05f) return;
         _dustTime = 0f;
