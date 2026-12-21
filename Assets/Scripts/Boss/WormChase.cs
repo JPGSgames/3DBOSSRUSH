@@ -230,39 +230,15 @@ public class WormChase : MonoBehaviour
 
     void OnEnable()
     {
-        if (_target) _target.Restored += OnRestored;
+        if (_target) _target.Restored += ResetPattern;
     }
 
     void OnDisable()
     {
-        if (_target) _target.Restored -= OnRestored;
+        if (_target) _target.Restored -= ResetPattern;
     }
 
-    /// <summary>새 게임 · 불러오기 · 다시 도전 · 부활: 하던 패턴(특히 지진 충격파)을 버리고 처음처럼 startDelay를 기다렸다가 시작</summary>
-    void OnRestored()
-    {
-        _act = Act.Roam;
-        _waited = _speed = 0f;
-        _under = _trackLeg = false;
-        _crossings.Clear();
-        _quakeTime = 0f;
-        _quakeDone = 0;
-        _quakeBurst = _quakeRoar = false;
-    }
-
-    void OnEnable()
-    {
-        var target = GetComponent<BossTarget>();
-        if (target) target.Restored += ResetPattern;
-    }
-
-    void OnDisable()
-    {
-        var target = GetComponent<BossTarget>();
-        if (target) target.Restored -= ResetPattern;
-    }
-
-    /// <summary>새 게임 · 불러오기: 하던 패턴(충격파 · 염산 · 돌진 · 땅속 이동)을 모두 버리고 처음 상태로 (그대로면 서 있는 채 충격파가 이어져 시작하자마자 나옴)</summary>
+    /// <summary>새 게임 · 불러오기 · 다시 도전 · 부활: 하던 패턴(충격파 · 염산 · 돌진 · 땅속 이동)을 모두 버리고 처음 상태로 (그대로면 서 있는 채 충격파가 이어져 시작하자마자 나옴)</summary>
     void ResetPattern()
     {
         _act = Act.Roam;

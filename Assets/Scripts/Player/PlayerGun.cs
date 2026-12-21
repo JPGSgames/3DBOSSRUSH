@@ -397,17 +397,17 @@ public class PlayerGun : MonoBehaviour
         if (_elemental != null) _elemental.Clear();
     }
 
-    /// <summary>탄환을 늘리거나 줄임 (스킬). 탄창 크기(최대)를 넘지 않고 0 아래로도 내려가지 않으며, 0이 되면 재장전. 재장전 중이면 끝난 뒤 적용</summary>
     /// <summary>재장전을 멈추고 지금 탄창으로 돌아감 (재장전 중 받은 탄환 증감은 그대로 반영)</summary>
     public void CancelReload()
     {
         if (!IsReloading) return;
         _reloadEndTime = -1f;
-        _bulletsToLoad = _bulletsPlayed = 0;
+        _bulletsPlayed = _spentRounds = 0;
         _ammo = Mathf.Clamp(_ammo + _pendingAmmo, 0, magazineSize);
         _pendingAmmo = 0;
     }
 
+    /// <summary>탄환을 늘리거나 줄임 (스킬). 탄창 크기(최대)를 넘지 않고 0 아래로도 내려가지 않으며, 0이 되면 재장전. 재장전 중이면 끝난 뒤 적용</summary>
     public void AddAmmo(int delta)
     {
         if (IsReloading) { _pendingAmmo += delta; return; }
