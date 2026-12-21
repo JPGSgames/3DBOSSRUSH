@@ -82,12 +82,13 @@
 
 ## The Free Firearm Sound Library (총소리)
 
-`Prepared SFX Library.7z`의 리볼버 녹음입니다. 2026-12-21에 검색 결과로 CC0("no rights reserved")를 확인했습니다. 사이트가 자동 접속을 막아 페이지를 직접 열어 보지는 못했습니다.
+`Prepared SFX Library.7z`의 리볼버 · 소총 녹음입니다. 2026-12-21에 검색 결과로 CC0("no rights reserved")를 확인했습니다. 사이트가 자동 접속을 막아 페이지를 직접 열어 보지는 못했습니다.
 
 | 원본 파일 | 페이지 |
 |---|---|
 | Ruger Single Six/S_14P.wav · S_11P.wav (.22 리볼버) | https://opengameart.org/content/the-free-firearm-sound-library |
 | Smith & Wesson 642/V_27P.wav (.38 리볼버) | https://opengameart.org/content/the-free-firearm-sound-library |
+| 1917/B_24P.wav · B_16P.wav (.30-06 볼트액션 소총, 저격총 스킬의 총소리) | https://opengameart.org/content/the-free-firearm-sound-library |
 
 ## BigSoundBank (발소리 · 몸 명중)
 

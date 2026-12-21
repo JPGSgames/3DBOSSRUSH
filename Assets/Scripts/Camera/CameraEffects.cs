@@ -79,6 +79,10 @@ public class CameraEffects
     /// <summary>게임 카메라의 효과. 보스 쪽에서 부름</summary>
     public static CameraEffects Current { get; private set; }
 
+    /// <summary>스킬이 거는 슬로모션의 시간 배율 (저격 조준, SniperSkill이 매 프레임 정함). 1이면 없음.
+    /// 맞은 순간의 멈칫 · 처치 슬로모션과 겹치면 더 느린 쪽을 씀. 메뉴가 열리면 메뉴가 시간을 정함</summary>
+    [System.NonSerialized] public float skillTimeScale = 1f;
+
     const float PushIn = 0.05f; // 밀림이 최대가 되기까지 (초)
 
     Transform _listener;        // 거리를 재는 기준 (플레이어)
@@ -183,8 +187,8 @@ public class CameraEffects
 
         if (_deathTime >= 0f && (_deathTime += dt) >= deathHold + deathRecover) _deathTime = -1f;
 
-        float scale = 1f;
-        if (_deathTime >= 0f) scale = Mathf.Lerp(1f, deathScale, DeathAmount);
+        float scale = Mathf.Clamp(skillTimeScale, 0.01f, 1f);
+        if (_deathTime >= 0f) scale = Mathf.Min(scale, Mathf.Lerp(1f, deathScale, DeathAmount));
         if (Time.unscaledTime < _stopUntil) scale = Mathf.Min(scale, hitStopScale);
         if (scale < 1f)
         {
