@@ -3,6 +3,8 @@
 // 노이즈는 ShockwaveFx가 만든 작은 난수표에서 읽음 (수식으로 계산하면 컴파일이 몇 분씩 걸림).
 Shader "Hidden/DustPaint"
 {
+    // 여기 적어 두어야 플레이 중에 셰이더가 다시 읽혀도 재질이 난수표를 잃지 않음 (잃으면 무늬 없는 납작한 띠가 됨)
+    Properties { [HideInInspector] _Noise ("Noise", 2D) = "gray" {} }
     SubShader
     {
         Tags { "RenderType"="Transparent" "Queue"="Transparent+40" "RenderPipeline"="UniversalPipeline" }
@@ -51,11 +53,20 @@ Shader "Hidden/DustPaint"
             }
             float Fbm(float2 p) { return Noise(p) * 0.55 + Noise(p * 2.1 + 7.3) * 0.3 + Noise(p * 4.3 + 3.1) * 0.15; }
 
-            // 원을 한 바퀴 돌아 이어지는 무늬. 원이 커져도 무늬 크기(cell, m)는 비슷하게 유지됨
+            // 원둘레를 곧게 편 띠의 무늬 (가로 turn은 각도 0~2π, 세로 up). up에는 계속 늘어나는 시간이 들어가므로
+            // 가로 촘촘함과 섞이면 안 됨: 오래 싸운 뒤의 충격파가 가는 줄무늬로 뭉개짐
+            float Band(float turn, float count, float up, float s)
+            {
+                float2 p = float2(turn * count, up) + s * 7.7;
+                float n = Fbm(p), seam = smoothstep(TWO_PI - 0.3, TWO_PI, turn);
+                [branch] if (seam > 0) n = lerp(n, Fbm(p - float2(TWO_PI * count, 0)), seam); // 한 바퀴 돌아 만나는 곳을 이음
+                return n;
+            }
+            // 원이 커져도 무늬 크기(cell, m)는 비슷하게 유지됨
             float Around(float2 dir, float radius, float cell, float up, float s)
             {
-                float level = log2(max(radius, 1) / cell), i = floor(level), count = exp2(i);
-                return lerp(Fbm(dir * (count + up) + s * 7.7), Fbm(dir * (count * 2 + up) + s * 7.7), smoothstep(0.2, 0.8, level - i));
+                float level = log2(max(radius, 1) / cell), i = floor(level), count = exp2(i), turn = atan2(dir.y, dir.x) + PI;
+                return lerp(Band(turn, count, up, s), Band(turn, count * 2, up, s), smoothstep(0.2, 0.8, level - i));
             }
 
             float3 Lin(float3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
