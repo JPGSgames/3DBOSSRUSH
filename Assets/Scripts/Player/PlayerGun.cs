@@ -640,6 +640,14 @@ public class PlayerGun : MonoBehaviour
             InkShotFx.Hit(hit.point, hit.normal, false, false, element);
             return;
         }
+        // 맵 기믹의 표적 · 밧줄: 총에 맞으면 작동
+        var target = hit.collider.GetComponentInParent<ShootTarget>();
+        if (target != null)
+        {
+            target.Shot();
+            InkShotFx.Hit(hit.point, hit.normal, false, false, element);
+            return;
+        }
         var boss = hit.collider.GetComponentInParent<BossTarget>();
         bool hitBoss = boss != null && !boss.IsDead;
         // 충격파 패턴 중에는 총알 · 속성 탄환(물 제외)이 보스에게 들어가지 않고 경직 게이지도 안 오름 (불꽃만 튐)
