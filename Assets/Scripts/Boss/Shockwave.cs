@@ -58,6 +58,7 @@ public class Shockwave : MonoBehaviour
         for (int i = All.Count - 1; i >= 0; i--) if (All[i]) Destroy(All[i].gameObject);
         All.Clear();
         ShockwaveFx.Clear();
+        ChargeFx.Clear();
     }
 
     /// <summary>반지름 radius에서 벽이 솟은 정도 (0~1). 판정과 그림이 같이 씀</summary>
