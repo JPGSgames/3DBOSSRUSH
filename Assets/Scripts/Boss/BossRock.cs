@@ -28,7 +28,7 @@ public class BossRock : MonoBehaviour
         CharacterController player = null;
         var mover = Object.FindFirstObjectByType<SimplePlayerMover>();
         if (mover) player = mover.GetComponent<CharacterController>();
-        EruptionFx.Erupt(center, scale, mover ? mover.transform : null);
+        EruptionFx.Erupt(center, scale, mover ? mover.transform : null, true);
         // 플레이어 방향과 가장 가까운 각도로 나가는 돌덩이 하나는 플레이어 바로 옆으로 날아감
         float toPlayer = 0f;
         int aimed = -1;

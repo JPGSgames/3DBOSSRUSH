@@ -10,7 +10,8 @@ using UnityEngine.Rendering;
 [DefaultExecutionOrder(900)] // 이번 프레임에 낸 먼지를 ShockwaveFx(1000)가 바로 그림
 public class EruptionFx : MonoBehaviour
 {
-    const int Slabs = 13, Shapes = 5;
+    const int Slabs = 13, FewSlabs = 8, Shapes = 5;      // 큰 공격 · 등장, 평소 솟을 때
+    const float Lesser = 0.75f;                          // 평소 솟을 때 바닥판과 먼지의 크기
     const float Gravity = 22f;
     const float BurstTime = 0.32f, PuffsPerSecond = 80f; // 솟는 동안 구멍 둘레에서 나오는 먼지
     const float Rest = 2.3f, SinkTime = 0.9f;            // 바닥에 누워 있다가 가라앉음 (초)
@@ -33,12 +34,12 @@ public class EruptionFx : MonoBehaviour
     readonly Mesh[] _rockShapes = new Mesh[Shapes], _slabShapes = new Mesh[Shapes];
     readonly Material[] _materials = new Material[2];      // 다듬은 윗면, 깨진 옆면과 아랫면
     Vector3 _hole;
-    float _burstLeft, _owed;
+    float _burstLeft, _owed, _size; // _size: 지금 터지는 먼지의 크기 (1 = 큰 공격)
 
     // ───────────────────────── 부르는 곳 ─────────────────────────
 
-    /// <summary>hole에서 솟기 시작함. scale = 지렁이 몸 크기 배율</summary>
-    public static void Erupt(Vector3 hole, float scale, Transform player) => Current.Begin(hole, scale / 3f, player);
+    /// <summary>hole에서 솟기 시작함. scale = 지렁이 몸 크기 배율. great = 큰 공격 · 등장, 아니면 평소에 솟는 것이라 작고 적게</summary>
+    public static void Erupt(Vector3 hole, float scale, Transform player, bool great) => Current.Begin(hole, scale / 3f, player, great);
 
     /// <summary>튀는 돌을 바닥에서 뜯겨 나온 모양으로 바꿈</summary>
     public static void Dress(MeshFilter filter, MeshRenderer renderer, int index)
@@ -80,25 +81,26 @@ public class EruptionFx : MonoBehaviour
 
     // ───────────────────────── 솟는 순간 ─────────────────────────
 
-    void Begin(Vector3 hole, float k, Transform player)
+    void Begin(Vector3 hole, float k, Transform player, bool great)
     {
         if (player) ShockwaveFx.KeepVisible = player;
         _hole = hole;
         _hole.y = ShockwaveFx.FloorAt(hole, hole.y);
         _burstLeft = BurstTime;
         _owed = 0f;
-        const int low = 20; // 바닥을 따라 둘레로 퍼지는 먼지
+        _size = great ? 1f : Lesser;
+        int low = great ? 20 : 12, slabs = great ? Slabs : FewSlabs; // low: 바닥을 따라 둘레로 퍼지는 먼지
         for (int i = 0; i < low; i++)
         {
             Vector3 outward = Around((i + Rand(0f, 1f)) / low);
-            ShockwaveFx.Puff(_hole + outward * (Rand(6.5f, 8.5f) * k), outward * Rand(7f, 19f) + Vector3.up * Rand(0.2f, 1.5f), Rand(2.4f, 4.4f) * k, Rand(0.8f, 1.5f));
+            ShockwaveFx.Puff(_hole + outward * (Rand(6.5f, 8.5f) * k), outward * (Rand(7f, 19f) * _size) + Vector3.up * Rand(0.2f, 1.5f), Rand(2.4f, 4.4f) * k * _size, Rand(0.8f, 1.5f));
         }
-        for (int i = 0; i < Slabs; i++)
+        for (int i = 0; i < slabs; i++)
         {
             bool big = i % 2 == 0;
-            Vector3 outward = Around((i + Rand(-0.25f, 0.25f)) / Slabs);
-            float size = (big ? Rand(3.6f, 5.2f) : Rand(2f, 3f)) * k, from = (big ? Rand(7f, 8f) : Rand(5.5f, 7f)) * k;
-            float up = big ? Rand(9.5f, 13.5f) : Rand(11f, 17f), away = big ? Rand(4.5f, 8f) : Rand(6f, 11f);
+            Vector3 outward = Around((i + Rand(-0.25f, 0.25f)) / slabs);
+            float size = (big ? Rand(3.6f, 5.2f) : Rand(2f, 3f)) * k * _size, from = (big ? Rand(7f, 8f) : Rand(5.5f, 7f)) * k;
+            float up = (big ? Rand(9.5f, 13.5f) : Rand(11f, 17f)) * Mathf.Sqrt(_size), away = (big ? Rand(4.5f, 8f) : Rand(6f, 11f)) * _size;
             if (player) away = ShortOf(player.position - _hole, outward, from, size * 0.5f + ClearOfPlayer, 2.4f * up / Gravity, away);
             _slabs.Add(new Slab
             {
@@ -130,11 +132,11 @@ public class EruptionFx : MonoBehaviour
         if (dt > 0f && _burstLeft > 0f)
         {
             _burstLeft -= dt;
-            for (_owed += dt * PuffsPerSecond; _owed > 1f; _owed--)
+            for (_owed += dt * PuffsPerSecond * _size; _owed > 1f; _owed--)
             {
                 Vector3 outward = Around(Rand(0f, 1f));
-                ShockwaveFx.Puff(_hole + outward * Rand(6.4f, 8.4f), outward * Rand(1.5f, 5.5f) + Vector3.up * Rand(4f, 14f), Rand(2.6f, 4.4f), Rand(0.8f, 1.5f));
-                if (Rand(0f, 1f) < 0.35f) ShockwaveFx.Pebble(_hole + outward * Rand(5f, 7f), outward * Rand(2f, 9f) + Vector3.up * Rand(9f, 19f), Rand(0.1f, 0.32f));
+                ShockwaveFx.Puff(_hole + outward * Rand(6.4f, 8.4f), outward * Rand(1.5f, 5.5f) + Vector3.up * (Rand(4f, 14f) * _size), Rand(2.6f, 4.4f) * _size, Rand(0.8f, 1.5f));
+                if (Rand(0f, 1f) < 0.35f) ShockwaveFx.Pebble(_hole + outward * Rand(5f, 7f), outward * Rand(2f, 9f) + Vector3.up * (Rand(9f, 19f) * _size), Rand(0.1f, 0.32f));
             }
         }
         for (int i = _slabs.Count - 1; i >= 0; i--)

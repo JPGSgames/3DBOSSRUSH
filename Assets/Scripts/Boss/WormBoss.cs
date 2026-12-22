@@ -350,6 +350,7 @@ public class WormBoss : MonoBehaviour
     {
         model.gameObject.SetActive(true);
         _hole.Burst(_hole.Home, 1f);
+        EruptionFx.Erupt(transform.position, scale, _player, true);
         Sfx.At("Boss_Erupt", transform.position);
     }
 
