@@ -122,10 +122,11 @@ public sealed partial class PaperCanvas
         Restore();
     }
 
-    /// <summary>시작 장면의 큰 A♠ 카드. 가운데 무늬는 뚫려서 뒤의 게임 화면(컷신)이 보임. zoom으로 구멍 속으로 들어감</summary>
-    public void AceHole(float x, float y, float rot, float zoom)
+    /// <summary>시작 장면의 큰 A 카드. 무늬는 쏜 탄과 같고, 가운데 무늬는 뚫려서 뒤의 게임 화면(컷신)이 보임. zoom으로 구멍 속으로 들어감</summary>
+    public void AceHole(Suit suit, float x, float y, float rot, float zoom)
     {
         const float w = CardW * 1.16f, h = CardH * 1.16f, line = 5f, corner = 46f;
+        var print = suit == Suit.Heart || suit == Suit.Diamond ? Red : Ink;
         Save();
         Translate(x, y);
         Rotate(rot);
@@ -137,13 +138,13 @@ public sealed partial class PaperCanvas
         {
             Save();
             if (i == 1) Rotate(Mathf.PI);
-            Text("A", -w * 0.5f + corner * 0.95f, -h * 0.5f + corner * 1.05f, corner * 1.25f, Ink, 0, UiTheme.Face.Display);
-            DrawSuit(Suit.Spade, -w * 0.5f + corner * 0.95f, -h * 0.5f + corner * 2.25f, corner, Ink);
+            Text("A", -w * 0.5f + corner * 0.95f, -h * 0.5f + corner * 1.05f, corner * 1.25f, print, 0, UiTheme.Face.Display);
+            DrawSuit(suit, -w * 0.5f + corner * 0.95f, -h * 0.5f + corner * 2.25f, corner, print);
             Restore();
         }
         for (int i = 0; i < 12; i++) // 뚫린 자리의 얇은 테두리 (둘레로 조금씩 밀어 그려 굵기가 고름)
-            DrawSuit(Suit.Spade, Cos(Tau * i / 12f) * 2.6f, Sin(Tau * i / 12f) * 2.6f, 343f, Hot);
-        DrawSuit(Suit.Spade, 0f, 0f, 343f, Ink, true);
+            DrawSuit(suit, Cos(Tau * i / 12f) * 2.6f, Sin(Tau * i / 12f) * 2.6f, 343f, Hot);
+        DrawSuit(suit, 0f, 0f, 343f, Ink, true);
         Restore();
     }
 }

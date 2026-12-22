@@ -121,7 +121,7 @@ public sealed partial class PaperCanvas
 
     public enum Suit { Spade, Heart, Club, Diamond }
 
-    /// <summary>카드 무늬. C의 총에 새겨진 모양처럼 끝이 길고 발이 떨어져 있음. cut이면 스페이드 · 하트 모양의 구멍을 뚫음</summary>
+    /// <summary>카드 무늬. C의 총에 새겨진 모양처럼 끝이 길고 발이 떨어져 있음. cut이면 그 모양의 구멍을 뚫음</summary>
     public void DrawSuit(Suit suit, float x, float y, float size, Color32 color, bool cut = false)
     {
         Save();
@@ -135,14 +135,19 @@ public sealed partial class PaperCanvas
             Curve(14f, 20f, 0f, 56f);
             Curve(-14f, 20f, -42f, 0f);
             Curve(-14f, -20f, 0f, -56f);
-            FillFrom(0f, 0f, color);
+            FillFrom(0f, 0f, color, cut);
         }
         else if (suit == Suit.Club)
         {
-            Disc(0f, -28f, 21f, color);
-            Disc(-23f, 6f, 21f, color);
-            Disc(23f, 6f, 21f, color);
-            Box(-9f, -22f, 18f, 30f, color);
+            Disc(0f, -28f, 21f, 21f, color, cut);
+            Disc(-23f, 6f, 21f, 21f, color, cut);
+            Disc(23f, 6f, 21f, 21f, color, cut);
+            Path();
+            To(-9f, -22f);
+            To(9f, -22f);
+            To(9f, 8f);
+            To(-9f, 8f);
+            FillFrom(0f, -7f, color, cut);
         }
         else
         {
@@ -357,8 +362,8 @@ public sealed partial class PaperCanvas
         FillFrom(cx, cy, color);
     }
 
-    /// <summary>실린더 가운데의 톱니 별</summary>
-    public void Ratchet(float cx, float cy, float radius, float degrees, Color32 star, Color32 pip)
+    /// <summary>실린더 가운데의 톱니 별. point를 주면 가운데 무늬만 그쪽을 가리킴</summary>
+    public void Ratchet(float cx, float cy, float radius, float degrees, Color32 star, Color32 pip, float? point = null)
     {
         Save();
         Translate(cx, cy);
@@ -370,6 +375,7 @@ public sealed partial class PaperCanvas
             To(Sin(t) * r, -Cos(t) * r);
         }
         FillFrom(0f, 0f, star);
+        if (point.HasValue) Rotate((point.Value - degrees) * Mathf.Deg2Rad);
         DrawSuit(Suit.Diamond, 0f, 0f, radius * 0.2f, pip);
         Restore();
     }
@@ -544,24 +550,6 @@ public sealed partial class PaperCanvas
             To(0f, 3f * f);
             Fill(colors[i % colors.Length]);
             Restore();
-        }
-    }
-
-    /// <summary>약실에서 뻗어 나가는 금</summary>
-    public void Cracks(float x, float y, float from, float length, float p, Color32 color, float seed)
-    {
-        if (p <= 0f) return;
-        for (int i = 0; i < 8; i++)
-        {
-            float a = Tau * (i + Rnd(seed + i) * 0.6f) / 8f, l = length * (0.45f + 0.75f * Rnd(seed + i + 8)) * p, c = Cos(a), s = Sin(a);
-            for (int j = 0; j <= 6; j++)
-            {
-                float u = j / 6f, d = from + l * u, z = j > 0 ? (j % 2 == 1 ? 1f : -1f) * l * 0.035f * (0.6f + Rnd(seed + i * 7 + j)) : 0f;
-                float w = 9f * (1f - u) * (0.7f + 0.5f * Rnd(seed + j + i)) * 0.5f;
-                _left[j] = new Vector2(x + c * d - s * (z - w), y + s * d + c * (z - w));
-                _right[j] = new Vector2(x + c * d - s * (z + w), y + s * d + c * (z + w));
-            }
-            FillStrip(7, color);
         }
     }
 }

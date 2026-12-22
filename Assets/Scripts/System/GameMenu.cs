@@ -78,7 +78,7 @@ public class GameMenu : MonoBehaviour
 
         UiTheme.PrepareSuits();
         _cylinder = gameObject.AddComponent<CylinderMenu>();
-        _cylinder.needsConfirm = () => GameSettings.AutoSave && SaveSystem.Has(SaveSystem.AutoSlot);
+        _cylinder.overwritesSave = () => GameSettings.AutoSave && SaveSystem.Has(SaveSystem.AutoSlot);
         _cylinder.onNewGame = () => NewGame(true);
         _cylinder.onOpen = round =>
         {
