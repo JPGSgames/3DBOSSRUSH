@@ -974,6 +974,7 @@ public class WormChase : MonoBehaviour
             path.LineTo(Vector3.Lerp(start, end, k) + side * (sign * crawlSway * fade * Mathf.Sin(k * length / 15f * Mathf.PI * 2f)));
         }
         path.CurveTo(Marker, (forward - Vector3.up * 1.3f).normalized, 2.5f, 2f);
+        CrawlFx.Begin(_boss, _player);
     }
 
     // ───────────────────────── 마커 ─────────────────────────
