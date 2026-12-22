@@ -38,6 +38,7 @@ public class GunIntroCutscene : MonoBehaviour
     Transform _head, _eyeL, _eyeR;
     Renderer _gun;
     GunIntroSpinArc _arc; // 총을 돌리는 가장 빠른 순간의 호 궤적
+    GunIntroSmear _smear; // 빨리 도는 동안 총구 쪽이 늦게 끌려오며 휨
     float _height = 1.6f;
     Vector3 _smoothLook;
 
@@ -170,6 +171,7 @@ public class GunIntroCutscene : MonoBehaviour
         if (revolver) _gun = revolver.GetComponent<Renderer>();
 
         _arc = GunIntroSpinArc.Create(_rig, _clip);
+        _smear = GunIntroSmear.Create(_rig, _clip);
 
         _clip.SampleAnimation(_rig, 0f);
         var body = FindDeep(_rig.transform, "body");
@@ -246,7 +248,8 @@ public class GunIntroCutscene : MonoBehaviour
 
         float animTime = Mathf.Clamp(_time - FadeInTime - PreRoll, 0f, _clip.length);
         _clip.SampleAnimation(_rig, animTime);
-        if (_arc) _arc.Show(animTime);
+        if (_smear) _smear.Show(animTime);
+        if (_arc) _arc.Show(_smear ? _smear.TipTime(animTime) : animTime); // 호 끝을 휜 총구에 붙임
         if (_springs) _springs.breeze = -Forward() * _breeze; // 앞에서 뒤로 부는 바람
 
         float endStart = _skipAt >= 0f ? _skipAt : TotalLength;

@@ -103,6 +103,8 @@ public class WormBoss : MonoBehaviour
     // 돌진(WormChase)이 움직이는 값
     /// <summary>머리를 플레이어 쪽으로 돌려 노려보는 정도 (0~1)</summary>
     [System.NonSerialized] public float stare;
+    /// <summary>등장 연출 중의 연기. 걸려 있는 동안 서 있는 몸의 모양을 정함 (BossEntrance)</summary>
+    [System.NonSerialized] public WormEntranceAct act;
     /// <summary>몸에 닿았을 때 피해의 배수</summary>
     [System.NonSerialized] public float strike = 1f;
 
@@ -1021,6 +1023,7 @@ public class WormBoss : MonoBehaviour
         float side = 7f * v * curl * Mathf.Sin(time * 0.8f + v * 2.5f);
         side += sniperTwist * _struck * v;
         side += 3f * roar * v * Mathf.Sin(time * 46f);
+        if (act != null) act.Bend(v, ref pitch, ref side);
 
         if (_fall > 0f)
         {
@@ -1078,6 +1081,7 @@ public class WormBoss : MonoBehaviour
             Quaternion frame = Quaternion.LookRotation(along, up);
             if (i == 0)
             {
+                if (act != null) frame = act.Aim(frame, _points[0], up);
                 if (stare > 0f && _player && !Target.IsDead)
                     frame = Quaternion.RotateTowards(frame, Quaternion.LookRotation(PhantomDecoy.FocusOr(_player.position) + Vector3.up - _points[0], up), 40f * stare);
                 if (Path != null && Mathf.Abs(_struck) > 0.001f)   // 머리도 맞은 쪽으로 젖혀짐
@@ -1176,6 +1180,7 @@ public class WormBoss : MonoBehaviour
             // 버티는 밑동이 굵어짐
             float low = 1f - Mathf.Clamp01(Mathf.Abs(u) / Mathf.Max(1f, extension * 0.6f));
             weight.Girth[i] = i > 1 ? 1f + hold * low * (0.5f + 0.5f * heave) : 1f;
+            if (act != null && i > 1) weight.Girth[i] += act.Girth(Mathf.Clamp01(u / Mathf.Max(1f, extension)));
         }
     }
 
