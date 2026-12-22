@@ -1,15 +1,17 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// 새 게임에서 총 컷신 다음에 나오는 보스 등장 연출.
-/// 땅이 흔들림 → 땅을 뚫고 솟아오름 → 고개를 숙여 플레이어를 노려보며 포효 → 게임 카메라로 돌아옴.
+/// 땅이 흔들림(플레이어가 떠밀려 비틀거림) → 높이 솟구쳤다가 머리가 무게로 털썩 떨어짐 → 몸을 젖혔다가 덮치며 포효 → 게임 카메라로 돌아옴.
 /// 돌 · 먼지가 움직여야 하므로 게임 시간은 흐르지만, GameMenu가 컷신 화면이라 조작은 막혀 있습니다. 수치는 모두 임시 값입니다.
 /// </summary>
 public class BossEntrance : MonoBehaviour
 {
     const float BurstAt = 1.8f;    // 솟아오르는 순간
+    const float SideAt = 2.2f;     // 솟은 몸을 옆에서 보는 구도로 바뀜
     const float FaceAt = 3.3f;     // 얼굴을 올려다보는 구도로 바뀜
     const float RoarAt = 4.3f;
     const float RoarEnd = 5.7f;
@@ -19,10 +21,22 @@ public class BossEntrance : MonoBehaviour
     const float SkipFade = 0.3f;
 
     public static bool IsPlaying { get; private set; }
+    /// <summary>등장 연출이 시작된 뒤 지난 시간 (초). 연출 중이 아니면 -1. 플레이어의 휘청이는 클립이 이 시각을 따라감</summary>
+    public static float Clock { get; private set; } = -1f;
+
+    // 땅이 한 번씩 튀는 때 (초, 옆, 위). C의 휘청이는 클립이 같은 표(Tools/Blender/quake_sim.py의 JOLTS)로 만들어져 몸과 화면이 함께 덜컥거림
+    static readonly Vector3[] Jolts =
+    {
+        new Vector3(0.30f, 0.16f, -0.45f), new Vector3(0.52f, -0.40f, -0.80f), new Vector3(0.60f, -0.14f, -0.30f), new Vector3(0.88f, 0.44f, -0.90f),
+        new Vector3(1.02f, 0.10f, 0.35f), new Vector3(1.26f, 0.34f, -0.95f), new Vector3(1.34f, -0.52f, -0.50f), new Vector3(1.60f, -0.16f, -1.00f),
+        new Vector3(1.80f, 0.22f, 1.30f), new Vector3(1.90f, 0.16f, -1.40f),
+    };
+    const float JoltSize = 0.075f;   // 화면이 튀는 거리 (m)
 
     Camera _cam;
     Transform _player;
     WormBoss _boss;
+    readonly WormEntranceAct _act = new WormEntranceAct();
     Action _onFinished;
 
     Vector3 _endPosition;
@@ -32,7 +46,11 @@ public class BossEntrance : MonoBehaviour
     Vector3 _look;
     float _time, _shake;
     const float GrowlLead = 1.15f;   // 포효 전에 으르렁거리는 시간 (초, 임시 값)
-    bool _burst, _faceShot, _growled, _roared;
+    const float DropAt = 1.2f;       // 솟은 뒤 머리가 가장 낮게 떨어지는 순간 (WormEntranceAct의 표와 맞춤)
+    bool _burst, _dropped, _sideShot, _faceShot, _growled, _roared;
+    RoarBlurScreen _blur;            // 포효의 울림으로 번지는 화면
+    Vector2 _blurAt;
+    float _blurAmount;
     float _skipAt = -1f;
     float _returnFade = -1f;
 
@@ -47,6 +65,8 @@ public class BossEntrance : MonoBehaviour
     void Begin(Camera cam, Transform player, WormBoss boss, Action onFinished)
     {
         IsPlaying = true;
+        // 새 게임 직후에는 아직 시작 높이에 떠 있으므로 바닥에 내려놓음
+        if (player.TryGetComponent(out CharacterController body)) body.Move(Vector3.down * 0.5f);
         _cam = cam;
         _player = player;
         _boss = boss;
@@ -60,6 +80,7 @@ public class BossEntrance : MonoBehaviour
         _toBoss = _toBoss.sqrMagnitude > 0.01f ? _toBoss.normalized : player.forward;
         _side = Vector3.Cross(Vector3.up, _toBoss);
 
+        _blur = RoarBlurScreen.Create();
         boss.Hide();
         boss.Target.barReveal = 0f;
         UpdateCamera(0f);
@@ -82,6 +103,7 @@ public class BossEntrance : MonoBehaviour
             Finish(true);
             return;
         }
+        Clock = _time;
         MoveBoss(dt);
         if (_time >= EndAt) Finish(false);
     }
@@ -108,22 +130,22 @@ public class BossEntrance : MonoBehaviour
         if (!_burst)
         {
             _burst = true;
+            _boss.act = _act;
             _boss.BurstOut();
             _shake = 0.45f;
         }
 
-        // 길게 솟구쳤다가 몸을 낮추며 자리를 잡음
+        // 솟구쳤다 떨어지고, 젖혔다가 덮치며 포효 (WormEntranceAct). 얼굴이 화면에서도 보이게 플레이어보다 카메라 쪽을 더 봄
         float t = _time - BurstAt;
-        float full = _boss.standLength;
-        float peak = Mathf.Min(full * 1.3f, full + 5f); // 큰 지렁이가 천장을 뚫지 않게
-        _boss.extension = t < 0.75f
-            ? Mathf.Lerp(_boss.HiddenLength, peak, 1f - Mathf.Pow(1f - t / 0.75f, 2.5f))
-            : Mathf.Lerp(peak, full, Mathf.SmoothStep(0f, 1f, (t - 0.75f) / 1.3f));
-        _boss.spin = 300f * Mathf.Pow(1f - Mathf.Clamp01(t / 1.5f), 2f); // 드릴처럼 돌며 나옴
-        _boss.curl = Mathf.SmoothStep(0f, 1f, (t - 0.8f) / 1.5f);
-
-        float r = Mathf.InverseLerp(RoarAt, RoarAt + 0.18f, _time) * (1f - Mathf.InverseLerp(RoarEnd - 0.35f, RoarEnd, _time));
-        _boss.roar = r;
+        _act.time = t;
+        _act.aimAt = Vector3.Lerp(_player.position + Vector3.up, _cam.transform.position, 0.8f);
+        _act.Drive(_boss);
+        float r = _act.Roar;
+        if (!_dropped && t >= DropAt)   // 떨어지던 머리가 바닥 가까이에서 멈추는 순간의 울림
+        {
+            _dropped = true;
+            _shake = 0.2f;
+        }
         // 몸이 솟는 동안 쓸리는 소리 → 낮은 으르렁 → 포효. 포효는 이 장면의 주인공이라 거리와 상관없이 크게
         Sfx.Loop("Boss_Crawl", _boss.HeadPosition, 1f - Mathf.InverseLerp(1.2f, 2.2f, t), 0.9f);
         if (!_growled && _time >= RoarAt - GrowlLead)
@@ -137,13 +159,35 @@ public class BossEntrance : MonoBehaviour
             Sfx.Stop("Boss_Growl");
             Sfx.Play("Boss_Entrance");
         }
-        _shake = Mathf.Max(_shake, 0.12f * r);
+        _shake = Mathf.Max(_shake, 0.2f * r);
         _boss.Target.barReveal = Mathf.SmoothStep(0f, 1f, (_time - ReturnAt) / (EndAt - ReturnAt));
     }
 
     void LateUpdate()
     {
-        if (_returnFade < 0f && _onFinished != null) UpdateCamera(Time.deltaTime);
+        if (_returnFade < 0f && _onFinished != null)
+        {
+            UpdateCamera(Time.deltaTime);
+            UpdateBlur();
+        }
+    }
+
+    // 소리가 터지는 순간 확 번졌다가, 포효하는 동안 목의 울컥임에 맞춰 일렁이고 함께 잦아듦 (임시 값)
+    void UpdateBlur()
+    {
+        float roar = _roared ? _act.Roar : 0f;
+        float since = _time - RoarAt;
+        _blurAmount = roar * (0.55f + 0.12f * Mathf.Sin(since * 16.4f) + 0.6f * Mathf.Exp(-5f * since));
+        Vector3 mouth = _cam.WorldToViewportPoint(_boss.MouthPoint);
+        _blurAt = mouth.z > 0f ? new Vector2(Mathf.Clamp01(mouth.x), Mathf.Clamp01(mouth.y)) : new Vector2(0.5f, 0.5f);
+    }
+
+    void OnEnable() => RenderPipelineManager.beginCameraRendering += OnCamera;
+    void OnDisable() => RenderPipelineManager.beginCameraRendering -= OnCamera;
+
+    void OnCamera(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera == _cam) _blur?.Enqueue(camera, _blurAt, _blurAmount);
     }
 
     void UpdateCamera(float dt)
@@ -154,31 +198,36 @@ public class BossEntrance : MonoBehaviour
         Vector3 position, look;
         float fov;
         bool cut = false;
+        float shake = _shake;
 
-        if (_time < BurstAt + 0.05f)
+        if (_time < SideAt)
         {
-            // 플레이어 등 뒤 낮은 곳에서 흔들리는 땅을 봄
+            // 플레이어 뒤쪽에서 휘청이는 온몸과 그 너머의 땅을 봄. 보스가 솟는 순간까지 이어짐
             float k = Mathf.SmoothStep(0f, 1f, _time / BurstAt);
-            position = feet - _toBoss * Mathf.Lerp(3.6f, 2.9f, k) + _side * 1.5f + Vector3.up * 1.15f;
-            look = ground + Vector3.up * 1.6f;
-            fov = Mathf.Lerp(48f, 42f, k);
+            position = feet - _toBoss * Mathf.Lerp(5.8f, 5.2f, k) + _side * 2.3f + Vector3.up * 0.8f;
+            Vector3 mid = Vector3.Slerp((feet - position).normalized, (ground - position).normalized, 0.45f);
+            look = position + new Vector3(mid.x, -0.025f, mid.z) * 10f;
+            fov = Mathf.Lerp(44f, 42f, k);
+            shake *= 0.45f;   // 가까운 몸이 흔들림에 묻히지 않게
             cut = true;
         }
         else if (_time < FaceAt)
         {
-            // 바닥 가까이에서 솟아오르는 몸을 따라 올려다봄
-            float k = Mathf.InverseLerp(BurstAt, FaceAt, _time);
-            position = ground - _toBoss * Mathf.Lerp(12f, 13f, k) + _side * 8f + Vector3.up * 0.9f;
-            look = Vector3.Lerp(ground + Vector3.up * 2f, head, 0.62f);
-            fov = 64f;
+            // 옆쪽 바닥 가까이에서 솟구쳤다 떨어지는 몸 전체를 봄
+            float k = Mathf.InverseLerp(SideAt, FaceAt, _time);
+            position = ground - _toBoss * Mathf.Lerp(11f, 12f, k) + _side * 17f + Vector3.up * 1.2f;
+            look = Vector3.Lerp(ground - _toBoss * 3f + Vector3.up * 4f, head, 0.55f);
+            fov = 68f;
+            cut = !_sideShot;
+            _sideShot = true;
         }
         else
         {
             // 정면 아래에서 내려다보는 얼굴로 다가감
             float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(FaceAt, RoarEnd, _time));
-            position = ground - _toBoss * Mathf.Lerp(16f, 13.5f, k) - _side * Mathf.Lerp(3f, 1.8f, k) + Vector3.up * Mathf.Lerp(2f, 4f, k);
-            look = head + Vector3.down * 0.8f;
-            fov = Mathf.Lerp(48f, 36f, k);
+            position = ground - _toBoss * Mathf.Lerp(26f, 24.5f, k) - _side * Mathf.Lerp(4.2f, 3f, k) + Vector3.up * Mathf.Lerp(1.8f, 2.2f, k);
+            look = Vector3.Lerp(ground + Vector3.up * 9f, head, 0.9f);
+            fov = Mathf.Lerp(62f, 54f, k);
             cut = !_faceShot;
             _faceShot = true;
         }
@@ -189,16 +238,31 @@ public class BossEntrance : MonoBehaviour
         position = Vector3.Lerp(position, _endPosition, back);
         rotation = Quaternion.Slerp(rotation, _endRotation, back);
 
-        Vector2 jitter = UnityEngine.Random.insideUnitCircle * (_shake * (1f - back));
+        Vector2 jitter = UnityEngine.Random.insideUnitCircle * (shake * (1f - back)) + (_time < SideAt ? Jolt(_time) : Vector2.zero);
         _cam.transform.SetPositionAndRotation(position + rotation * new Vector3(jitter.x, jitter.y, 0f),
             rotation * Quaternion.Euler(0f, 0f, jitter.x * 4f));
         _cam.fieldOfView = Mathf.Lerp(fov, _endFov, back);
     }
 
+    /// <summary>땅이 튄 순간 화면이 홱 밀렸다가 짧게 되돌아옴</summary>
+    static Vector2 Jolt(float time)
+    {
+        Vector2 sum = Vector2.zero;
+        foreach (Vector3 jolt in Jolts)
+        {
+            float t = time - jolt.x;
+            if (t > 0f && t < 0.5f) sum += new Vector2(jolt.y, jolt.z) * (Mathf.Exp(-13f * t) * Mathf.Sin(34f * t));
+        }
+        return sum * JoltSize;
+    }
+
     void Finish(bool skipped)
     {
         IsPlaying = false;
+        Clock = -1f;
+        _blurAmount = 0f;
         if (skipped) Sfx.StopAll();
+        _boss.act = null;
         _boss.Stand();
         _cam.transform.SetPositionAndRotation(_endPosition, _endRotation);
         _cam.fieldOfView = _endFov;
@@ -209,7 +273,13 @@ public class BossEntrance : MonoBehaviour
         callback?.Invoke();
     }
 
-    void OnDestroy() => IsPlaying = false;
+    void OnDestroy()
+    {
+        _blur?.Dispose();
+        IsPlaying = false;
+        Clock = -1f;
+        if (_boss) _boss.act = null;
+    }
 
     void OnGUI()
     {

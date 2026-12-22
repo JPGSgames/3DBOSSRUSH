@@ -8,16 +8,18 @@ output of this script. The source is 24 fps, frames 2..56, baked one key per fra
 breathing hold f57..78 (the code shortens its frozen hold by the same time). It was authored with the gun in the LEFT hand; the game
 mirrors model and cameras so it reads as the right hand. Renders here are flipped horizontally afterwards.
 
-What this draft changes (all values are hand-written per-frame tables below, temporary):
-- the gun no longer vanishes during the spin (f9-20): it stays in the hand and spins about the trigger finger
-  on the plane the old disc showed, two full turns plus the catch, then rocks once in the grip;
-- forearm and hand follow the upper arm a little late (overlap), relative to the chest;
-- chest, waist, shoulders and head get small per-frame offsets: look at the gun, turn with the sweep,
-  lift on the catch, side-bend while the other hand goes up to the hat, breathe in the holds;
-- the hat hand takes a shorter, closer path instead of the wide outward arc.
+What it does (all values are hand-set tables below, temporary; picked by the user 2026-12-22):
+- one step: she steps forward while the gun turns, the foot lands exactly on the catch (f16). Pelvis, chest and
+  head are keyed, the legs follow by two-bone IK, the skirt roots ride on the pelvis;
+- the gun turns two full turns about the trigger finger in seven frames and stops hard, then rocks once in the
+  grip. The late, bent muzzle is not baked: the game bends the mesh (GunIntroSmear);
+- the caught gun keeps rising and its muzzle pushes the brim up (arm IK toward a point under the brim);
+- the gun OBJECT is held still and only its bone moves: the source moves both in opposite directions on
+  f20->21, so in between the gun flew out of the hand.
 Smear drafts (render=smear) only preview what game code would draw; they are not baked into the clip.
 """
 import bpy, os, sys, math
+import numpy as np
 from math import radians as D
 from mathutils import Matrix, Quaternion, Vector
 
@@ -30,81 +32,13 @@ F0, F1 = 2, 56            # source clip
 T1 = 78                   # output clip ends here: f57..78 is a breathing hold on the last pose
 FR = list(range(F0, T1 + 1))
 
-# ------------------------------------------------------------------ tables (degrees, frames 2..56; temporary)
-# torso offset (pitch +back, yaw +toward gun side = character's left, roll +top toward character's right).
-# 40% goes to the waist (spine.001), 60% to the chest (spine).
-TORSO = {
-    2: (0.0, 0.0, 0.0), 3: (0.3, 0.0, 0.0), 4: (0.6, 0.0, 0.0), 5: (0.7, 0.3, 0.0), 6: (0.2, 0.8, 0.0),
-    7: (-0.4, 1.2, 0.2), 8: (-0.6, 1.4, 0.3), 9: (-0.5, 1.8, 0.5), 10: (-0.3, 2.4, 0.7), 11: (-0.1, 3.0, 0.9),
-    12: (0.1, 3.6, 1.1), 13: (0.3, 4.1, 1.3), 14: (0.4, 4.5, 1.4), 15: (0.5, 4.8, 1.5), 16: (0.6, 5.0, 1.5),
-    17: (0.6, 5.1, 1.5), 18: (0.7, 5.1, 1.4), 19: (0.8, 5.0, 1.3), 20: (0.9, 4.8, 1.2), 21: (1.2, 4.5, 1.0),
-    22: (1.5, 4.1, 0.8), 23: (1.6, 3.7, 0.6), 24: (1.5, 3.3, 0.5), 25: (1.3, 2.9, 0.4), 26: (1.0, 2.4, 0.3),
-    27: (0.6, 1.8, 0.2), 28: (0.3, 1.2, 0.1), 29: (0.1, 0.7, 0.0), 30: (0.0, 0.3, -0.2), 31: (-0.1, 0.0, -0.5),
-    32: (-0.3, -0.4, -0.9), 33: (-0.5, -0.8, -1.3), 34: (-0.7, -1.2, -1.7), 35: (-0.9, -1.5, -2.0),
-    36: (-1.1, -1.7, -2.2), 37: (-1.2, -1.8, -2.3), 38: (-1.3, -1.8, -2.3), 39: (-1.4, -1.7, -2.2),
-    40: (-1.5, -1.6, -2.1), 41: (-1.5, -1.5, -2.0), 42: (-1.4, -1.4, -1.9), 43: (-1.3, -1.3, -1.8),
-    44: (-1.1, -1.3, -1.8), 45: (-0.9, -1.3, -1.8), 46: (-0.7, -1.3, -1.8), 47: (-0.5, -1.3, -1.8),
-    48: (-0.4, -1.3, -1.8), 49: (-0.4, -1.3, -1.8), 50: (-0.5, -1.3, -1.8), 51: (-0.6, -1.3, -1.8),
-    52: (-0.8, -1.3, -1.8), 53: (-0.9, -1.3, -1.8), 54: (-1.0, -1.3, -1.8), 55: (-1.0, -1.3, -1.8),
-    56: (-1.0, -1.3, -1.8), 57: (-1.0, -1.3, -1.8), 58: (-0.9, -1.3, -1.8), 59: (-0.8, -1.3, -1.8),
-    60: (-0.6, -1.3, -1.8), 61: (-0.4, -1.3, -1.8), 62: (-0.3, -1.3, -1.8), 63: (-0.2, -1.3, -1.8),
-    64: (-0.2, -1.3, -1.8), 65: (-0.3, -1.3, -1.8), 66: (-0.4, -1.3, -1.8), 67: (-0.6, -1.3, -1.8),
-    68: (-0.8, -1.3, -1.8), 69: (-0.9, -1.3, -1.8), 70: (-1.0, -1.3, -1.8), 71: (-1.0, -1.3, -1.8),
-    72: (-0.9, -1.3, -1.8), 73: (-0.8, -1.3, -1.8), 74: (-0.6, -1.3, -1.8), 75: (-0.5, -1.3, -1.8),
-    76: (-0.4, -1.3, -1.8), 77: (-0.4, -1.3, -1.8), 78: (-0.4, -1.3, -1.8)}
-# head offset on top of the clip (pitch +up, yaw +toward gun side, roll): watch the gun, chin up on the catch,
-# settle after the hand reaches the brim
-HEAD = {
-    2: (0, 0, 0), 3: (0, 0, 0), 4: (0, 0, 0), 5: (0, 0, 0), 6: (0, 0.5, 0), 7: (-0.5, 1.5, 0), 8: (-1.0, 2.5, 0.3),
-    9: (-1.5, 3.5, 0.6), 10: (-2.0, 4.5, 0.8), 11: (-2.3, 5.3, 1.0), 12: (-2.5, 5.8, 1.1), 13: (-2.6, 6.0, 1.2),
-    14: (-2.6, 6.0, 1.2), 15: (-2.5, 5.8, 1.2), 16: (-2.3, 5.4, 1.1), 17: (-2.0, 4.9, 1.0), 18: (-1.7, 4.3, 0.9),
-    19: (-1.4, 3.7, 0.8), 20: (-1.1, 3.1, 0.7), 21: (-0.6, 2.5, 0.6), 22: (0.0, 1.8, 0.5), 23: (0.6, 1.1, 0.4),
-    24: (1.0, 0.5, 0.3), 25: (1.1, 0.0, 0.2), 26: (1.0, -0.4, 0.1), 27: (0.8, -0.6, 0.0), 28: (0.6, -0.7, 0.0),
-    29: (0.4, -0.7, 0.0), 30: (0.2, -0.6, 0.0), 31: (0.0, -0.5, 0.0), 32: (-0.2, -0.4, 0), 33: (-0.4, -0.3, 0),
-    34: (-0.5, -0.2, 0), 35: (-0.6, -0.1, 0), 36: (-0.6, 0, 0), 37: (-0.5, 0, 0), 38: (-0.3, 0, 0),
-    39: (-0.2, 0, 0), 40: (-0.5, 0, 0), 41: (-0.8, 0, 0), 42: (-1.0, 0, 0), 43: (-0.8, 0, 0), 44: (-0.4, 0, 0),
-    45: (0.0, 0, 0), 46: (0.2, 0, 0), 47: (0.3, 0, 0), 48: (0.3, 0, 0), 49: (0.2, 0, 0), 50: (0.1, 0, 0),
-    51: (0.0, 0, 0), 52: (-0.1, 0, 0), 53: (-0.2, 0, 0), 54: (-0.2, 0, 0), 55: (-0.2, 0, 0), 56: (-0.2, 0, 0),
-    57: (-0.2, 0, 0), 58: (-0.1, 0, 0), 59: (0.0, 0, 0), 60: (0.1, 0, 0), 61: (0.2, 0, 0), 62: (0.2, 0, 0),
-    63: (0.2, 0, 0), 64: (0.1, 0, 0), 65: (0.0, 0, 0), 66: (-0.1, 0, 0), 67: (-0.2, 0, 0), 68: (-0.3, 0, 0),
-    69: (-0.3, 0, 0), 70: (-0.3, 0, 0), 71: (-0.2, 0, 0), 72: (-0.1, 0, 0), 73: (0.0, 0, 0), 74: (0.1, 0, 0),
-    75: (0.1, 0, 0), 76: (0.1, 0, 0), 77: (0.1, 0, 0), 78: (0.1, 0, 0)}
-# shoulder lift (degrees): gun side while the arm is out, hat side while the hand is up
+# ------------------------------------------------------------------ tables (temporary)
+# shoulder lift (degrees) of the gun side while the arm is out, by source frame
 SHOULDER_GUN = {10: .5, 11: 1, 12: 1.6, 13: 2.2, 14: 2.7, 15: 3.1, 16: 3.4, 17: 3.6, 18: 3.7, 19: 3.7, 20: 3.6,
                 21: 3.4, 22: 3.1, 23: 2.8, 24: 2.5, 25: 2.2, 26: 1.8, 27: 1.2, 28: 0.6, 29: 0.1, 30: -0.3,
                 31: -0.4, 32: -0.3, 33: -0.2, 34: -0.1}
-SHOULDER_HAT = {32: 0.5, 33: 1.3, 34: 2.3, 35: 3.4, 36: 4.4, 37: 5.2, 38: 5.7, 39: 5.9, 40: 5.8, 41: 5.5,
-                42: 5.0, 43: 4.6, 44: 4.3, 45: 4.1, 46: 4.0, 47: 4.0, 48: 4.1, 49: 4.2, 50: 4.2, 51: 4.1,
-                52: 4.0, 53: 3.9, 54: 3.9, 55: 3.9, 56: 4.0, 57: 4.0, 58: 4.1, 59: 4.2, 60: 4.2,
-                61: 4.3, 62: 4.3, 63: 4.2, 64: 4.1, 65: 4.0, 66: 3.9, 67: 3.9, 68: 3.8, 69: 3.8, 70: 3.9,
-                71: 4.0, 72: 4.0, 73: 4.1, 74: 4.2, 75: 4.2, 76: 4.2, 77: 4.2, 78: 4.2}
-# overlap: how many frames each bone trails behind the clip (relative to the chest). Unlisted frames: 0.
-def lag_table(pairs):
-    out = {}
-    for (a, b), v in pairs:
-        for f in range(a, b + 1):
-            out[f] = v
-    return out
-LAG = {
-    "fore_arm.L": lag_table([((12, 31), 1.0), ((32, 32), 0.5)]),
-    "hand.L": lag_table([((11, 11), 0.5), ((12, 30), 1.5), ((31, 31), 1.0), ((32, 32), 0.5)]),
-    "fore_arm.R": lag_table([((31, 42), 1.0)]),
-    "hand.R": lag_table([((31, 42), 2.0), ((43, 43), 1.0)]),
-}
-# hat hand: blend the upper and fore arm toward a direct turn from the f30 pose to the f39 pose
-HAT_FROM, HAT_TO = 30, 39
-HAT_PROGRESS = {30: 0, 31: .04, 32: .12, 33: .25, 34: .40, 35: .55, 36: .70, 37: .82, 38: .91, 39: .97, 40: 1}
-HAT_WEIGHT = {31: .2, 32: .4, 33: .55, 34: .6, 35: .6, 36: .55, 37: .45, 38: .3, 39: .15}
-# hat hand: keep the upper arm closer to the body and a little forward on the way up (adduct, flex forward)
-HAT_TUCK = {31: (4, 3), 32: (10, 6), 33: (16, 9), 34: (20, 10), 35: (20, 9), 36: (16, 7), 37: (10, 4),
-            38: (5, 2), 39: (2, 1)}
-HAT_WEIGHT = {k: v * float(ARG.get("hatw", 1.0)) for k, v in HAT_WEIGHT.items()}
-# gun spin: share of the total turn done by each frame (f9..f21), then rocking in the grip after the catch
-SPIN_SHARE = {9: .04, 10: .07, 11: .10, 12: .12, 13: .13, 14: .13, 15: .12, 16: .10, 17: .08, 18: .06,
-              19: .03, 20: .015, 21: .005}
 SPIN_TURNS = int(ARG.get("turns", 2))
 SPIN_FROM, SPIN_TO = 8, 21
-CATCH_ROCK = {22: 8.0, 23: 3.0, 24: -1.0}
 SMEAR_MIN = 55.0          # degrees per frame from which a smear is drawn
 
 # ------------------------------------------------------------------ load
@@ -177,43 +111,226 @@ def set_rot(b, q):
     loc, _, sc = b.decompose()
     return Matrix.LocRotScale(loc, q, sc)
 
-NEW = {}
-NEWBASIS = {}
+# ------------------------------------------------------------------ whole-body acting (all values temporary)
+# offsets are absolute in the character's axes: side + = gun side (her left), fwd, up in metres;
+# angles pitch + back, yaw + toward gun side, roll + top toward her right
+SKIRT = ['skirt', 'skirt.L', 'skirt.L.001', 'skirt.L.002', 'skirt.001', 'skirt.R', 'skirt.R.001', 'skirt.R.002']
+LEGS = SKIRT + ["hips", "tight.L", "leg.L", "foot.L", "tight.R", "leg.R", "foot.R", "hat-root"]
+def cv(keys, f):
+    """smooth curve through hand-set keys {frame: value or tuple}, flat at both ends, no overshoot (pchip)"""
+    fs = sorted(keys)
+    if f <= fs[0]: return np.atleast_1d(np.array(keys[fs[0]], float))
+    if f >= fs[-1]: return np.atleast_1d(np.array(keys[fs[-1]], float))
+    v = [np.atleast_1d(np.array(keys[k], float)) for k in fs]
+    m = []
+    d = [(v[i+1]-v[i])/(fs[i+1]-fs[i]) for i in range(len(fs)-1)]
+    for i in range(len(fs)):
+        if i in (0, len(fs)-1): m.append(np.zeros_like(v[0])); continue
+        a, b = d[i-1], d[i]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            h = np.where(a*b > 0, 2*a*b/(a+b), 0.0)
+        m.append(np.nan_to_num(h))
+    i = max(k for k in range(len(fs)-1) if fs[k] <= f)
+    h = fs[i+1]-fs[i]; t = (f-fs[i])/h
+    return ((2*t**3-3*t**2+1)*v[i] + (t**3-2*t**2+t)*h*m[i] + (-2*t**3+3*t**2)*v[i+1] + (t**3-t**2)*h*m[i+1])
+
+# faster spin: two turns in seven frames (was thirteen), hard stop on f16, then a small rock in the grip
+SPIN_SHARE = {9: .05, 10: .13, 11: .20, 12: .21, 13: .20, 14: .14, 15: .055, 16: .015}
+CATCH_ROCK = {17: 9.0, 18: 4.0, 19: -3.0, 20: -1.0}
+
+# source frame of the gun arm per output frame (retiming)
+GUNARM = {2: 2, 5: 5, 8: 8, 12: 14, 16: 20, 20: 20.5, 78: 21}
+# the other arm (and the torso / head source): it never goes up to the hat now
+HATARM = {2: 2, 78: 26}
+# pelvis (she starts a step back and lands on the clip's own spot, where the face camera expects her): side, forward, drop from the height where the straighter leg is almost straight
+HIPS_T = {2: (-.01, -.215, -.004), 6: (-.03, -.235, -.020), 11: (-.012, -.155, -.008),
+    16: (.020, -.03, -.034), 21: (.016, 0, -.010), 34: (-.05, -.005, -.009), 60: (-.047, -.004, -.007),
+    78: (-.05, -.005, -.009)}
+# pelvis turn
+HIPS_R = {2: (0, -10, 0), 6: (2, -16, 2), 11: (0, -4, 0), 16: (-3, 12, -4), 22: (0, 9, -2), 36: (1, 4, 3),
+    78: (1, 4, 2.8)}
+# chest offset (the waist takes 45%)
+TORSO_D = {2: (0, -4, 0), 6: (3, -12, -2), 11: (1, -2, 0), 16: (-6, 13, 3), 22: (1, 6, 1), 34: (2, 2, -4),
+    42: (4, 0, -5), 60: (3.4, 0, -4.7), 78: (4, 0, -5)}
+# head offset: chin down under the brim, then up as the muzzle pushes
+HEAD_D = {2: (0, 4, 0), 7: (-3, 10, 0), 13: (-6, 10, 0), 20: (-12, 4, 1), 30: (-17, 2, 3), 37: (-17, 2, 3),
+    43: (7, 5, -5), 48: (6, 5, -5.5), 55: (6, 4.6, -5.6), 64: (9.5, 1.5, -8.5), 78: (9, 1.6, -8.2)}
+# side, forward, up, yaw, heel lift: the step lands on the catch (f16)
+FOOT_L = {2: (.015, -.275, 0, 6, 10), 5: (.015, -.275, 0, 6, 22), 9: (.02, -.155, .055, 4, 26),
+    13: (.022, .015, .045, 3, -10), 16: (.022, .075, 0, 4, 0), 78: (.022, .075, 0, 4, 0)}
+# the back foot rolls onto its toes
+FOOT_R = {2: (-.012, -.175, 0, -12, 0), 9: (-.012, -.175, 0, -12, 0), 16: (-.012, -.175, 0, -8, 24),
+    24: (-.012, -.175, 0, -8, 30), 78: (-.012, -.175, 0, -8, 30)}
+# brim pitch: pushed up by the muzzle
+HAT_D = {2: 0, 37: 0, 42: 15, 47: 12, 78: 13}
+ARM_LAG = {"upper_arm": 0.0, "fore_arm": 0.6, "hand": 1.1}
+def gun_src(f):
+    return max(21.0, float(cv(GUNARM, f)[0])) if f > 8 else f
+
+left = -right
+def vec(t): return left * t[0] + fwd * t[1] + up * t[2]
+BASE = ORIG[F0]
+def swing(q, bone_from, bone_to):
+    return bone_from.rotation_difference(bone_to) @ q
+
+def ankle_of(side, foot):
+    s, fw, u, yaw, heel = foot
+    a0, t0 = BASE["foot." + side].translation, BASE["toe." + side].translation
+    pos = a0 + vec((s, fw, u)); toe = pos + Quaternion(up, D(yaw)) @ (t0 - a0)
+    return toe + Quaternion(right, D(-heel)) @ (pos - toe)
+def stance_lift(q, ht, bs, f):
+    """how far the pelvis can rise until the straighter leg is almost straight (table 'up' is then the drop from there)"""
+    H = Matrix.LocRotScale(BASE["hips"].translation + vec((ht[0], ht[1], 0)), q, BASE["hips"].to_scale())
+    best = 9
+    for side, tb in (("L", FOOT_L), ("R", FOOT_R)):
+        hip = (H @ REL["tight." + side] @ bs["tight." + side]).translation
+        a = ankle_of(side, cv(tb, f)); l = ((BASE["leg." + side].translation - BASE["tight." + side].translation).length + (BASE["foot." + side].translation - BASE["leg." + side].translation).length) * .9985
+        d = a - hip; flat = d - up * d.dot(up)
+        best = min(best, math.sqrt(max(0, l*l - flat.length_squared)) + d.dot(up))
+    return best
+def leg(pose, bs, side, foot):
+    th, lg, ft = "tight." + side, "leg." + side, "foot." + side
+    s, fw, u, yaw, heel = foot
+    F = BASE[ft]
+    qf = Quaternion(up, D(yaw)) @ rot(F)
+    ankle0, toe0 = F.translation, BASE["toe." + side].translation
+    pos = ankle0 + vec((s if side == "L" else s, fw, u))
+    toe = pos + Quaternion(up, D(yaw)) @ (toe0 - ankle0)
+    qh = Quaternion(right, D(-heel))          # heel up about the ball of the foot
+    ankle = toe + qh @ (pos - toe)
+    hip = (pose["hips"] @ REL[th] @ bs[th]).translation
+    l1 = (BASE[lg].translation - BASE[th].translation).length
+    l2 = (BASE[ft].translation - BASE[lg].translation).length
+    d = ankle - hip
+    L = min(d.length, (l1 + l2) * 0.9995)
+    dn = d.normalized()
+    ca = max(-1, min(1, (l1*l1 + L*L - l2*l2) / (2*l1*L)))
+    pole = Quaternion(up, D(yaw * .6)) @ fwd
+    pole = (pole - dn * pole.dot(dn)).normalized()
+    knee = hip + dn * (l1 * ca) + pole * (l1 * math.sqrt(max(0, 1 - ca*ca)))
+    ank = hip + dn * L
+    q1 = swing(rot(BASE[th]), BASE[lg].translation - BASE[th].translation, knee - hip)
+    q2 = swing(rot(BASE[lg]), BASE[ft].translation - BASE[lg].translation, ank - knee)
+    return {th: q1, lg: q2, ft: qh @ qf}
+
+scn.frame_set(F0)
+_me = bpy.data.meshes.new_from_object(rev.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+_c = [GW[F0].inverted() @ rev.matrix_world @ v.co for v in _me.vertices]
+_piv = GW[F0].inverted() @ (gun.matrix_world @ gun.pose.bones["TRIGGER"].head)
+_far = sorted(_c, key=lambda c: -(c - _piv).length)[:40]
+MUZ = sum(_far, Vector()) / len(_far)
+_ax = max(range(3), key=lambda i: abs((MUZ - _piv)[i])); BAR = Vector([0, 0, 0]); BAR[_ax] = 1 if (MUZ - _piv)[_ax] > 0 else -1
+_u = (GW[F0].inverted().to_3x3() @ up).normalized(); _i = max((i for i in range(3) if i != _ax), key=lambda i: abs(_u[i])); SIG = Vector([0, 0, 0]); SIG[_i] = 1 if _u[_i] > 0 else -1
+print("CHECK gun axes barrel", BAR[:], "sight", SIG[:], "muzzle", [round(x, 2) for x in MUZ])
+def grip():
+    return hand_world_src(21).inverted() @ GW[21]
+def hand_world_src(k): return W[k] @ ORIG[k]["hand.L"]
+# how far the gun arm has gone from the retimed clip to the brim pose
+BRIM_K = {2: 0, 23: 0, 33: .62, 38: .97, 42: 1.0, 78: 1.0}
+TIP = (.10, .285, .155)    # muzzle target from the head: gun side, forward, up (metres)
+def brim_arm(f, pose):
+    """gun arm hand target that puts the muzzle under the front of the brim"""
+    k = float(cv(BRIM_K, f)[0])
+    if k <= 0: return None
+    H = pose["head"]; qh = rot(H) @ rot(BASE["head"]).inverted()
+    push = float(cv({2: 0, 37: 0, 42: .030, 46: .022, 55: .022, 64: .034, 78: .031}, f)[0])
+    tip = H.translation + qh @ (fwd * TIP[1] + left * TIP[0] + up * TIP[2]) + up * (push - .03)
+    dirb = (up * .90 + fwd * .16 - left * .30).normalized()
+    sight = (-fwd * 1.0 + left * -.25); sight = (sight - dirb * sight.dot(dirb)).normalized()
+    L3 = Matrix((BAR, SIG, BAR.cross(SIG))).transposed(); T3 = Matrix((dirb, sight, dirb.cross(sight))).transposed()
+    R3 = T3 @ L3.transposed()
+    sc = GW[21].to_scale()
+    G = Matrix.LocRotScale(tip - R3.to_quaternion() @ Vector([MUZ[i] * sc[i] for i in range(3)]), R3.to_quaternion(), sc)
+    hand = G @ grip().inverted()
+    return k, hand
+def ik_arm(pose, bs, side, hand, k, pole, f=0):
+    """blend one arm toward a hand matrix (k = 0..1), elbow toward pole, twist shared with the forearm"""
+    a, b_, c = "upper_arm." + side, "fore_arm." + side, "hand." + side
+    S = pose[a].translation.copy(); l1 = (BASE[b_].translation - BASE[a].translation).length; l2 = (BASE[c].translation - BASE[b_].translation).length
+    P = pose[c].translation.lerp(hand.translation, k) + (left * .07 + fwd * .10) * (4 * k * (1 - k))
+    d = P - S; L = min(d.length, (l1 + l2) * .995); dn = d.normalized()
+    ca = max(-1, min(1, (l1*l1 + L*L - l2*l2) / (2*l1*L)))
+    now = pose[b_].translation - S; now = now - dn * now.dot(dn)
+    pole = (pole - dn * pole.dot(dn)).normalized()
+    if now.length > 1e-4: pole = (now.normalized() * (1 - k) + pole * k).normalized()
+    E1 = S + dn * (l1 * ca) + pole * (l1 * math.sqrt(1 - ca*ca)); P = S + dn * L
+    qa = swing(rot(pose[a]), pose[b_].translation - S, E1 - S)
+    qhand = rot(pose[c]).slerp(rot(hand), k)
+    qb = swing(qa @ rot(REL[b_]), qa @ rot(REL[b_]) @ Vector((0, 1, 0)), P - E1)
+    rel = qb.inverted() @ (qhand @ rot(REL[c]).inverted()); tw_ = 2 * math.atan2(rel.y, rel.w)
+    tw_ = (tw_ + math.pi) % (2 * math.pi) - math.pi
+    full = qb @ Quaternion((0, 1, 0), tw_ * .5)
+    old = swing(rot(pose[b_]), pose[c].translation - pose[b_].translation, P - E1)
+    qb = old.slerp(full, k)
+    if f in (30, 42, 60, 70): print("CHECK brim f%d reach %.3f of %.3f twist %.0f" % (f, (hand.translation - S).length, l1 + l2, math.degrees(tw_)))
+    for n, q in ((a, qa), (b_, qb), (c, qhand)):
+        base = pose[PARENT[n]] @ REL[n]
+        bs[n] = set_rot(bs[n], rot(base).inverted() @ q); pose[n] = base @ bs[n]
+    under = {c}
+    for n in ORDER:
+        if PARENT[n] in under: under.add(n); pose[n] = pose[PARENT[n]] @ REL[n] @ bs[n]
+
+NEW, NEWBASIS = {}, {}
 for f in FR:
-    bs = {n: m.copy() for n, m in basis[f].items()}
+    bs = {n: m.copy() for n, m in basis[min(f, F1)].items()}
     pose = {}
+    legs = None
     for n in ORDER:
         p = PARENT[n]
         base = pose[p] @ REL[n] if p else REL[n].copy()
         b = bs[n]
-        cur = rot(base @ b)
         target = None
-        if n in ("spine.001", "spine"):
-            t = TORSO[f]
-            share = 0.4 if n == "spine.001" else 0.6
-            target = offset_q(t[0] * share, t[1] * share, t[2] * share) @ cur
+        if n == "hips":
+            q = offset_q(*cv(HIPS_R, f)) @ rot(BASE["hips"])
+            ht = cv(HIPS_T, f)
+            lift = stance_lift(q, ht, bs, f)
+            m = Matrix.LocRotScale(BASE["hips"].translation + vec((ht[0], ht[1], ht[2] + lift)), q, BASE["hips"].to_scale())
+            b = base.inverted() @ m
+            bs[n] = b; pose[n] = base @ b
+            legs = {**leg(pose, bs, "L", cv(FOOT_L, f)), **leg(pose, bs, "R", cv(FOOT_R, f))}
+            continue
+        if n in SKIRT:
+            b = base.inverted() @ (pose["hips"] @ BASE["hips"].inverted() @ BASE[n])
+            bs[n] = b; pose[n] = base @ b
+            continue
+        if n in legs:
+            target = legs[n]
+        elif n in ("spine.001", "spine"):
+            # the clip's own torso, uprighted against the pelvis, plus this turn (upper chest a little later)
+            sf = float(cv(HATARM, f)[0])
+            k = max(F0, min(F1, int(round(sf))))
+            t = cv(TORSO_D, f - (0.0 if n == "spine.001" else 0.7)); w = 0.45 if n == "spine.001" else 1.0
+            target = offset_q(*(t * w)) @ rot(ORIG[k][n])
         elif n == "head":
-            h = HEAD[f]
-            target = offset_q(*h) @ cur
+            k = max(F0, min(F1, int(round(float(cv(HATARM, f)[0])))))
+            target = offset_q(*cv(HEAD_D, f - 0.8)) @ rot(ORIG[k]["head"])
+        elif n == "neck":
+            k = max(F0, min(F1, int(round(float(cv(HATARM, f)[0])))))
+            target = offset_q(*(cv(HEAD_D, f) * .35)) @ rot(ORIG[k]["neck"])
         elif n in ("shoulder.L", "shoulder.R"):
-            lift = (SHOULDER_GUN if n.endswith("L") else SHOULDER_HAT).get(f, 0.0)
-            target = Quaternion(fwd, D(lift if n.endswith("L") else -lift)) @ cur
-        elif n.startswith(("upper_arm.", "fore_arm.", "hand.")) and n in TOUCH:
-            lag = LAG.get(n, {}).get(f, 0.0)
-            rel = chest_rel(f - lag, n)
-            if n in ("upper_arm.R", "fore_arm.R") and f in HAT_WEIGHT:
-                direct = chest_rel(HAT_FROM, n).slerp(chest_rel(HAT_TO, n), HAT_PROGRESS[f])
-                rel = rel.slerp(direct, HAT_WEIGHT[f])
+            src_f = float(cv(GUNARM if n.endswith("L") else HATARM, f)[0])
+            lift = SHOULDER_GUN.get(int(round(src_f)), 0.0) if n.endswith("L") else 0.0
+            target = Quaternion(fwd, D(lift)) @ (rot(pose["spine"]) @ chest_rel(src_f, n))
+        elif n.startswith(("upper_arm.", "fore_arm.", "hand.")):
+            part, side = n.split(".")
+            tb = GUNARM if side == "L" else HATARM
+            src_f = float(cv(tb, f - ARM_LAG[part])[0])
+            rel = chest_rel(src_f, n)
             target = rot(pose["spine"]) @ rel
-            if n == "upper_arm.R" and f in HAT_TUCK and "notuck" not in ARG:
-                add, flex = HAT_TUCK[f]
-                target = Quaternion(right, D(flex)) @ Quaternion(fwd, D(add)) @ target
+        elif n == "hat-root":
+            target = offset_q(float(cv(HAT_D, f)[0]), 0, 0) @ rot(base @ b)
+        elif n.split(".")[0] in ("palm", "f_index", "f_middle", "f_ring", "f_pinky", "thumb"):
+            k = max(F0, min(F1, int(round(float(cv(GUNARM if n.endswith("L") else HATARM, f)[0])))))
+            b = basis[k][n].copy()
         if target is not None:
             b = set_rot(b, rot(base).inverted() @ target)
-            bs[n] = b
+        bs[n] = b
         pose[n] = base @ b
+    ba = brim_arm(f, pose)
+    if ba: ik_arm(pose, bs, "L", ba[1], ba[0], -up * .85 + left * .55 - fwd * .1, f)
     NEW[f] = pose
     NEWBASIS[f] = bs
+TOUCH = TOUCH + [n for n in ORDER if n.split(".")[0] in ("palm", "f_index", "f_middle", "f_ring", "f_pinky", "thumb") and not n.endswith("_end")]
 
 # ------------------------------------------------------------------ gun
 def hand_world(f, which):
@@ -222,6 +339,7 @@ def hand_world(f, which):
 H8, H21 = hand_world(SPIN_FROM, "orig"), hand_world(SPIN_TO, "orig")
 REL8 = H8.inverted() @ GW[SPIN_FROM]
 REL21 = H21.inverted() @ GW[SPIN_TO]
+SPIN_LAST = max(SPIN_SHARE)
 H9 = hand_world(9, "orig")
 PIV = H9.inverted() @ EMPTY[9]
 AX = (rot(H9).inverted() @ CIRCLEZ[9]).normalized()
@@ -275,7 +393,7 @@ if "axischeck" in ARG:
     print("CHECK pivot in gun frame", [round(x, 3) for x in piv_g])
 CUM = {SPIN_FROM: 0.0}
 acc = 0.0
-for f in range(SPIN_FROM + 1, SPIN_TO + 1):
+for f in range(SPIN_FROM + 1, SPIN_LAST + 1):
     acc += SPIN_SHARE[f]
     CUM[f] = acc
 
@@ -286,10 +404,11 @@ def spin_rel(s):
     return corr @ about(TOTAL * s) @ REL8
 
 def gun_rel(f):
-    if SPIN_FROM < f < SPIN_TO + 1 and f in CUM:
+    if SPIN_FROM < f <= SPIN_LAST:
         return spin_rel(CUM[f])
-    Hf = hand_world(f, "orig")
-    rel = Hf.inverted() @ GW[f]
+    sf = gun_src(f)
+    k = int(round(sf))
+    rel = hand_world(k, "orig").inverted() @ GW[k]
     if f in CATCH_ROCK:
         rel = about(sign * D(CATCH_ROCK[f])) @ rel
     return rel
@@ -306,9 +425,11 @@ def write_keys():
     # keyframe_insert replaces the baked key at the same frame
     prevq = {}
     for f in FR:
-        for n in TOUCH:
+        for n in TOUCH + LEGS:
             pb = body.pose.bones[n]
             pb.matrix_basis = NEWBASIS[f][n]
+            if n == "hips" or n in SKIRT:
+                pb.keyframe_insert("location", frame=f)
             if pb.rotation_mode == "QUATERNION":
                 q = pb.rotation_quaternion.copy()
                 if n in prevq:
@@ -318,8 +439,11 @@ def write_keys():
                 pb.keyframe_insert("rotation_quaternion", frame=f)
             else:
                 pb.keyframe_insert("rotation_euler", frame=f)
+        # the source moves the gun OBJECT in one frame (20->21) while the bone jumps back: in between the gun flew off. hold it still
+        gun.matrix_world = GOBJ[F0]
+        for ch in ("location", "rotation_quaternion" if gun.rotation_mode == "QUATERNION" else "rotation_euler", "scale"): gun.keyframe_insert(ch, frame=f)
         cb = gun.pose.bones["COG"]
-        cb.matrix_basis = cog.bone.matrix_local.inverted() @ GOBJ[f].inverted() @ GUN_NEW[f]
+        cb.matrix_basis = cog.bone.matrix_local.inverted() @ GOBJ[F0].inverted() @ GUN_NEW[f]
         if cb.rotation_mode == "QUATERNION":
             q = cb.rotation_quaternion.copy()
             if "COG" in prevq:

@@ -16,7 +16,7 @@ public class ShockwaveFx : MonoBehaviour
     public const string ShaderPath = "DustPaint";
 
     // 셰이더의 종류 번호와 같은 순서
-    enum Kind { Wall, Ground, Puff, Pebble, Roar }
+    internal enum Kind { Wall, Ground, Puff, Pebble, Roar, Parted, Swept }
 
     struct Bit
     {
@@ -26,6 +26,7 @@ public class ShockwaveFx : MonoBehaviour
         public float born, life, width, height;
         public float floor;                // 자갈이 닿을 바닥
         public int seed;
+        public bool charge;                // 돌진 · 기어가기 먼지: C를 가리는 자리에서는 옅게
     }
 
     const int Segments = 128;              // 원을 나눈 개수
@@ -72,6 +73,33 @@ public class ShockwaveFx : MonoBehaviour
         forward.Normalize();
         Current.Add(new Bit { kind = Kind.Roar, at = mouth, facing = forward, velocity = forward * (5.5f * scale), width = 0.83f * scale, height = 3.67f * scale, life = 0.55f });
     }
+
+    /// <summary>돌진 · 기어가기가 일으킨 먼지 덩이. at은 바닥</summary>
+    internal static void Puff(Vector3 at, Vector3 velocity, float size, float life) =>
+        Current.Add(new Bit { kind = Kind.Puff, at = at, velocity = velocity, width = size, height = size * 0.85f, life = life, charge = true });
+
+    /// <summary>돌진 · 기어가기에 튄 자갈. at은 바닥</summary>
+    internal static void Pebble(Vector3 at, Vector3 velocity, float size) =>
+        Current.Add(new Bit { kind = Kind.Pebble, at = at + Vector3.up * 0.15f, velocity = velocity, width = size, life = 1.6f, floor = at.y });
+
+    /// <summary>같은 붓결로 그리는 재질 (ChargeFx · CrawlFx도 씀)</summary>
+    internal static Material Paint => Current._material;
+
+    /// <summary>먼지가 가리지 않아야 할 C. 돌진 · 기어가기가 시작될 때 정함</summary>
+    internal static Transform KeepVisible;
+
+    /// <summary>C가 가려지지 않게: 카메라와 C 사이의 돌진 · 기어가기 먼지는 옅게 (0~1)</summary>
+    internal static float Unhide(Vector3 at, Vector3 eye)
+    {
+        if (!KeepVisible) return 1f;
+        Vector3 to = KeepVisible.position - eye;
+        float t = Mathf.Clamp01(Vector3.Dot(at - eye, to) / Mathf.Max(0.01f, to.sqrMagnitude));
+        if (t >= 0.97f) return 1f; // C보다 뒤
+        return Mathf.Lerp(0.3f, 1f, Mathf.InverseLerp(1f, 3f, (at - eye - to * t).magnitude));
+    }
+
+    /// <summary>at 자리의 바닥 높이. 바닥이 없으면 otherwise</summary>
+    internal static float FloorAt(Vector3 at, float otherwise) => LowestFloor(new Vector3(at.x, otherwise + 25f, at.z), out float y) ? y : otherwise;
 
     public static void Clear()
     {
@@ -276,6 +304,7 @@ public class ShockwaveFx : MonoBehaviour
                 case Kind.Puff:
                     float size = 0.45f + 0.75f * (1f - Mathf.Pow(1f - k, 2.5f));
                     float alpha = Mathf.InverseLerp(2.5f, 6f, Vector3.Distance(_eye, bit.at)) * Mathf.Clamp01(k / 0.08f); // 카메라 코앞의 먼지가 화면을 덮지 않게
+                    if (bit.charge) alpha *= Unhide(bit.at + Vector3.up * (bit.height * 0.5f), _eye);
                     Quad(bit, bit.at, right * (bit.width * size), Vector3.up * (bit.height * size), 0f, alpha, k, age);
                     break;
                 case Kind.Pebble:

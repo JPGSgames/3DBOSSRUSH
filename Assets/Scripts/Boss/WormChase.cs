@@ -855,6 +855,7 @@ public class WormChase : MonoBehaviour
         path.LineTo(Marker - toward * 4f + crawl);
         path.CurveTo(Marker, (toward - Vector3.up * 1.3f).normalized, 2.5f, 2f);
         AddCrossing();
+        ChargeFx.Begin(_boss, _player);
     }
 
     static Vector3 Flat(Vector3 v)
@@ -926,6 +927,7 @@ public class WormChase : MonoBehaviour
             path.LineTo(Vector3.Lerp(start, end, k) + side * (sign * crawlSway * fade * Mathf.Sin(k * length / 15f * Mathf.PI * 2f)));
         }
         path.CurveTo(Marker, (forward - Vector3.up * 1.3f).normalized, 2.5f, 2f);
+        CrawlFx.Begin(_boss, _player);
     }
 
     // ───────────────────────── 마커 ─────────────────────────
@@ -1146,10 +1148,10 @@ public class WormChase : MonoBehaviour
         }
     }
 
-    /// <summary>땅속을 지나는 동안(과 바닥을 쓸며 돌진하는 동안) 땅에서 먼지가 올라와 위치를 알려 줌</summary>
+    /// <summary>땅속을 지나는 동안 땅에서 먼지가 올라와 위치를 알려 줌 (바닥을 쓸며 돌진할 때의 먼지는 ChargeFx)</summary>
     void TrailDust(float dt)
     {
-        if (!_under && _act != Act.Charge) return;
+        if (!_under) return;
         // 땅속 머리 위로 흙더미가 따라다님 (쏘면 맞음)
         Vector3 above = _boss.HeadPosition;
         if (_under && above.y < transform.position.y - 1.5f) _burrow.Follow(new Vector3(above.x, transform.position.y, above.z), false);   // 땅속에서 움직이는 동안(돌진 · 염산 · 충격파로 넘어갈 때 포함)에는 바위 파편이 따라다니지 않음

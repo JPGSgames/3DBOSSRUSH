@@ -1,5 +1,5 @@
-// 지진 충격파의 흙먼지와 고함 자국을 붓결로 그림 (ShockwaveFx가 부름). 테두리 없이, 아래는 어둡고 윗선은 밝은 먼지 벽.
-// 한 메시에 담긴 면마다 종류가 다름: 0 먼지 벽 · 1 바닥에 깔린 먼지 · 2 먼지 덩이 · 3 자갈 · 4 고함.
+// 지진 충격파 · 돌진 · 기어가기의 흙먼지, 고함 자국을 붓결로 그림 (ShockwaveFx · ChargeFx · CrawlFx가 부름). 테두리 없이, 아래는 어둡고 윗선은 밝은 먼지 벽.
+// 한 메시에 담긴 면마다 종류가 다름: 0 먼지 벽 · 1 바닥에 깔린 먼지 · 2 먼지 덩이 · 3 자갈 · 4 고함 · 5 돌진 · 기어가기가 가른 먼지 · 6 쓸고 간 바닥.
 // 노이즈는 ShockwaveFx가 만든 작은 난수표에서 읽음 (수식으로 계산하면 컴파일이 몇 분씩 걸림).
 Shader "Hidden/DustPaint"
 {
@@ -24,7 +24,7 @@ Shader "Hidden/DustPaint"
             struct Attributes
             {
                 float3 at : POSITION;
-                float4 shape : TEXCOORD0;   // xy 벽 · 바닥은 중심에서 본 방향, 나머지는 사각형 안 자리. z 종류, w 씨앗
+                float4 shape : TEXCOORD0;   // xy 벽 · 바닥은 중심에서 본 방향, 돌진은 길을 따라 몇 m와 높이 · 옆자리, 나머지는 사각형 안 자리. z 종류, w 씨앗
                 float4 state : TEXCOORD1;   // x 벽은 높이(1 = 벽 높이) · 바닥은 앞머리 뒤로 몇 m, y 진하기, z 반지름(m) 또는 진행(0~1), w 나이(초)
             };
             struct Varyings
@@ -109,7 +109,7 @@ Shader "Hidden/DustPaint"
                     alpha = smoothstep(0.62 + soft, 0.62 - soft, d);
                     v = lerp(0.24, 0.52, smoothstep(-0.08, 0.08, dot(p, float2(cos(a + 1), sin(a + 1))))) + (Noise(p * 3 + seed) - 0.5) * 0.15;
                 }
-                else // 고함: 끊긴 붓 고리
+                else if (kind < 4.5) // 고함: 끊긴 붓 고리
                 {
                     float r = length(p);
                     float2 d = p / max(r, 1e-3);
@@ -117,6 +117,21 @@ Shader "Hidden/DustPaint"
                     float bristle = Noise(d * 3 + y * 0.9 + seed * 3) * 0.5 + Noise(d * 7 + y * 2.6 + seed) * 0.5;
                     alpha = smoothstep(1, 0.3, abs(y)) * smoothstep(0.46 + k * 0.25, 0.64 + k * 0.25, bristle + 0.12 * Noise(d * 1.3 + seed * 9));
                     v = 0.66 + (bristle - 0.5) * 0.6;
+                }
+                else if (kind < 5.5) // 돌진이 가른 먼지: p.x 길을 따라 m, p.y 높이, k 가라앉은 정도
+                {
+                    float2 q = float2(p.x, p.y * 3.2 - age * 2.6);
+                    float lump = Fbm(q / 3.6 + seed * 3.7), boil = Fbm(q / 1.5 + seed * 5.1), bristle = Noise(float2(p.x * 1.3 + p.y * 2, p.y * 7 - age * 4) + seed);
+                    float below = 0.82 + (lump - 0.5) * 1.5 + (boil - 0.5) * 0.6 - p.y - k * 0.9;
+                    alpha = smoothstep(-0.05, 0.3, below + (bristle - 0.5) * 0.22) * 0.93;
+                    v = 0.26 + 0.5 * smoothstep(-0.1, 0.8, p.y + (lump - 0.5) * 0.9 + (boil - 0.5) * 0.9) + 0.14 * smoothstep(0.4, 0.05, below) + (boil - 0.5) * 0.45 + (bristle - 0.5) * 0.24;
+                }
+                else // 돌진이 쓸고 간 바닥: p.y 길 옆으로 -1~1, k 사라진 정도
+                {
+                    float streak = Noise(float2(p.x * 0.35, p.y * 9) + seed) * 0.5 + Noise(float2(p.x * 0.8, p.y * 23) + seed * 3) * 0.5;
+                    float cloud = Fbm(float2(p.x * 0.5, p.y * 2.5) + seed);
+                    alpha = smoothstep(0.02, 0.35, 1 - abs(p.y) + (cloud - 0.5) * 0.7) * smoothstep(0.2 + k * 0.6, 0.42 + k * 0.6, streak * 0.6 + cloud * 0.4) * 0.85;
+                    v = 0.42 + (streak - 0.5) * 0.8 + (cloud - 0.5) * 0.4;
                 }
 
                 alpha *= i.state.y;

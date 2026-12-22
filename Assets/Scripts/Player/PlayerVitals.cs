@@ -121,7 +121,8 @@ public class PlayerVitals : MonoBehaviour
     /// <summary>피해를 받음. 무적 시간이거나 쓰러졌거나 메뉴 · 연출 중이면 무시하고 false</summary>
     /// <param name="pushed">맞고 밀려나는 쪽. 큰 공격이면 이 방향으로 날아감</param>
     /// <param name="heavy">날아갔다가 일어나는 큰 공격인지</param>
-    public bool TakeHit(int damage, Vector3 pushed = default, bool heavy = false, bool ignoreSlideSafe = false)
+    /// <param name="flying">밀어내지 않는 공격(염산)이 날아온 방향. 화면에 맞은 쪽을 보여 주는 데만 씀</param>
+    public bool TakeHit(int damage, Vector3 pushed = default, bool heavy = false, bool ignoreSlideSafe = false, Vector3 flying = default)
     {
         if (damage <= 0 || IsDead || Knocked || _safeFor > 0f || (_slideSafeFor > 0f && !ignoreSlideSafe) || GameMenu.IsOpen) return false;
         // 마법 빔을 쓰는 동안은 무적 (스킬이 끊기지 않게)
@@ -142,6 +143,7 @@ public class PlayerVitals : MonoBehaviour
         _trailWait = 0.5f;
         _hitFlash = 1f;
         if (_camera) _camera.effects.Damaged(pushed, damage);
+        HurtStrokes.Hit(pushed != Vector3.zero ? pushed : flying, heavy || IsDead);
         Sfx.Play(heavy || IsDead ? "Player_Down" : "Player_Hit");
         if (IsDead) EnableBeam(false); // 쏘던 빔을 끊음
         return true;
@@ -178,6 +180,7 @@ public class PlayerVitals : MonoBehaviour
             _damageTaken += damage;
             _trailWait = 0.5f;
             _hitFlash = Mathf.Max(_hitFlash, 0.5f);
+            HurtStrokes.Poison();
         }
         if (_poisonLeft <= 0f) _poisonDamage = 0;
     }
@@ -264,6 +267,7 @@ public class PlayerVitals : MonoBehaviour
         _slideSafeFor = 0f;
         _safeFor = _staminaWait = _downFor = _trailWait = _hitFlash = _emptyFlash = _red = 0f;
         _knockFor = -1f;
+        HurtStrokes.Clear();
         EnableBeam(false); // 쏘던 빔을 끊음 (불러온 뒤에도 이어져 복원된 보스를 맞히지 않게)
         EnableBeam(!IsDead);
     }
@@ -312,8 +316,8 @@ public class PlayerVitals : MonoBehaviour
         if (GameMenu.IsOpen || BeamCutscene.Playing || Event.current.type != EventType.Repaint) return;
         float scale = Screen.height / 720f;
 
-        // 맞으면 화면 가장자리가 붉게 번쩍이고, 쓰러지면 붉은 채로 남음
-        float red = Mathf.Max(_hitFlash * 0.5f, _red * 0.6f);
+        // 쓰러지면 화면 가장자리가 붉은 채로 남음 (맞을 때의 붓질은 HurtStrokes)
+        float red = _red * 0.6f;
         if (red > 0f)
         {
             if (!_edge) _edge = MakeEdge();

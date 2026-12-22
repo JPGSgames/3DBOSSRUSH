@@ -74,7 +74,7 @@ public class AcidShot : MonoBehaviour
             float t = Mathf.Clamp01(Vector3.Dot(center - from, to - from) / Mathf.Max(1e-4f, (to - from).sqrMagnitude));
             if (Vector3.Distance(center, Vector3.Lerp(from, to, t)) < _hitRadius)
             {
-                if (_vitals.TakeHit(_damage)) Debug.Log($"[보스 피해] 염산에 맞음 / 피해 {_damage} + 중독");
+                if (_vitals.TakeHit(_damage, flying: _velocity)) Debug.Log($"[보스 피해] 염산에 맞음 / 피해 {_damage} + 중독");
                 _vitals.Poison(_poisonTime, _poisonDamage);
                 AcidFx.Hit(center, Vector3.up, 0.95f, _floorY);
                 // 바닥을 못 찾으면 발 높이
