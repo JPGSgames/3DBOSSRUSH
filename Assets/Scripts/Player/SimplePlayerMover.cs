@@ -13,7 +13,6 @@ using UnityEngine.InputSystem;
 /// C로 슬라이딩합니다(짧은 회피): 누른 방향으로 돌아 낮게 미끄러진 뒤 일어섭니다. 그동안 충돌 높이가 낮아집니다.
 /// Shift를 누르고 움직이면 달립니다(빠르게, 스태미나를 씀). 스태미나가 떨어지면 Shift를 다시 누를 때까지 보통 속도.
 /// 총을 쏘면 전력질주가 풀리고, 사격을 마친 뒤에도 Shift를 누르고 있으면 다시 달립니다.
-/// 지렁이에 올라타 있는 동안(riding)은 WormRider가 위치를 정하므로 여기서는 움직이지 않습니다.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class SimplePlayerMover : MonoBehaviour
@@ -35,8 +34,6 @@ public class SimplePlayerMover : MonoBehaviour
     /// <summary>지금 Shift로 달리는 중</summary>
     public bool Sprinting { get; private set; }
     bool _sprintSpent; // 스태미나가 떨어짐: Shift를 뗐다 다시 눌러야 달림
-    /// <summary>지렁이에 올라타 있음 (WormRider가 켬). 이동 코드는 쉼</summary>
-    [System.NonSerialized] public bool riding;
     /// <summary>그래플링훅에 끌려가는 중 (GrapplingHook이 켜고 끔)</summary>
     [System.NonSerialized] public bool grappling;
     [Tooltip("몸이 도는 최대 속도 (도/초)")]
@@ -231,18 +228,6 @@ public class SimplePlayerMover : MonoBehaviour
             return;
         }
         _knockDone = 0f;
-
-        if (riding)
-        {
-            EndDodge();
-            _speed = _verticalVelocity = 0f;
-            _turnVelocity = 0f;
-            Sliding = _launching = Airborne = _jumping = Sprinting = false;
-            Pushing = false;
-            _shove = Vector3.zero;
-            _jumpPressedAt = -1f;
-            return;
-        }
 
         // 그래플링훅에 끌려가는 동안: 일반 이동은 멈추고 GrapplingHook이 직접 움직임
         if (grappling)

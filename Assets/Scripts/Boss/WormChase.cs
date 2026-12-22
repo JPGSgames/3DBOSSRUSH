@@ -5,7 +5,6 @@ using UnityEngine;
 /// 지렁이 보스의 이동. 플레이어 근처 아무 곳에나 마커를 만들고, 머리가 닿으면 플레이어 근처에 새 마커를 만들어 계속 쫓아다닙니다.
 /// 마커마다 땅속과 땅 위를 번갈아 갑니다: 땅속으로 마커 밑까지 가서 뚫고 나옴 → 땅 위로 다음 마커까지 가서(뛰어넘거나 기어감) 파고듦.
 /// 가끔은 돌진합니다: 플레이어와 떨어진 곳에서 솟아 노려보며 몸을 움츠렸다가(예고), 플레이어가 있던 곳을 바닥에 붙어 빠르게 뚫고 지나감.
-/// 플레이어가 올라타면(WormBoss.ridden) 쫓기를 멈추고 고개를 높이 든 채 버티며 몸부림치고(WormRider), 떨어지면 다시 쫓습니다.
 /// 마커는 게임 화면에는 안 보이고 씬 뷰에서 기즈모로 보입니다. 몸에 닿은 피해는 WormBoss가 줍니다. 수치는 모두 임시 값입니다.
 /// </summary>
 [RequireComponent(typeof(WormBoss))]
@@ -156,9 +155,6 @@ public class WormChase : MonoBehaviour
     [Tooltip("땅에서 솟아오를 때 사방으로 튀는 돌덩이 수. 총으로 맞히면 부서지고 바닥에 닿으면 3초 뒤 사라짐")]
     public int rockCount = 7;
 
-    [Header("올라탔을 때")]
-    [Tooltip("플레이어가 올라타면 머리를 드는 높이 (m, 임시 값)")]
-    public float rideRearHeight = 7f;
 
     [Header("Underground (땅속)")]
     [Tooltip("튀어나오기 몇 m 전부터 그 자리에 경고 원을 보여 줄지 (땅속 속도 26 m/s면 30 m ≈ 1.2초). 임시 값")]
@@ -169,7 +165,7 @@ public class WormChase : MonoBehaviour
     /// <summary>지금까지 닿은 마커 수</summary>
     public int MarkersReached { get; private set; }
 
-    enum Act { Roam, ToCharge, ToQuake, Quake, Rear, Windup, Feint, Spit, Charge, Ridden, Stunned }
+    enum Act { Roam, ToCharge, ToQuake, Quake, Rear, Windup, Feint, Spit, Charge, Stunned }
     /// <summary>지금 돌진(예고 포함)하는 중인지</summary>
     public bool Charging => _act == Act.Rear || _act == Act.Windup || _act == Act.Feint || _act == Act.Spit || _act == Act.Charge;
 
@@ -295,7 +291,7 @@ public class WormChase : MonoBehaviour
             Begin();
         }
 
-        // 기절: 그 자리에 누워 멈춤. 깨어나면 올라타 있으면 고개를 들고, 아니면 다시 쫓음
+        // 기절: 그 자리에 누워 멈춤. 깨어나면 다시 쫓음
         if (_boss.Stunned)
         {
             if (_act != Act.Stunned) LieDown();
@@ -305,14 +301,12 @@ public class WormChase : MonoBehaviour
         if (_act == Act.Stunned)
         {
             _act = Act.Roam;
-            if (!_boss.ridden) Resume(true);
+            Resume();
         }
         if (!_boss.StunFull) _surfacing = false;
-        else if (!_surfacing && !_boss.ridden && (_act == Act.Roam || _act == Act.ToCharge || _act == Act.ToQuake)
+        else if (!_surfacing && (_act == Act.Roam || _act == Act.ToCharge || _act == Act.ToQuake)
                  && _boss.HeadPosition.y <= transform.position.y + _boss.bodyRadius) SurfaceForStun();
-        if (_boss.ridden && _act != Act.Ridden) StartRidden();
-        if (_act == Act.Ridden) Ridden(dt);
-        else if (_act == Act.Rear) RearUp(dt);
+        if (_act == Act.Rear) RearUp(dt);
         else if (_act == Act.Windup) Windup(dt);
         else if (_act == Act.Feint) Feint(dt);
         else if (_act == Act.Spit) Spit(dt);
@@ -500,48 +494,10 @@ public class WormChase : MonoBehaviour
         _speed = Mathf.Max(_speed, underSpeed);
     }
 
-    // ───────────────────────── 올라탔을 때 ─────────────────────────
+    // ───────────────────────── 기절 ─────────────────────────
 
-    /// <summary>가던 길을 버리고, 땅 위로 고개를 높이 들어 버팀 (땅속이었으면 먼저 뚫고 나옴)</summary>
-    void StartRidden()
-    {
-        _act = Act.Ridden;
-        _boss.strike = 1f;
-        var path = _boss.Path;
-        path.Cut(_boss.headAt);
-        // 아직 닿지 않은 구멍은 취소
-        for (int i = _crossings.Count - 1; i >= 0; i--)
-        {
-            if (_crossings[i].open) continue;
-            if (_crossings[i].ring != null) _hole.Close(_crossings[i].ring);
-            _crossings.RemoveAt(i);
-        }
-        _under = false;
-        float ground = transform.position.y;
-        Vector3 dir = Flat(path.EndDirection);
-        if (path.EndPoint.y < ground + 0.5f)
-        {
-            Marker = Ground(path.EndPoint + dir * 3f);
-            path.CurveTo(Marker, Vector3.up, 2f, 2f);
-            AddCrossing();
-        }
-        Vector3 top = Ground(path.EndPoint + dir * 3f * S) + Vector3.up * (rideRearHeight * S);
-        path.CurveTo(top, (dir + Vector3.up * 0.4f).normalized, 3f * S, 3f * S);
-        _speed = Mathf.Min(_speed, 8f);
-    }
-
-    void Ridden(float dt)
-    {
-        float left = _boss.Path.End - _boss.headAt;
-        _speed = Mathf.Min(Mathf.MoveTowards(_speed, 9f, acceleration * dt), Mathf.Sqrt(2f * 30f * Mathf.Max(0f, left)) + 0.3f);
-        _boss.headAt += Mathf.Min(left, _speed * dt);
-        if (_boss.ridden) return;
-        // 떨어뜨림: 처음처럼 높은 데서 첫 마커로 내리꽂고 다시 쫓음
-        Resume(false);
-    }
-
-    /// <summary>다시 쫓기 시작: 첫 마커로 내리꽂음. rise면 누운 자리에서 먼저 고개를 듦</summary>
-    void Resume(bool rise)
+    /// <summary>기절에서 깨어나 다시 쫓기 시작: 누운 자리에서 먼저 고개를 들고 첫 마커로 내리꽂음</summary>
+    void Resume()
     {
         _act = Act.Roam;
         _under = false;
@@ -549,11 +505,8 @@ public class WormChase : MonoBehaviour
         _speed = 0f;
         _legSpeed = leapSpeed;
         var path = _boss.Path;
-        if (rise)
-        {
-            Vector3 dir = Flat(path.EndDirection);
-            path.CurveTo(Ground(path.EndPoint + dir * 2f * S) + Vector3.up * (4.5f * S), (dir + Vector3.up * 1.2f).normalized, 1.5f * S, 2f * S);
-        }
+        Vector3 dir = Flat(path.EndDirection);
+        path.CurveTo(Ground(path.EndPoint + dir * 2f * S) + Vector3.up * (4.5f * S), (dir + Vector3.up * 1.2f).normalized, 1.5f * S, 2f * S);
         Marker = PickMarker(_boss.HeadPosition, true);
         path.CurveTo(Marker, Arrive(path.EndPoint, Marker, -1f), 4f * S, 6f * S);
         AddCrossing();
@@ -994,7 +947,6 @@ public class WormChase : MonoBehaviour
                 case Act.Windup: return _acid ? "염산 준비 (움츠림)" : "돌진 준비 (움츠림)";
                 case Act.Rear: return "돌진 · 염산 준비 (솟아 노려봄)";
                 case Act.Spit: return "염산 뱉기";
-                case Act.Ridden: return "올라탄 상태";
                 case Act.Stunned: return "기절";
             }
             if (_under)
@@ -1116,7 +1068,7 @@ public class WormChase : MonoBehaviour
     void TrackPlayer(float dt)
     {
         if (!_trackLeg) return;
-        if (_act != Act.Roam || _under || _crossings.Count == 0 || _boss.ridden) { _trackLeg = false; return; }
+        if (_act != Act.Roam || _under || _crossings.Count == 0) { _trackLeg = false; return; }
         var c = _crossings[_crossings.Count - 1];
         if (c.open) return;
         float left = _boss.Path.End - _boss.headAt;

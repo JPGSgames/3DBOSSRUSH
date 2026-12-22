@@ -100,6 +100,8 @@ public class PlayerOrbitCamera : MonoBehaviour
     public bool IsZooming => _zoom > 0.5f;
     /// <summary>스킬 연출(BeamSkill) 중: 마우스 · 휠 입력과 자동으로 따라 돌기를 멈춤</summary>
     [System.NonSerialized] public bool inputLocked;
+    /// <summary>카메라 거리에 곱함 (1 = 그대로). 카드를 던지는 순간 손이 보이게 조금 다가감 (EyeCardThrow)</summary>
+    [System.NonSerialized] public float closeUp = 1f;
     /// <summary>오른쪽 클릭 줌 정도 (0 = 기본, 1 = 완전히 당겨짐)</summary>
     public float ZoomAmount => Mathf.SmoothStep(0f, 1f, _zoom);
 
@@ -238,7 +240,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         }
 
         float zoomK = Mathf.SmoothStep(0f, 1f, _zoom);
-        float baseDistance = _currentDistance * Mathf.Lerp(1f, zoomDistanceScale, zoomK) * Mathf.Lerp(1f, beamDistanceScale, beamK);
+        float baseDistance = _currentDistance * Mathf.Lerp(1f, zoomDistanceScale, zoomK) * Mathf.Lerp(1f, beamDistanceScale, beamK) * closeUp;
         if (playing)
         {
             // 각도에 따라 거리를 바꾸고(올려다보면 바닥을 따라 다가옴), 벽은 빠르게 당기고 천천히 물러남

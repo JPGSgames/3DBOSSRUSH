@@ -53,7 +53,7 @@ public class PlayerGun : MonoBehaviour
     [Header("헤드샷 (임시 값)")]
     [Tooltip("머리에 맞았을 때 피해 배수")]
     public float headshotMultiplier = 2f;
-    [Tooltip("저격총의 헤드샷 배수 (위 값 대신). 땅에서 몸 32 · 머리 40이 되게 맞춘 값: 32 × 3.125 × 지상 배율 0.4 = 40 (임시 값)")]
+    [Tooltip("저격총의 헤드샷 배수 (위 값 대신). 땅에서 몸 32 · 머리 40이 되게 맞춘 값: 32 × 3.125 × 보스의 헤드샷 배율 0.4 = 40 (임시 값)")]
     public float sniperHeadshotMultiplier = 3.125f;
     [Tooltip("저격총으로 쏜 속성 탄환(물 제외)의 피해 배수. 일반 총은 elementalDamageMultiplier (임시 값)")]
     public float sniperElementalMultiplier = 1.25f;
@@ -76,7 +76,7 @@ public class PlayerGun : MonoBehaviour
     public float cylinderTime = 0.14f;
 
     [Header("머리만 피해 (나중에 쓸 스위치)")]
-    [Tooltip("켜면 머리를 맞혔을 때만 피해가 들어감. 물 속성(관통탄)은 몸통도 피해가 들어가는 예외. 지금은 켜 둠(몸샷은 피해 없이 기절 게이지만 참)")]
+    [Tooltip("켜면 머리를 맞혔을 때만 피해가 들어감. 물 속성(관통탄)은 몸통도 피해가 들어가는 예외. 지금은 켜 둠(몸샷은 피해 없이 기절 게이지만 참. 보스가 기절해 누워 있으면 몸통에도 들어감: BossTarget.openBody)")]
     public bool headshotOnly = true;
 
     [Header("속성 탄환 (임시 값)")]
@@ -134,20 +134,6 @@ public class PlayerGun : MonoBehaviour
     int _pendingAmmo;   // 재장전 중에 받은 탄환 증감 (재장전이 끝나면 적용)
     float _reloadEndTime = -1f;   // 재장전이 끝나는 시각 (-1이면 재장전 중이 아님)
     public int Ammo => _ammo;
-    /// <summary>총구를 pressPoint에 대고 있음 (지렁이 머리 위, WormRider): 팔이 그 점을 겨누고 보통 사격은 멈춤</summary>
-    [System.NonSerialized] public bool pressing;
-    [System.NonSerialized] public Vector3 pressPoint;
-    /// <summary>지렁이 몸에 매달려 있음 (WormRider): 쏘지 않고 팔을 기어오르는 데 씀</summary>
-    [System.NonSerialized] public bool holstered;
-    /// <summary>지렁이에 매달린 채 쏨 (WormRider): 몸 클립 없이 쏘고, ClimbPose가 오른팔만 뻗어 ArmTarget을 겨눔</summary>
-    [System.NonSerialized] public bool clinging;
-    /// <summary>매달린 채 팔을 들어 겨누는 중 (쏘는 동안 · 쏜 뒤 faceTime · 우클릭 · 총구를 댄 동안)</summary>
-    public bool ArmRaised { get; private set; }
-    /// <summary>매달린 채 겨누는 점</summary>
-    public Vector3 ArmTarget { get; private set; }
-    float _armSince;
-    /// <summary>매달린 채 팔을 든 뒤 첫 발까지 기다리는 시간 (팔이 다 올라갈 때까지)</summary>
-    const float ArmRaiseTime = 0.1f;
     public bool IsReloading => _reloadEndTime >= 0f;
     /// <summary>쏘는 중이거나 쏜 뒤 faceTime 동안. 이 동안은 전력질주가 풀림 (SimplePlayerMover)</summary>
     public bool Shooting => Time.time < _poseUntil;
@@ -215,8 +201,6 @@ public class PlayerGun : MonoBehaviour
         // 줌하는 동안 느리게 걸음 (줌 정도에 맞춰 부드럽게 바뀜)
         if (_mover) _mover.SpeedScale = Mathf.Lerp(1f, zoomMoveScale, _cam ? _cam.ZoomAmount : 0f);
 
-        bool wasRaised = ArmRaised;
-        ArmRaised = false;
         var mouse = Mouse.current;
         if (mouse == null || GameMenu.IsOpen || Time.timeScale <= 0f) { _waitRelease = true; return; }
         // 빔(BeamSkill)을 쓰는 동안과 쓰러졌을 때는 쏘지 않음. 쏘던 자세도 풂
@@ -225,24 +209,24 @@ public class PlayerGun : MonoBehaviour
             if (_pose != null) { _pose.Aiming = false; _pose.Cancel(); }
             return;
         }
-        if (holstered && !pressing)
+        // 보스의 눈에 카드를 던지는 동안(EyeCardThrow): 쏘지 않고, 꽂힌 카드를 겨눌 때만 팔을 듦. 하던 재장전은 던진 뒤에 다시 함
+        if (EyeCardThrow.Active)
         {
-            if (_pose != null) { _pose.Aiming = _pose.holdAim = false; _pose.Cancel(); }
-            return;
-        }
-        if (pressing)
-        {
-            if (clinging)
+            if (IsReloading) { CancelReload(); _reloadAfterThrow = true; }
+            _queuedUntil = 0f;
+            Vector3? card = EyeCardThrow.GunTarget;
+            if (_pose != null)
             {
-                if (_pose != null) { _pose.Aiming = _pose.holdAim = false; _pose.Cancel(); }
-                ArmRaised = true;
-                ArmTarget = pressPoint;
-                if (!wasRaised) _armSince = Time.time;
+                _pose.holdAim = _pose.Aiming = card.HasValue;
+                if (card.HasValue) _pose.aimPoint = card.Value;
             }
-            else if (_pose != null) { _pose.holdAim = _pose.Aiming = true; _pose.aimPoint = pressPoint; }
             return;
         }
-
+        if (_reloadAfterThrow)
+        {
+            _reloadAfterThrow = false;
+            if (_ammo < magazineSize && !IsReloading) StartReload();
+        }
         // R: 수동 재장전 (탄이 다 차 있거나 이미 재장전 중이면 무시)
         var kb = Keyboard.current;
         if (kb != null && kb.rKey.wasPressedThisFrame && !IsReloading && _ammo < magazineSize && !SniperSkill.Holding)
@@ -265,17 +249,7 @@ public class PlayerGun : MonoBehaviour
         bool wants = (held || Time.time < _queuedUntil) && !IsReloading && _ammo > 0 && !SniperSkill.Holding;
         bool busy = _mover != null && (_mover.Airborne || _mover.Dodging || _mover.Rising || _mover.Sliding);
         bool shoot;
-        if (clinging)
-        {
-            // 매달린 채: 오른팔만 뻗어 겨누고(ClimbPose), 팔이 올라가면 쏨
-            if (_pose != null) { _pose.Aiming = _pose.holdAim = false; _pose.Cancel(); }
-            if (wants) _poseUntil = Time.time + faceTime;
-            ArmRaised = AimHeld || Time.time < _poseUntil;
-            ArmTarget = AimPoint(_camera ? _camera : Camera.main);
-            if (ArmRaised && !wasRaised) _armSince = Time.time;
-            shoot = wants && ArmRaised && Time.time - _armSince >= ArmRaiseTime && Time.time >= _nextFireTime;
-        }
-        else if (_pose == null || busy)
+        if (_pose == null || busy)
         {
             // 슬라이딩 · 공중에서는 모션 없이 전과 같이 바로 쏨. 쏘던 모션은 끊음
             if (_pose != null) { _pose.Aiming = _pose.holdAim = false; _pose.Cancel(); }
@@ -304,6 +278,7 @@ public class PlayerGun : MonoBehaviour
     }
 
     const float QueueTime = 0.3f;
+    bool _reloadAfterThrow;
 
     /// <summary>우클릭으로 조준하고 있는지</summary>
     // 저격총(SniperSkill)이 쏘려고 할 때도 우클릭처럼 팔을 든 채 겨눔
@@ -312,7 +287,7 @@ public class PlayerGun : MonoBehaviour
     /// <summary>총구 (리볼버 프리팹의 Muzzle). 저격총 스킬이 총열 방향을 잴 때 씀</summary>
     public Transform Muzzle => _muzzle;
 
-    /// <summary>팔이 다 올라가 겨누고 있는지. 자세를 쓰지 않는 때(슬라이딩 · 공중 · 매달림)는 바로 true</summary>
+    /// <summary>팔이 다 올라가 겨누고 있는지. 자세를 쓰지 않는 때(슬라이딩 · 공중)는 바로 true</summary>
     public bool ArmUp => _pose == null || !_pose.enabled || !_pose.Aiming || _pose.Ready;
 
     // ───────────────────────── 실린더 ─────────────────────────
@@ -398,6 +373,7 @@ public class PlayerGun : MonoBehaviour
         _pendingAmmo = 0;
         _reloadEndTime = -1f;
         _bulletsPlayed = _spentRounds = 0;
+        _reloadAfterThrow = false;
         _queuedUntil = 0f;
         _waitRelease = true;   // 다시 하기 · 불러오기를 누른 클릭이 첫 발로 나가지 않게
         _nextFireTime = 0f;
@@ -620,33 +596,18 @@ public class PlayerGun : MonoBehaviour
         _flashUntil = Time.time + flashTime;
     }
 
-    /// <summary>pressPoint에 대고 한 발 (탄 하나를 씀). part는 맞힐 보스 충돌체. 피해가 들어갔으면 true</summary>
-    public bool PointBlank(BossTarget boss, Collider part, int shotDamage)
+    /// <summary>눈에 꽂힌 카드를 쏘는 한 발 (EyeCardThrow). 보이고 들리기만 함: 탄을 쓰지 않고, 피해는 부르는 쪽이 줌</summary>
+    public void ShowShot(Vector3 at)
     {
-        if (IsReloading || _ammo <= 0) return false;
-        _ammo--;
         Vector3 origin = _muzzle ? _muzzle.position : transform.position + Vector3.up * 1.2f;
-        Vector3 direction = pressPoint - origin;
-        direction = direction.sqrMagnitude > 1e-4f ? direction.normalized : -transform.up;
-        bool hit = boss != null && GunDamage(boss, shotDamage, direction, part);
-        RunStats.Shot();
-        if (hit)
-        {
-            RunStats.Hit(true);
-            ChargeMana(true);
-            _headshotUntil = Time.time + headshotMarkTime;
-            HeadshotSound(boss, part);
-            if (_cam) _cam.HitImpact();
-        }
-        BrushHitFx.Hit(pressPoint, -direction, hit, hit, null, part ? part.transform : null);
         StepCylinder();
-        if (_pose != null) _pose.Kick();
+        if (_cam) _cam.effects.Recoil();
+        if (_pose != null) _pose.Kick(2f);   // 큰 한 발이라 팔이 눈에 띄게 튐
         ShotSound(null);
-        InkShotFx.Muzzle(_muzzle, origin, direction, null);
+        InkShotFx.Tracer(origin, at, null, 1.3f);
+        InkShotFx.Muzzle(_muzzle, origin, (at - origin).normalized, null);
         _flash.enabled = true;
         _flashUntil = Time.time + flashTime;
-        if (_ammo <= 0) StartReload();
-        return hit;
     }
 
     /// <summary>보스를 맞히면 마나가 참 (난이도가 오를수록 적게, 헤드샷은 1.5배). 저절로는 차지 않음</summary>
@@ -697,7 +658,10 @@ public class PlayerGun : MonoBehaviour
         if (deflected) hitBoss = false;
         bool headshot = hitBoss && boss.IsHeadHit(hit, direction);
         // 머리만 피해 모드: 물 속성(관통탄)과 저격총만 몸통에도 피해가 들어감
-        bool noDamage = headshotOnly && !headshot && element != Element.Water && !_sniperShot;
+        bool blockedBody = headshotOnly && !headshot && element != Element.Water && !_sniperShot;
+        // 보스가 기절해 누워 있으면 막히던 몸통에도 헤드샷의 일부만큼 들어감
+        float open = hitBoss && blockedBody && boss.openBody != null ? boss.openBody() : 0f;
+        bool noDamage = blockedBody && open <= 0f;
         if (hitBoss && noDamage)
         {
             deflected = true;
@@ -715,6 +679,7 @@ public class PlayerGun : MonoBehaviour
             if (element == Element.Water) amount *= _sniperShot ? sniperWaterMultiplier : waterDamageMultiplier;
             else if (element.HasValue) amount *= _sniperShot ? sniperElementalMultiplier : elementalDamageMultiplier;
             if (headshot) amount *= _sniperShot ? sniperHeadshotMultiplier : headshotMultiplier;
+            else if (blockedBody) amount *= headshotMultiplier * open;
             // 막힌 공격(지렁이 몸 등)은 보스를 맞힌 것으로 치지 않음: 피격 효과 · 헤드샷 표시 · 속성 효과 없이 불꽃만
             if (!GunDamage(boss, Mathf.RoundToInt(amount), direction, hit.collider, headshot)) { hitBoss = headshot = false; deflected = true; }
             else if (element.HasValue && element != Element.Water

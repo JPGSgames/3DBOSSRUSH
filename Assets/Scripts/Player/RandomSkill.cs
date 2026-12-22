@@ -125,11 +125,12 @@ public class RandomSkill : MonoBehaviour
         if (_pending != null)
         {
             // 결과가 멈출 때까지 기다린 효과. 그동안은 Q를 받지 않음. 그사이 쓰러지면 나가지 않음
-            if (Time.unscaledTime < _pendingAt) return;
+            if (Time.unscaledTime < _pendingAt || EyeCardThrow.Active) return;
             var waited = _pending;
             _pending = null;
             if (_vitals == null || !_vitals.IsDead) waited();
         }
+        if (EyeCardThrow.Active) return;   // 보스의 눈에 카드를 던지는 동안
         var kb = Keyboard.current;
         if (kb != null && kb[beamKey].wasPressedThisFrame)
         {

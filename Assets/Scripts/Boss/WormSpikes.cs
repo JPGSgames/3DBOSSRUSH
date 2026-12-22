@@ -116,7 +116,7 @@ public class WormSpikes : MonoBehaviour
         if (dt <= 0f) return;
         _clock += dt;
         bool limpNow = _boss.Stunned || _boss.Target.IsDead;
-        float tense = limpNow ? 0f : Mathf.Max(_boss.roar, _boss.stare * 0.75f, _boss.thrash * 0.8f);
+        float tense = limpNow ? 0f : Mathf.Max(_boss.roar, _boss.stare * 0.75f);
         _front = Mathf.MoveTowards(_front, tense > 0.05f ? _boss.SpineLength + 10f : -10f, waveSpeed * dt);
 
         foreach (var s in _spikes)

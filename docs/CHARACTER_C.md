@@ -161,7 +161,7 @@ Shift 달리기가 달리기 클립의 배속으로만 보여 만든 전용 클�
 
 `Assets/Scripts/Player/CPoseInertia.cs`가 동작이 바뀌는 곳에서 자세와 속도가 튀지 않게 최종 자세를 잇습니다. `CCharacterAnim`이 시작할 때 모델에 붙입니다. 설계와 측정 값은 [`intent/pose-inertia.md`](intent/pose-inertia.md). 수치는 모두 임시 값입니다.
 
-- 자세를 고치는 순서(`LateUpdate`): `CCharacterAnim` 50 → `AimWalkPose` 55 → `GunFirePose` 60 → `CGunArmSteady` 75 → `TempleShotPose` 80 → `ClimbPose` 85 → **`CPoseInertia` 90** → `CFootSounds` 95(자세는 안 고치고 읽기만 함) → `CCostumeSprings` 100 → `CArmSkirtClear` 105 → `ReloadAnim` 110.
+- 자세를 고치는 순서(`LateUpdate`): `CCharacterAnim` 50 → `AimWalkPose` 55 → `CardFlickPose` 57 → `GunFirePose` 60 → `CGunArmSteady` 75 → `TempleShotPose` 80 → **`CPoseInertia` 90** → `CFootSounds` 95(자세는 안 고치고 읽기만 함) → `CCostumeSprings` 100 → `CArmSkirtClear` 105 → `ReloadAnim` 110 → `EyeCardThrow` 120(자세는 안 고치고 손끝에 카드를 놓음).
 - 동작을 새로 바꾸는 코드를 넣을 때, 자세가 한 프레임에 바뀔 수 있으면 `Kick()`을 부릅니다. `CCharacterAnim.Cross` · `Cut`으로 바꾸면 따로 부를 것이 없습니다. 클립이 처음부터 빠르게 움직이면 `Follow(초)`로 더 오래 따라가게 합니다.
 - 디딘 발은 닿은 자리에 붙들고, 바닥 아래로 내려간 발은 들어 올립니다.
 - Inspector에서 컴포넌트를 끄면 이전 동작 그대로입니다. `halfLife`(기본 0.04초)를 키우면 부드럽지만 늦게 따라옵니다.
@@ -234,26 +234,27 @@ Shift 달리기가 달리기 클립의 배속으로만 보여 만든 전용 클�
 - 만들기: `blender -b --python Tools/Blender/build_quake.py -- Assets/Characters/C export` (Blender 5.3). `check`는 발 미끄러짐 · 다리 길이 · 튐을 재고, `look`은 자세를 렌더합니다.
 - 연결: `Tools ▸ Player ▸ Set Up Quake Clip`(`QuakeClipSetup`)이 `C.controller`에 `Quake` 상태를 둡니다.
 
-## 올라타기 클립 (지렁이에 매달렸을 때)
+## 카드 던지기 클립 (기절한 보스의 눈)
 
-`C.fbx`와 따로 `Assets/Resources/Climb/`에 클립 하나씩 든 FBX 여덟 개가 있습니다(의도 문서 `docs/intent/ride-and-air-motion.md`). C.fbx는 건드리지 않았습니다. 자세와 움직임은 사용자가 시안을 보고 골랐습니다.
+`Assets/Resources/EyeCard/CardFlick.fbx` 하나입니다(60 fps, 140프레임, 2.3초). C.fbx와 Animator Controller는 건드리지 않았습니다. 왼손 검지와 중지 끝에 카드를 끼워 얼굴 옆에 세웠다가 앞으로 가볍게 날립니다. 게임에서는 2.2초에 조작이 돌아옵니다.
 
-| 파일 | 프레임 (60 fps) | 내용 |
-| --- | --- | --- |
-| `RideGrab.fbx` | 42 | 뛰어들어 붙잡기. 살짝 웅크림 → 뛰어오름 → 손이 먼저 닿고 몸이 뒤따라 붙음 → 매달린 자세로 |
-| `RideHold.fbx` | 156 (반복) | 매달려 버티기. 왼손 위 · 오른손 아래로 쥐고 한쪽 무릎을 올린 자세로 숨 쉬며 무게를 조금씩 옮김 |
-| `RideUp.fbx` | 40 (반복) | 기어오르기. 한 손씩 짚고 반대 발로 밀어 오름. 한 주기에 1.36(모델 단위) |
-| `RideSide.fbx`, `RideSideR.fbx` | 48 (반복) | 왼쪽 · 오른쪽으로. 가는 쪽으로 몸을 돌려 가볍게 걸음(게처럼 벌리지 않음). 오른쪽은 왼쪽을 뒤집은 것. 한 주기에 1.95(모델 단위, 초속 3.2 m일 때 1초에 약 2.2걸음) |
-| `RideShake.fbx` | 60 (반복) | 몸부림 버티기. 두 손으로 꽉 쥐고 몸이 좌우로 끌려다님, 다리는 늦게 따라옴 |
-| `RideJump.fbx` | 36 | 뛰어내리기. 움츠렸다가 6프레임에 두 발로 밀어냄 |
-| `RideFall.fbx` | 44 | 기력이 다해 떨어지기. 손이 미끄러져 놓침 |
+처음 클립은 몸이 가만히 있고 팔만 움직였다 멈췄다 해서 뻣뻣했습니다(2026-12-22 사용자 의견). 지금 클립은 다음을 지킵니다.
 
-- 만드는 법: `blender -b --python Tools/Blender/build_ride.py -- Assets/Resources/Climb export` (Blender 5.3). 자세는 `ride_clips.py`에, 미리보기 렌더는 `ride_preview.py`에 있습니다. 매 프레임 손목 · 발목의 자리를 정하고 두 뼈 IK로 팔다리를 놓은 뒤, 뼈만 FBX로 내보냅니다. 팔다리 뼈의 비틀림은 늘 굽는 축(무릎 · 팔꿈치)에 맞춥니다. 게임에서 팔다리를 섞을 때(`ClimbPose.FitLimbs`) 이 약속을 씁니다.
-- 제자리 클립입니다: 벽(살갗)은 캐릭터 앞 0.20(모델 단위, 게임에서 0.295 m = `WormRider.clingGap`)인 평면이고, 짚은 손발이 몸이 가는 만큼 뒤로 밀려납니다. **`RideUp` · `RideSide`의 한 주기 거리를 바꾸면 `ClimbPose.upStride` · `sideStride`도 같이 바꿔야** 손발이 안 미끄러집니다.
-- 내보내기 설정은 C.fbx와 같은 값으로 들어오도록 맞췄습니다: `apply_scale_options = FBX_SCALE_ALL`, `add_leaf_bones = False`, 뼈대 옆에 빈 오브젝트(`RideRoot`)를 하나 더 넣어 `Armature`가 뿌리로 합쳐지지 않게 함(그래야 경로가 `Armature/hips/...`로 C.fbx와 같음). Unity 가져오기는 Generic, `Bake Axis Conversion` 켬, 재질 · 블렌드셰이프 안 가져옴. 확인: C.fbx의 Idle을 같은 방법으로 내보냈다 다시 가져와 비교하면 뼈 회전 차이 0.19° 이하, 위치 차이 0.03 mm 이하.
-- 재생: `ClimbPose`가 애니메이션이 끝난 뒤(실행 순서 85) `AnimationClip.SampleAnimation`으로 클립을 직접 찍어 섞습니다. Animator Controller는 고치지 않았습니다. 기어가는 클립은 실제로 기어간 거리(`WormRider.Crawled`)로 진행합니다. 비스듬히 갈 때는 위 · 옆 클립을 한 박자로 맞춰 섞습니다. 팔다리는 관절 회전이 아니라 손목 · 발목의 자리와 굽는 쪽을 섞은 뒤 두 뼈 IK로 놓습니다(회전을 섞으면 두 클립의 팔 방향이 반대에 가까울 때 한 프레임 튐). 모델 크기(1.4754)는 부모에 걸려 있어 `lossyScale`로 셉니다.
-- 몸의 방향: 위쪽이 중력의 반대를 향합니다. 누운 지렁이의 옆면에서는 머리가 위로 가게 매달리고, 등 위에서는 지렁이 머리 쪽을 위로 엎드립니다(`WormRider`).
-- 의상: 엎드린 만큼(`CCostumeSprings.prone`) 망토가 아래로 쏟아지지 않고 등을 덮습니다. 매달린 동안은 다리를 올려 디디므로 슬라이딩 때처럼 속옷을 어두운 색으로 바꿉니다(`clinging`).
-- 매달린 채 쏠 때: `PlayerGun.ArmRaised`인 동안 클립을 찍은 뒤 오른팔만 조준점을 향하게 돌리고, 손목을 돌려 총구(`Muzzle`)가 조준점을 보게 합니다(0.1초에 걸쳐 섞음, 평소에는 숨긴 총을 이때만 보임). 매달린 동안은 `CArmSkirtClear`가 팔을 건드리지 않습니다.
-- 확인한 것(Unity 배치 실행, 가상 키보드): 붙잡기 · 버티기 · 네 방향 이동 · 몸부림 · 뛰어내리기 · 기력이 다해 떨어지기가 이어지고 오류 · 예외 없음. 짚은 손발은 0.2~0.8 m/s로 움직임(몸은 2.6~3.2 m/s, 깨어난 지렁이 포함).
-- 알려진 한계: 망토가 크게 접히면 검은 삼각형이 잠깐 보입니다. 보통 점프에서도 나오는, 망토 외곽선이 겉면을 뚫는 문제입니다.
+- 시선 → 골반 → 가슴 → 어깨 → 팔꿈치 → 손목 → 손가락 순서로 늦게 떠나고 늦게 도착합니다. 그래서 `build_card.py`의 표(`TR`)는 부위마다 키 프레임이 다릅니다.
+- 손의 자리와 방향은 가슴 기준으로 적습니다. 몸이 돌면 팔이 따라갑니다.
+- 완전히 멈추는 구간이 없습니다. 카드를 세우고 있을 때도 조금씩 흐릅니다.
+- 날린 손은 얼굴을 가리지 않고 앞쪽 바깥에 남았다가 바로 힘을 뺍니다.
+
+| 프레임 | 내용 |
+| --- | --- |
+| 0~28 | 눈을 보며 체중을 오른발로 옮기고 가슴을 왼쪽으로 감음. 왼손은 손목이 늘어진 채 바깥으로 돌아 올라옴. 15프레임부터 카드가 나타남 |
+| 28~35 | 카드를 얼굴 옆에 세움. 멈추지 않고 조금씩 더 감김 |
+| 35~42 | 골반과 가슴이 먼저 풀리고, 팔꿈치 · 손목이 뒤따라 넘어감. **42프레임(0.7초)에 카드가 손을 떠남** |
+| 42~58 | 팔이 앞쪽 바깥으로 뻗었다가 손목부터 힘이 빠짐. 체중은 왼발, 오른발 뒤꿈치가 조금 들림 |
+| 58~99 | 꽂힌 카드가 잠잠해지는 동안 왼손이 내려가고, 가슴이 되돌며 총 든 팔이 올라옴(66프레임부터 `GunFirePose`, 0.42초). **99프레임(1.65초)에 쏨** |
+| 99~139 | 반동을 받고 대기 자세로 |
+
+- 만드는 법: `blender -b --python Tools/Blender/build_card.py -- Assets/Resources/EyeCard export` (Blender 5.3). 뼈대와 IK는 `build_ride.py`, 렌더는 `ride_preview.py`의 앞부분을 씁니다. `check`는 발 미끄러짐 · 튐 · 팔 길이를 재고, `preview`는 게임 카메라 · 앞 · 옆 · 손 가까이에서 렌더합니다. `check`는 팔만 따로 움직이는 프레임 · 팔꿈치 뒤집힘 · 손목 꺾임(62° 넘게)도 찾습니다. `TR` 표는 86프레임에 쏘는 것으로 적혀 있고, `later`가 50~86프레임을 50~99로 늘입니다. 프레임을 바꾸면 `CardFlickPose`의 `ShowTime` · `ReleaseTime`, `EyeCardThrow`의 시간표, `CardFlick.fbx.meta`의 `lastFrame`도 같이 바꿔야 합니다.
+- 재생: `CardFlickPose`가 애니메이션이 끝난 뒤(실행 순서 57) `AnimationClip.SampleAnimation`으로 클립을 찍어 허리 · 목 · 머리 · 왼팔 · 왼손만 섞습니다. 다리와 골반은 걸음이 멈춘 뒤에만 따라갑니다. 오른팔 · 의상 · 머리카락은 건드리지 않아, 카드를 쏠 때는 평소처럼 `GunFirePose`가 오른팔을 겨눕니다.
+- 카드의 자리(`CardFlickPose.Hold`): 검지와 중지 끝마디 사이에 놓고, 두 손가락이 뻗은 쪽을 위로 삼습니다. 카드 높이의 아래 40%가 손가락 사이에 물립니다.
+- 확인한 것: 발 미끄러짐 0.0027(모델 단위, 게임에서 4 mm), 튐 없음, 팔만 움직이는 프레임 · 팔꿈치 뒤집힘 · 손목 꺾임 없음, 끝난 뒤 손가락이 원래 자세로 돌아옴.

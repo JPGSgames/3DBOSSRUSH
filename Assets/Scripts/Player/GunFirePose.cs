@@ -124,6 +124,12 @@ public class GunFirePose : MonoBehaviour
     /// <summary>재장전 모션(ReloadAnim)이 덮는 정도 (0~1). 그만큼 조준 보정 · 허리 비틀기 · 머리 돌리기를 거둠</summary>
     [System.NonSerialized] public float suppress;
 
+    /// <summary>머리가 조준점을 덜 보는 정도 (0~1). 아주 가까이서 높은 곳을 겨눌 때 고개가 뒤로 꺾이지 않게 (EyeCardThrow)</summary>
+    [System.NonSerialized] public float headCalm;
+
+    /// <summary>0보다 크면 코드 자세의 팔과 고개를 이 시간(초)에 걸쳐 천천히 들고 내림. 서 있어도 코드 자세를 씀 (EyeCardThrow)</summary>
+    [System.NonSerialized] public float ease;
+
     /// <summary>우클릭으로 조준하는 중: 서 있어도 클립 대신 코드 자세로 팔을 든 채 겨눔 (PlayerGun이 정함)</summary>
     [System.NonSerialized] public bool holdAim;
 
@@ -274,12 +280,12 @@ public class GunFirePose : MonoBehaviour
         if (_inertia || TryGetComponent(out _inertia)) _inertia.Kick();
     }
 
-    /// <summary>발사 순간: 코드 자세는 총구가 튀어 오르고 팔이 밀림 (클립이 도는 중에는 클립이 반동을 가짐)</summary>
-    public void Kick()
+    /// <summary>발사 순간: 코드 자세는 총구가 튀어 오르고 팔이 밀림 (클립이 도는 중에는 클립이 반동을 가짐). strength = 평소 한 발의 몇 배</summary>
+    public void Kick(float strength = 1f)
     {
         if (!TwoHanded)
         {
-            _kick = 1f;
+            _kick = strength;
             return;
         }
         _shotAt = Time.time;
@@ -318,13 +324,14 @@ public class GunFirePose : MonoBehaviour
             float target = _aiming && !_cancelled && !two ? 1f : 0f;
             _heldAim = (holdAim && !two) || (_heldAim && _weight > 0f);
             float time = _cancelled ? cancelTime : target > _weight ? (holdAim ? aimRaiseTime : raiseTime) : _heldAim ? Mathf.Max(lowerTime, aimLowerTime) : lowerTime;
+            if (ease > 0f && !_cancelled) time = Mathf.Max(time, ease);
             _weight = Mathf.MoveTowards(_weight, target, dt / Mathf.Max(0.01f, time));
             _kick *= Mathf.Exp(-kickDecay * dt);
-            float standTarget = !holdAim && _mover.Speed < moveSpeed && !_mover.Pushing ? 1f : 0f;
+            float standTarget = !holdAim && ease <= 0f && _mover.Speed < moveSpeed && !_mover.Pushing ? 1f : 0f;
             _stand = Mathf.MoveTowards(_stand, standTarget, dt / 0.15f);
             float headTarget = _aiming && !_cancelled && !two ? 1f : 0f;
             _headWeight = Mathf.MoveTowards(_headWeight, headTarget,
-                dt / Mathf.Max(0.01f, headTarget > _headWeight ? headRaiseTime : headLowerTime));
+                dt / Mathf.Max(0.01f, ease, headTarget > _headWeight ? headRaiseTime : headLowerTime));
             UpdateHold();
             if (_clipActive && !_held && Time.time - _clipStart >= clipLength) _clipActive = false;
         }
@@ -368,7 +375,7 @@ public class GunFirePose : MonoBehaviour
         // 머리: 몸이 어떻게 움직이든(클립 · 코드 자세) 마지막에 조준한 곳을 보게 함. 발사하면 뒤로 젖혀짐(서 있으면 클립의 표, 움직이면 코드 반동)
         float clipLift = clipPose ? HeadLift(since) : 0f;
         float lift = Mathf.Lerp(headKick * _kick, clipLift, _stand * _layerWeight);
-        AimHead(Mathf.SmoothStep(0f, 1f, _headWeight) * headShare * free, aimPoint, lift, dt);
+        AimHead(Mathf.SmoothStep(0f, 1f, _headWeight) * headShare * (1f - headCalm) * free, aimPoint, lift, dt);
     }
 
     /// <summary>

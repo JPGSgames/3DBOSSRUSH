@@ -23,7 +23,6 @@ public class CArmSkirtClear : MonoBehaviour
     Transform[] _upper, _lower, _hand;
     readonly List<(Transform from, Transform to)> _segments = new();
     float[] _angle;
-    ClimbPose _climb;
     SimplePlayerMover _mover;
 
     void Start()
@@ -57,14 +56,6 @@ public class CArmSkirtClear : MonoBehaviour
     {
         float dt = Time.deltaTime;
         if (_segments.Count == 0 || dt <= 0f) return;
-        // 지렁이에 매달린 동안은 벽 타기 클립과 조준한 팔(ClimbPose)을 그대로 둠
-        if (!_climb) _climb = GetComponentInParent<ClimbPose>();
-        if (_climb && _climb.Active)
-        {
-            for (int i = 0; i < 2; i++) _angle[i] = 0f;
-            return;
-        }
-
         Vector3 center = _hips.position;
         Vector3 side = _upper[1].position - _upper[0].position; // 왼 → 오른 어깨
         side.y = 0f;

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 전투 효과음을 한곳에서 틂. 소리 파일은 Resources/Sounds/Combat의 "이름_번호"이고, 부르는 쪽은 이름만 씀.
+/// 전투 효과음을 한곳에서 틂. 소리 파일은 Resources/Sounds/Combat과 Cards의 "이름_번호"이고, 부르는 쪽은 이름만 씀.
 /// 번호가 여럿이면 바로 앞에 쓴 것을 빼고 고르며, 높이와 크기를 조금씩 바꿔 같은 소리가 되풀이되지 않게 함.
 /// "Boss_"로 시작하는 소리는 보스의 것이라 시간 정지 동안 늘어지다 멈추고, 풀리면 이어짐.
 /// 저격 조준(SniperSkill)의 슬로모션 동안에는 SlowPitch만큼 모든 소리가 낮아짐("Sniper_" 소리는 그대로).
@@ -11,7 +11,7 @@ using UnityEngine;
 [DefaultExecutionOrder(1000)]   // 다른 스크립트가 이번 프레임에 부른 소리를 모두 받은 뒤에 돎
 public class Sfx : MonoBehaviour
 {
-    const string Folder = "Sounds/Combat";
+    const string Folder = "Sounds/Combat", CardFolder = "Sounds/Cards";
     const int MaxVoices = 40;
     // 3D 소리 거리 (임시 값): 여기까지는 그대로 들리고, 두 배 멀어질 때마다 절반으로 작아짐
     const float Near = 18f, Far = 220f;
@@ -76,7 +76,8 @@ public class Sfx : MonoBehaviour
     void Awake()
     {
         _current = this;
-        foreach (var clip in Resources.LoadAll<AudioClip>(Folder))
+        foreach (string folder in new[] { Folder, CardFolder })
+        foreach (var clip in Resources.LoadAll<AudioClip>(folder))
         {
             int cut = clip.name.LastIndexOf('_');
             string key = cut > 0 ? clip.name.Substring(0, cut) : clip.name;
@@ -142,10 +143,9 @@ public class Sfx : MonoBehaviour
         _ => 0.03f,
     };
 
-    // 걷고 뛰고 매달리는 소리. 맞아서 쓰러지는 소리(Player_Down · Player_Fall · Player_Hit)는 전투 소리라 넣지 않음
+    // 걷고 뛰는 소리. 맞아서 쓰러지는 소리(Player_Down · Player_Fall · Player_Hit)는 전투 소리라 넣지 않음
     static bool Moving(string name) => name is "Step_Walk" or "Step_Run" or "Step_Sprint" or "Foot_Scuff"
-        or "Player_Skid" or "Player_Slide" or "Player_Dodge" or "Player_Rise" or "Player_Jump" or "Player_Land"
-        or "Climb_Grab" or "Climb_Grip";
+        or "Player_Skid" or "Player_Slide" or "Player_Dodge" or "Player_Rise" or "Player_Jump" or "Player_Land";
 
     void Begin(string name, Transform follow, Vector3 at, bool placed, float volume, float pitch)
     {

@@ -51,11 +51,10 @@ public class GameMenu : MonoBehaviour
         { "오른쪽 클릭", "조준 (누르고 있는 동안)" },
         { "Q", "무작위 스킬 (마나 절반 사용)" },
         { "T", "속성 탄환 켜기 / 끄기 (Q로 얻음)" },
-        { "E", "기절한 지렁이에 매달리기 / 내리기" },
-        { "F", "머리 위에서 총구 대고 연사" },
+        { "E", "쓰러진 지렁이의 눈에 카드 던지기 (얼굴 앞에서)" },
         { "ESC", "메뉴 열기 / 닫기" },
     };
-    const float KeyRow = 24f; // 한 줄 높이. 메인메뉴 설정 판(SettingsPanelHeight)에서 12줄이 "뒤로" 버튼과 겹치지 않는 값
+    const float KeyRow = 24f; // 한 줄 높이. 메인메뉴 설정 판(SettingsPanelHeight)에서 12줄까지 "뒤로" 버튼과 겹치지 않는 값
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -235,12 +234,6 @@ public class GameMenu : MonoBehaviour
             playerDamage = _vitals.DamageTaken,
             difficulty = (int)Difficulty.Current,
         };
-        // 매달린 채 저장하면 공중의 기울어진 자세 대신, 매달리기 전에 서 있던 자리로
-        if (_player.TryGetComponent(out WormRider rider) && rider.Riding)
-        {
-            data.playerPosition = rider.GrabbedFrom;
-            data.playerRotation = rider.GrabbedFacing;
-        }
         if (_camera)
         {
             data.cameraYaw = _camera.yaw;
@@ -254,10 +247,8 @@ public class GameMenu : MonoBehaviour
 
     void Restore(SaveData data)
     {
-        // 매달린 채 저장된 예전 파일은 몸이 기울어 있으므로 똑바로 세움
+        // 지렁이에 매달린 채 저장된 예전 파일은 몸이 기울어 있으므로 똑바로 세움
         var facing = Quaternion.Euler(0f, data.playerRotation.eulerAngles.y, 0f);
-        // 지렁이에 매달려 있으면 먼저 놓음 (보스를 되돌릴 때 다시 몸에 붙지 않게)
-        if (_player.TryGetComponent(out WormRider rider)) rider.LetGo(facing);
         // CharacterController가 켜져 있으면 위치 이동이 무시될 수 있음
         var cc = _player.GetComponent<CharacterController>();
         cc.enabled = false;
@@ -269,6 +260,7 @@ public class GameMenu : MonoBehaviour
         HealPickup.ClearAll();
         if (_player.TryGetComponent(out PlayerGun gun)) gun.ResetState();
         if (_player.TryGetComponent(out RandomSkill skill)) skill.ResetState();
+        if (_player.TryGetComponent(out EyeCardThrow card)) card.ResetState();
 
         foreach (var boss in BossTarget.All)
         {

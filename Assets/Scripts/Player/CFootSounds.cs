@@ -59,7 +59,7 @@ public class CFootSounds : MonoBehaviour
         _wasLow = low;
         _wasUp = gettingUp;
 
-        if (low || _mover.Airborne || _mover.Sliding || _mover.riding || _mover.inputLocked || _mover.Down && !gettingUp)
+        if (low || _mover.Airborne || _mover.Sliding || _mover.inputLocked || _mover.Down && !gettingUp)
             _quietUntil = Time.time + restAfter;
         for (int side = 0; side < 2; side++)
         {

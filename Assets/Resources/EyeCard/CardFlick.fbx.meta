@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 6d217e8b14e349728030dadc350cea33
+guid: fef8cd224a754d7d8e32016d569a19ac
 ModelImporter:
   serializedVersion: 22200
   internalIDToNameTable: []
@@ -31,11 +31,11 @@ ModelImporter:
     extraUserProperties: []
     clipAnimations:
     - serializedVersion: 16
-      name: RideFall
+      name: CardFlick
       takeName: C_Ride
-      internalID: -623603649343465320
+      internalID: 4712093358817263401
       firstFrame: 0
-      lastFrame: 44
+      lastFrame: 139
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
