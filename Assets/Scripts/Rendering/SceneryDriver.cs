@@ -58,6 +58,8 @@ public class SceneryDriver : MonoBehaviour
         RenderPipelineManager.beginCameraRendering -= OnCamera;
         Shader.SetGlobalVector(Main, Vector4.zero);
         Shader.SetGlobalVector(CrayonMain, Vector4.zero);
+        // 메뉴에서 플레이를 끝내면 꺼진 채 에셋에 남지 않게
+        if (_look && _look.ambientOcclusion) _look.ambientOcclusion.SetActive(_look.corners);
     }
 
     void Start()
@@ -72,7 +74,7 @@ public class SceneryDriver : MonoBehaviour
 
     void OnCamera(ScriptableRenderContext context, Camera camera)
     {
-        if (camera.cameraType != CameraType.Game || !_look) return;
+        if (camera.cameraType != CameraType.Game || !_look || RenderBudget.WorldHidden) return;
         var renderer = camera.GetUniversalAdditionalCameraData().scriptableRenderer;
         if (renderer == null) return;
         if (_look.lines || _look.surface) renderer.EnqueuePass(_request ??= new RequestNormals());
@@ -112,8 +114,9 @@ public class SceneryDriver : MonoBehaviour
             m.SetVector(GradeB, new Vector4(_look.gradeVignette, _look.gradeGlow, _look.gradeContrast, 0f));
         }
 
-        if (_look.ambientOcclusion && _look.ambientOcclusion.isActive != _look.corners)
-            _look.ambientOcclusion.SetActive(_look.corners);
+        bool occlusion = _look.corners && !RenderBudget.WorldHidden;
+        if (_look.ambientOcclusion && _look.ambientOcclusion.isActive != occlusion)
+            _look.ambientOcclusion.SetActive(occlusion);
 
         if (_bloom)
         {

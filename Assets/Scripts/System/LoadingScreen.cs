@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 
 /// <summary>
 /// 로딩 화면: 검은 화면 오른쪽 아래에서 리볼버 실린더가 한 칸씩 돌고, 읽어 온 만큼 약실에 탄이 찹니다.
@@ -104,7 +105,10 @@ public class LoadingScreen : MonoBehaviour
                 _onOpen?.Invoke();
                 _onOpen = null;
                 break;
-            case Phase.Open when _t >= OpenTime: Showing = false; break;
+            case Phase.Open when _t >= OpenTime:
+                Showing = false;
+                _canvas.Release();
+                break;
         }
     }
 
@@ -188,21 +192,27 @@ public class LoadingScreen : MonoBehaviour
     // 처음 쓸 때 읽으면 멈칫하는 것들: 총 컷신, 빔 스킬
     static readonly string[] Heavy =
     {
-        GunIntroCutscene.ResourcePath, "Effects/BeamShapes", "AnimeBeam", "BeamParticle", "ImpactFrame", "CutInBack", "FlatSilhouette", "EnergyWisp",
+        GunIntroCutscene.ResourcePath, "Effects/BeamShapes", SniperSkill.ModelPath, "AnimeBeam", "BeamParticle", "ImpactFrame", "CutInBack", "FlatSilhouette", "EnergyWisp",
+        "HologramDecoy", "SniperPaint", "SniperReadyWave", "OccluderBlack", "OccludedSilhouette", "WarningRing", "SoftDust",
     };
 
     readonly List<UnityEngine.Object> _kept = new List<UnityEngine.Object>(); // 다시 내려가지 않게 붙잡아 둠
 
     /// <summary>게임을 켠 직후: 나중에 멈칫할 에셋을 미리 읽음</summary>
-    public IEnumerator<float> Warm()
+    public IEnumerator<float> Warm(GameObject player)
     {
+        float all = Heavy.Length + 1f;
         for (int i = 0; i < Heavy.Length; i++)
         {
             var request = Resources.LoadAsync(Heavy[i]);
-            while (!request.isDone) yield return (i + request.progress) / Heavy.Length;
+            while (!request.isDone) yield return (i + request.progress) / all;
             if (request.asset) _kept.Add(request.asset);
-            yield return (i + 1f) / Heavy.Length;
+            // 셰이더는 읽어 두기만 하면 처음 그리는 순간에 준비하느라 또 멈칫함
+            if (request.asset is Shader shader) ShaderWarmup.WarmupShader(shader, new ShaderWarmupSetup());
+            yield return (i + 1f) / all;
         }
+        if (player) SniperSkill.Of(player).Warm();
+        yield return 1f;
     }
 
     /// <summary>한 번에 끝나는 일</summary>

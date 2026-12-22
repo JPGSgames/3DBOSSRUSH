@@ -8,6 +8,8 @@ public static class GameSettings
     public static bool InvertY = false;
     public static bool Fullscreen = false;
     public static bool VSync = true;
+    /// <summary>촘촘한 화면에서 3D 장면만 낮은 해상도로 그림 (RenderBudget)</summary>
+    public static bool AutoResolution = true;
     public static bool AutoSave = true;
     public static float AutoSaveInterval = 60f;
 
@@ -18,6 +20,7 @@ public static class GameSettings
         InvertY = PlayerPrefs.GetInt("invertY", 0) == 1;
         Fullscreen = PlayerPrefs.GetInt("fullscreen", Screen.fullScreen ? 1 : 0) == 1;
         VSync = PlayerPrefs.GetInt("vsync", 1) == 1;
+        AutoResolution = PlayerPrefs.GetInt("autoResolution", 1) == 1;
         AutoSave = PlayerPrefs.GetInt("autoSave", 1) == 1;
         AutoSaveInterval = PlayerPrefs.GetFloat("autoSaveInterval", 60f);
     }
@@ -29,6 +32,7 @@ public static class GameSettings
         PlayerPrefs.SetInt("invertY", InvertY ? 1 : 0);
         PlayerPrefs.SetInt("fullscreen", Fullscreen ? 1 : 0);
         PlayerPrefs.SetInt("vsync", VSync ? 1 : 0);
+        PlayerPrefs.SetInt("autoResolution", AutoResolution ? 1 : 0);
         PlayerPrefs.SetInt("autoSave", AutoSave ? 1 : 0);
         PlayerPrefs.SetFloat("autoSaveInterval", AutoSaveInterval);
         PlayerPrefs.Save();
