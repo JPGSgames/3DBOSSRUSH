@@ -39,6 +39,8 @@ public class PlayerVitals : MonoBehaviour
     [Range(0f, 1f)] public float lowShare = 0.4f;
     [Tooltip("막대 오른쪽에 체력 · 스태미나 · 마나를 숫자로 보여 줌 (\"72 / 100\")")]
     public bool showNumbers = true;
+    [Tooltip("맞으면 머리 위에 \"HIT -15\"처럼 받은 피해를 띄움. 보스가 받은 피해는 BossTarget.showDamage")]
+    public bool showDamage = true;
 
     public int Health => maxHealth - _damageTaken;
     public float Stamina => _stamina;
@@ -130,6 +132,7 @@ public class PlayerVitals : MonoBehaviour
         // 마법 빔을 쓰는 동안은 무적 (스킬이 끊기지 않게)
         if (BeamSkill.AnyActive) return false;
         RunStats.Damaged(Mathf.Min(damage, Health));
+        if (showDamage) DamagePopup.Player(transform, Mathf.Min(damage, Health), false);
         _damageTaken = Mathf.Min(maxHealth, _damageTaken + damage);
         _safeFor = hitInvincibleTime;
         if (heavy)
@@ -179,6 +182,7 @@ public class PlayerVitals : MonoBehaviour
         if (damage > 0)
         {
             RunStats.Damaged(damage);
+            if (showDamage) DamagePopup.Player(transform, damage, true);
             _damageTaken += damage;
             _trailWait = 0.5f;
             _hitFlash = Mathf.Max(_hitFlash, 0.5f);
@@ -364,7 +368,7 @@ public class PlayerVitals : MonoBehaviour
             // 막대가 흔들리면 숫자도 같이 흔들림. 위험할 때는 붉게
             Rect shaken = HealthBar.Shaken(_bar, scale, _look);
             Color color = IsDead ? UiTheme.CardMute : danger ? Color.Lerp(UiTheme.Text, UiTheme.Danger, 0.6f + 0.4f * beat) : UiTheme.Text;
-            UiTheme.BarNumber(shaken.xMax + 9f * scale, shaken.center.y, Mathf.Max(0, Health), maxHealth, 15f, scale, color);
+            UiTheme.BarNumber(shaken.xMax + 10f * scale, shaken.center.y, Mathf.Max(0, Health), maxHealth, 22f, scale, color);
         }
     }
 
@@ -409,7 +413,7 @@ public class PlayerVitals : MonoBehaviour
         if (_emptyFlash > 0f) UiTheme.Card(bar, UiTheme.Fade(UiTheme.Danger, 0.5f * _emptyFlash), 2f * scale);
         UiTheme.DrawSuit(PaperCanvas.Suit.Club, new Vector2(bar.x - 11f * scale, bar.center.y), 11f * scale, color);
         // 소수점은 버림: 슬라이딩에 20이 필요할 때 19.6이 "20"으로 보이지 않게
-        if (showNumbers) UiTheme.BarNumber(bar.xMax + 15f * scale, bar.center.y, Mathf.FloorToInt(_stamina + 0.01f), Mathf.RoundToInt(maxStamina), 12f, scale, color);
+        if (showNumbers) UiTheme.BarNumber(bar.xMax + 15f * scale, bar.center.y, Mathf.FloorToInt(_stamina + 0.01f), Mathf.RoundToInt(maxStamina), 17f, scale, color);
     }
 
     /// <summary>무늬 하나와 막대를 같이 감싸는 먹색 판</summary>
@@ -443,7 +447,7 @@ public class PlayerVitals : MonoBehaviour
         UiTheme.Fill(new Rect(x - 1f * scale, bar.y - over, 2f * scale, bar.height + over * 2f),
             ready || deny > 0f ? UiTheme.Text : new Color(1f, 1f, 1f, 0.6f));
         UiTheme.DrawSuit(PaperCanvas.Suit.Diamond, new Vector2(bar.x - 11f * scale, bar.center.y), 12f * scale, color);
-        if (showNumbers) UiTheme.BarNumber(bar.xMax + 15f * scale, bar.center.y, Mathf.FloorToInt(_mana + 0.01f), Mathf.RoundToInt(maxMana), 12f, scale, color);
+        if (showNumbers) UiTheme.BarNumber(bar.xMax + 15f * scale, bar.center.y, Mathf.FloorToInt(_mana + 0.01f), Mathf.RoundToInt(maxMana), 17f, scale, color);
     }
 
     /// <summary>막대에 보이는 비율. 체력이 적을 때는 실제보다 더 적게 보여 아슬아슬하게 (순서는 바뀌지 않음)</summary>

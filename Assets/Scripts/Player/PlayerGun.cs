@@ -653,7 +653,8 @@ public class PlayerGun : MonoBehaviour
         }
         var boss = hit.collider.GetComponentInParent<BossTarget>();
         bool hitBoss = boss != null && !boss.IsDead;
-        // 충격파 패턴 중에는 총알 · 속성 탄환(물 · 저격총 제외)이 보스에게 들어가지 않고 경직 게이지도 안 오름 (불꽃만 튐)
+        // bulletImmune이 켜진 보스에게는 총알 · 속성 탄환(물 · 저격총 제외)이 들어가지 않고 경직 게이지도 안 오름 (불꽃만 튐). 지금은 쓰는 보스가 없음
+        if (hitBoss) DamagePopup.Anchor(hit.point);   // 피해 숫자를 맞은 자리에 띄움
         bool deflected = hitBoss && element != Element.Water && !_sniperShot && boss.bulletImmune != null && boss.bulletImmune();   // 체력 피해가 안 들어감: 총알이 튕김
         if (deflected) hitBoss = false;
         bool headshot = hitBoss && boss.IsHeadHit(hit, direction);

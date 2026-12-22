@@ -230,7 +230,7 @@ public class WormChase : MonoBehaviour
         _hole = GetComponent<WormHole>();
         _burrow = GetComponent<WormBurrow>();
         if (!_burrow) _burrow = gameObject.AddComponent<WormBurrow>();
-        if (_boss && _boss.Target) _boss.Target.bulletImmune = () => _act == Act.Quake;
+        // 충격파 패턴 중에도 총알이 들어감 (전에는 bulletImmune으로 막았음. 사용자 요청으로 뺌)
         var player = FindFirstObjectByType<SimplePlayerMover>();
         if (player) _player = player.transform;
         _target = GetComponent<BossTarget>();

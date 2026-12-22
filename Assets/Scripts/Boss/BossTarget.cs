@@ -28,6 +28,8 @@ public class BossTarget : MonoBehaviour
     public string bossName = "Boss";
     [Tooltip("체력바의 이름 오른쪽에 남은 체력을 숫자로 보여 줌 (\"350 / 500\")")]
     public bool showNumbers = true;
+    [Tooltip("맞으면 맞은 자리에 \"HIT 8\"처럼 받은 피해를 띄움 (DamagePopup)")]
+    public bool showDamage = true;
     [Tooltip("락온 시 바라볼 지점 (오브젝트 위치 기준 월드 오프셋)")]
     public Vector3 lockOffset = new Vector3(0f, 1f, 0f);
 
@@ -186,6 +188,7 @@ public class BossTarget : MonoBehaviour
     public void TakeDot(int damage)
     {
         if (IsDead || damage <= 0) return;
+        if (showDamage) DamagePopup.Boss(this, Mathf.Min(damage, Health), false, true);
         DamageTaken += damage;
         _trailWait = 0.5f;
         _barFlash = Mathf.Max(_barFlash, 0.2f);
@@ -228,6 +231,7 @@ public class BossTarget : MonoBehaviour
             }
             damage = Mathf.Max(1, Mathf.RoundToInt(damage * scale));
         }
+        if (showDamage) DamagePopup.Boss(this, Mathf.Min(damage, Health), head, false);
         DamageTaken += damage;
         Flash();
         _trailWait = 0.5f;
@@ -447,7 +451,7 @@ public class BossTarget : MonoBehaviour
         if (!showNumbers) return;
         int shown = Mathf.RoundToInt(Health * Mathf.Clamp01(barReveal));
         Color color = look.dead ? UiTheme.CardMute : look.danger ? Color.Lerp(UiTheme.Text, UiTheme.Danger, 0.6f + 0.4f * look.beat) : UiTheme.Text;
-        UiTheme.BarNumber(left, centreY, shown, maxHealth, 15f, scale, UiTheme.Fade(color, look.alpha));
+        UiTheme.BarNumber(left, centreY, shown, maxHealth, 22f, scale, UiTheme.Fade(color, look.alpha));
     }
 
     // 옆으로 긴 검은 스페이드 카드. 윗줄에 이름과 기절 게이지, 아랫줄에 체력
