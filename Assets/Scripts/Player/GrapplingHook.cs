@@ -85,7 +85,7 @@ public class GrapplingHook : MonoBehaviour
         }
     }
 
-    bool CanUse => !GameMenu.IsOpen && !_mover.inputLocked && !_mover.riding && !_mover.Down
+    bool CanUse => !GameMenu.IsOpen && !_mover.inputLocked && !_mover.Down
         && !(_vitals && (_vitals.IsDead || _vitals.Knocked)) && Time.timeScale > 0f;
 
     /// <summary>CharacterController 중심에서 발까지 (도착 자리의 발 위치 → 몸 중심 위치 변환용)</summary>

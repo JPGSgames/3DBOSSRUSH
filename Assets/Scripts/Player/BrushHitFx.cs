@@ -18,13 +18,14 @@ public class BrushHitFx : MonoBehaviour
     const float Life = 0.8f, BurstLife = 0.5f;   // 그을음까지 다 사라지는 때, 불꽃이 다 사라지는 때 (초)
     const float BurstExtent = 2.2f, LightExtent = 2.6f;   // 그리는 네모의 반 너비 (불꽃 반지름의 배수)
 
-    // 색 묶음 (어두운 끝 → 본색 → 밝은 색 → 가운데). 순서: 튕김 · 피해 · 돌 · 불 · 얼음 · 물 · 바람 · 땅
-    const int Graze = 0, Wound = 1, Stone = 2, FirstElement = 3;
+    // 색 묶음 (어두운 끝 → 본색 → 밝은 색 → 가운데). 순서: 튕김 · 피해 · 돌 · 불 · 얼음 · 물 · 바람 · 땅 · 금빛
+    const int Graze = 0, Wound = 1, Stone = 2, FirstElement = 3, Gold = 8;
     static readonly string[] Palettes =
     {
         "4b2233 b06a62 efc08c fff2d8", "4a0719 bf1f33 ff8b3d fff0cf", "5b4640 a98863 e2c792 fff3d8",
         "6a1606 e2500f ffae3c fff3c8", "23506e 5fb9d8 b9f1ff f6ffff", "142a6b 2f6fe0 8cc4ff eef8ff",
         "1f5a48 55c793 b8ffd2 f5fff4", "46301e 9a6b38 dcb173 fff1d2",
+        "c48a2c d99a2b ffdf85 fffbe6",   // 금빛은 끝까지 금빛으로 사라짐: 어두운 끝이 눈알 위에서 갈라진 금처럼 보였음
     };
 
     class Fx
@@ -46,7 +47,7 @@ public class BrushHitFx : MonoBehaviour
     readonly List<Color> _colors = new List<Color>();
     readonly List<Vector4> _a = new List<Vector4>(), _b = new List<Vector4>();
     readonly List<int> _paint = new List<int>(), _spill = new List<int>();
-    readonly Vector4[] _palette = new Vector4[32];
+    readonly Vector4[] _palette = new Vector4[Palettes.Length * 4];   // 셰이더의 _BhPalette와 같은 크기
     Mesh _mesh;
     Material _paintMaterial, _lightMaterial;
     MeshRenderer _renderer;
@@ -73,6 +74,10 @@ public class BrushHitFx : MonoBehaviour
             at = point, away = Vector3.Reflect(direction, normal), on = on, element = element, size = HitSize,
             palette = element.HasValue ? FirstElement + (int)element.Value : Graze, dabs = 10, light = 1f, burn = 0.6f,
         });
+
+    /// <summary>눈에 카드가 박히거나 터지는 큰 명중 (EyeCardThrow): 사방으로 튀는 금빛. 붉은 묶음은 피처럼, 그을음은 금이 간 것처럼 보여 쓰지 않음 (2026-12-22 사용자)</summary>
+    public static void Burst(Vector3 point, Vector3 away, float size, Transform on) =>
+        Add(new Fx { at = point, away = away, on = on, all = true, size = size, palette = Gold, dabs = 34, light = 1.6f, burn = 0f });
 
     static void Add(Fx fx)
     {

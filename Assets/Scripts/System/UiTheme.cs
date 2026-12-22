@@ -407,18 +407,6 @@ public static class UiTheme
             Style(Face.Display, 28f * scale, TextAnchor.MiddleCenter), Color.white, 0.5f, 1.5f * scale);
     }
 
-    /// <summary>KeyMark에서 direction(화면 방향, y는 아래) 쪽을 가리키는 화살촉</summary>
-    public static void KeyMarkArrow(Vector2 at, Vector2 direction, float scale)
-    {
-        if (direction.sqrMagnitude < 1e-4f) return;
-        var old = GUI.matrix;
-        GUIUtility.RotateAroundPivot(Mathf.Atan2(direction.x, -direction.y) * Mathf.Rad2Deg, at);
-        var tip = new Rect(at.x - 13f * scale, at.y - 64f * scale, 26f * scale, 26f * scale);
-        Draw(Grow(tip, 3.5f * scale), Arrow, Ink);
-        Draw(tip, Arrow, Text);
-        GUI.matrix = old;
-    }
-
     // ───────────────────────── 못 쓸 때의 반응 ─────────────────────────
 
     const float DenyTime = 0.45f;

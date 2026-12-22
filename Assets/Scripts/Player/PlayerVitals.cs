@@ -221,7 +221,7 @@ public class PlayerVitals : MonoBehaviour
         return true;
     }
 
-    /// <summary>스태미나를 조금씩 씀 (달리기 · 지렁이에 매달리기). 다 떨어졌으면 쓰지 않고 막대를 깜빡이며 false</summary>
+    /// <summary>스태미나를 조금씩 씀 (달리기). 다 떨어졌으면 쓰지 않고 막대를 깜빡이며 false</summary>
     /// <summary>점프: 스태미나를 조금 쓰고, 스태미나가 다시 차기 시작하기까지의 대기 시간을 처음부터 다시 셈 (모자라도 점프는 막지 않음)</summary>
     /// <summary>스태미나가 조금이라도 남아 있어야 점프할 수 있음</summary>
     public bool CanJump => _stamina > 0.01f;
@@ -229,9 +229,7 @@ public class PlayerVitals : MonoBehaviour
     /// <summary>스태미나가 없어 점프하지 못함: 막대를 깜빡임</summary>
     public void DenyJump() => _emptyFlash = 1f;
 
-    float _strainedAt = -100f, _manaDeniedAt = -100f;
-    /// <summary>지렁이의 몸부림을 버티는 중. 매 프레임 부름: 스태미나 막대가 깜빡임</summary>
-    public void Strain() => _strainedAt = Time.time;
+    float _manaDeniedAt = -100f;
     /// <summary>마나가 모자라 Q를 못 씀: 마나 막대가 붉게 깜빡이며 흔들림</summary>
     public void DenyMana() => _manaDeniedAt = Time.unscaledTime;
 
@@ -386,7 +384,6 @@ public class PlayerVitals : MonoBehaviour
         IconSlab(bar, scale);
         Color color = _stamina >= slideCost - 0.01f ? UiTheme.Stamina : Tired;
         color = Color.Lerp(color, UiTheme.Danger, _emptyFlash);
-        if (Time.time - _strainedAt < 0.1f) color = Color.Lerp(color, UiTheme.Danger, 0.5f + 0.5f * Mathf.Sin(Time.time * 22f));
         UiTheme.Bar(bar, scale, new UiTheme.BarLook
         {
             fill = _stamina / maxStamina,

@@ -6,11 +6,11 @@ using UnityEngine;
 /// 쫓아다닐 때(WormChase)는 머리가 지나온 길(WormPath)을 몸통이 따라가고, 그 위에 무게와 힘(WormWeight)이 얹힙니다.
 /// 대기 · 피격 · 쓰러짐은 스스로 하고, 등장 연출은 BossEntrance가 값을 움직입니다. 구멍 · 돌 · 먼지는 WormHole이 그립니다.
 /// 쫓아다니는 동안 많이 맞으면(막힌 공격 포함) 쓰러져 잠깐 기절합니다(stunThreshold). 크기는 scale로 키웁니다.
-/// 플레이어가 올라탈 수 있습니다(WormRider). 피해는 올라타서 머리를 맞혔을 때만 들어가고(damageGate), 타고 있으면 가끔 몸부림칩니다.
+/// 기절해 누워 있는 동안은 총알이 몸통에도 들어가고(stunBodyDamage) 헤드샷은 더 아픕니다(stunHeadDamage).
 /// 수치는 모두 임시 값입니다.
 /// </summary>
 [RequireComponent(typeof(BossTarget), typeof(WormHole))]
-[DefaultExecutionOrder(-10)] // 카메라(0)보다 먼저 몸을 놓아야, 올라탄 플레이어를 카메라가 같은 프레임에 따라감
+[DefaultExecutionOrder(-10)] // 카메라(0)보다 먼저 몸을 놓아야, 카메라가 같은 프레임의 몸을 봄
 public class WormBoss : MonoBehaviour
 {
     [Tooltip("FBX 모델 (뼈: head → body → body.001 … tail)")]
@@ -39,19 +39,17 @@ public class WormBoss : MonoBehaviour
     [Tooltip("쫓아다니는 동안 몸에 닿은 플레이어가 받는 피해")]
     public int touchDamage = 15;
 
-    [Header("올라타기 (임시 값)")]
-    [Tooltip("올라타서 머리를 맞혔을 때 피해 배율 (총 한 발 기준)")]
-    public float rideHeadDamage = 2.5f;
-    [Tooltip("머리로 치는 길이: 머리 뼈에서 이 거리 안의 몸 마디를 맞혀도 머리 (m, 임시 값)")]
-    public float headPartLength = 4f;
-    [Tooltip("올라타지 않았을 때 몸을 맞혀도 피해가 들어가는 배율 (총 한 발 기준, 임시 값)")]
-    public float groundBodyDamage = 1f;
-    [Tooltip("올라타지 않았을 때 헤드샷의 체력 피해 배율. 헤드샷 배율(2배)에 더 곱해져 조금 약하게 들어감 (임시 값)")]
-    public float groundHeadDamage = 0.4f;
-    [Tooltip("올라타지 않았을 때 헤드샷이 기절 게이지를 채우는 배율. 헤드샷 배율(2배)에 더 곱해짐 (임시 값)")]
+    [Header("총 피해 (임시 값)")]
+    [Tooltip("몸을 맞혔을 때의 피해 배율 (피해가 들어가는 공격만: 물 탄환 · 저격총 · 빔 · 분신)")]
+    public float bodyDamage = 1f;
+    [Tooltip("헤드샷의 체력 피해 배율. 총의 헤드샷 배율(2배)에 더 곱해짐")]
+    public float headDamage = 0.4f;
+    [Tooltip("헤드샷이 기절 게이지를 채우는 배율. 총의 헤드샷 배율(2배)에 더 곱해짐")]
     public float headStunBoost = 1.5f;
-    [Tooltip("몸부림칠 때 몸이 옆으로 흔들리는 폭 (m)")]
-    public float thrashWidth = 0.9f;
+    [Tooltip("기절해 누워 있는 동안 헤드샷 피해에 곱하는 배율")]
+    public float stunHeadDamage = 1.5f;
+    [Tooltip("기절해 누워 있는 동안 총알이 몸통에 주는 피해: 평소 헤드샷 피해의 이만큼 (평소에는 몸통에 피해 없음)")]
+    public float stunBodyDamage = 0.5f;
 
     [Header("기절 (임시 값)")]
     [Tooltip("쫓아다니는 동안 맞은 피해(막힌 공격 포함)가 쌓여 이만큼이 되면 쓰러져 기절. 게이지는 줄지 않음")]
@@ -66,6 +64,8 @@ public class WormBoss : MonoBehaviour
     public bool Stunned { get; private set; }
     /// <summary>true인 동안은 서 있는 자세(지진 충격파 패턴)여도 경직 게이지를 지우지 않고 계속 채움</summary>
     [System.NonSerialized] public bool keepStun;
+    /// <summary>true인 동안은 기절에서 깨어나지 않음 (눈에 카드를 던지는 중, EyeCardThrow)</summary>
+    [System.NonSerialized] public bool holdStun;
     // 매우 어려움: 기절에서 깨어난 뒤 다시 땅속으로 들어갈 때까지 경직 게이지가 오르지 않음
     bool _stunImmune;
     /// <summary>기절하려면 머리가 평소보다 이만큼(m) 더 높이 나와야 함. 땅속에서 곧장 솟아 쓰러질 때 WormChase가 정함</summary>
@@ -75,21 +75,13 @@ public class WormBoss : MonoBehaviour
     public bool StunFull => _stunGauge >= StunThreshold - 0.01f;
     public float StunShare => Stunned ? _stunLeft / Mathf.Max(0.01f, stunTime) : _stunGauge / Mathf.Max(1f, StunThreshold);
 
-    /// <summary>몸부림치는 정도 (0~1). 올라탄 플레이어를 떨어뜨리려 함 (WormRider가 움직임)</summary>
-    [System.NonSerialized] public float thrash;
-    /// <summary>플레이어가 올라타 있음: 몸에 닿은 피해 · 밀어내기 없음</summary>
-    [System.NonSerialized] public bool ridden;
-    /// <summary>올라탄 플레이어가 머리 위에 있음: 이때 머리를 맞혀야 피해가 들어감</summary>
-    [System.NonSerialized] public bool riderOnHead;
-    /// <summary>몸을 다 놓은 직후 (올라탄 플레이어가 자리를 잡음)</summary>
+    /// <summary>몸을 다 놓은 직후</summary>
     public event System.Action Posed;
 
     /// <summary>땅 높이 (구멍이 난 바닥)</summary>
     public float Ground => transform.position.y;
     /// <summary>머리 뼈에서 꼬리 뼈까지 몸을 따라 잰 길이</summary>
     public float SpineLength => _count > 0 ? _offset[_count - 1] : 0f;
-    /// <summary>올라탈 수 있는 상태 (보이고, 살아 있음)</summary>
-    public bool Rideable => _ready && model.gameObject.activeSelf && !Target.IsDead;
 
     /// <summary>완전히 땅속에 숨는 길이</summary>
     public float HiddenLength => -4.5f * scale;
@@ -153,7 +145,6 @@ public class WormBoss : MonoBehaviour
     readonly Vector3[] _size = new Vector3[MaxJoints];
     readonly float[] _offset = new float[MaxJoints]; // 머리 뼈에서 몸을 따라 잰 거리
     readonly Vector3[] _points = new Vector3[MaxJoints];
-    readonly Quaternion[] _frames = new Quaternion[MaxJoints]; // 마디의 방향 (앞 = 머리 쪽)
     int _count;
     Transform _eye;
     Quaternion _eyeRest;
@@ -198,7 +189,7 @@ public class WormBoss : MonoBehaviour
     float _stunGauge, _stunLeft;
 
     // 기절 모션: 정해진 자세 없이, 몸은 마디 사이 거리를 지키며 중력으로 털썩 쓰러짐(쫓다 죽을 때와 같은 점 · 막대 방식).
-    // 누운 모양은 쓰러진 대로이고, 바닥에 닿으면 미끄러지지 않고 그 자리에 멈춤 (올라타 머리까지 기어오를 수 있게).
+    // 누운 모양은 쓰러진 대로이고, 바닥에 닿으면 미끄러지지 않고 그 자리에 멈춤 (다가가 공격할 수 있게).
     // 땅속 마디는 기절 내내 굴 속 제자리에 박혀 있음 (나와 있던 몸만 쓰러짐).
     //   땅속 몸을 땅 위로 꺼내는 방식(구멍으로 끌어내기, 한꺼번에 · 차례로 솟아오르기)은 미끄러지거나 툭 튀어나오거나
     //   힘없이 떠올라 죽은 것처럼 보였음. 정신을 잃은 지렁이가 땅속 몸을 스스로 빼낼 까닭도 없음
@@ -206,8 +197,6 @@ public class WormBoss : MonoBehaviour
     readonly bool[] _stunLanded = new bool[MaxJoints];
     readonly Vector3[] _stunHoles = new Vector3[MaxJoints]; // 몸이 땅을 드나드는 구멍 (둘레 바닥이 움푹함)
     int _stunHoleCount;
-    /// <summary>기절 · 깨어남으로 등의 방향이 바뀌는 중 (이번 프레임에 몸이 제자리에서 구름)</summary>
-    public bool Rolling { get; private set; }
     float _lie;                 // 0 = 길을 따라 움직이는 방향, 1 = 누운 몸 방향 (기절 · 깨어남 때 뼈가 한 번에 돌지 않게 섞음)
     const float StunSettleTime = 2.2f;  // 이때부터 깨어나기 직전까지 몸이 멈춤 (초, 임시 값)
     const float StunFloorGrip = 0.002f; // 바닥에 닿은 마디가 1초 뒤에도 남기는 수평 속도의 비율 (작을수록 빨리 멈춤)
@@ -224,7 +213,7 @@ public class WormBoss : MonoBehaviour
     WormChase _chase;
     float _baseScale;
     Vector3 _model0;
-    float _body0, _eye0, _stand0, _head0, _thrash0;
+    float _body0, _eye0, _stand0;
 
     void ApplyScale()
     {
@@ -235,8 +224,6 @@ public class WormBoss : MonoBehaviour
         bodyRadius = _body0 * s;
         eyeRadius = _eye0 * s;
         standLength = Mathf.Min(_stand0 * s, Mathf.Max(_stand0, maxStandLength));
-        headPartLength = _head0 * s;
-        thrashWidth = _thrash0 * s;
         if (TryGetComponent(out WormBurrow burrow)) burrow.Rescale(s);
     }
 
@@ -265,8 +252,6 @@ public class WormBoss : MonoBehaviour
             _body0 = bodyRadius;
             _eye0 = eyeRadius;
             _stand0 = standLength;
-            _head0 = headPartLength;
-            _thrash0 = thrashWidth;
             ApplyScale();
         }
 
@@ -283,11 +268,11 @@ public class WormBoss : MonoBehaviour
         weight.Init(_count);
         for (int i = 0; i < _count; i++) _swayKeep[i] = 1f;
         BuildColliders();
-        // 올라타서 머리를 맞히면 크게, 올라타지 않았을 때는 몸 · 머리 모두 groundBodyDamage만큼 피해가 들어감
-        // (헤드샷은 따로 약하게 · 기절 게이지는 더 많이)
-        Target.damageGate = part => riderOnHead && IsHeadPart(part) ? rideHeadDamage : groundBodyDamage;
-        Target.headDamageScale = () => riderOnHead ? 1f : groundHeadDamage;
-        Target.headStunScale = () => ridden ? 1f : headStunBoost;
+        // 헤드샷은 기절해 누워 있으면 1.5배. 몸통은 평소에 총알이 막히지만(PlayerGun.headshotOnly) 기절 중에는 헤드샷의 절반이 들어감
+        Target.damageGate = _ => bodyDamage;
+        Target.headDamageScale = () => Stunned ? headDamage * stunHeadDamage : headDamage;
+        Target.headStunScale = () => headStunBoost;
+        Target.openBody = () => Stunned ? headDamage * stunBodyDamage : 0f;
         foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>()) r.updateWhenOffscreen = true;
         Stand();
     }
@@ -406,13 +391,13 @@ public class WormBoss : MonoBehaviour
     // 쫓아다니는 동안 맞은 공격(막힌 것 포함)이 기절 게이지를 채움
     void OnStruckShare(float share)
     {
-        if (_stunImmune || (Path == null && !keepStun) || Stunned || ridden || Target.IsDead || share <= 0f) return;
+        if (_stunImmune || (Path == null && !keepStun) || Stunned || Target.IsDead || share <= 0f) return;
         _stunGauge = Mathf.Min(StunThreshold, _stunGauge + StunThreshold * share);
     }
 
     void OnStruck(int damage)
     {
-        if (_stunImmune || (Path == null && !keepStun) || Stunned || ridden || Target.IsDead) return;
+        if (_stunImmune || (Path == null && !keepStun) || Stunned || Target.IsDead) return;
         _stunGauge = Mathf.Min(StunThreshold, _stunGauge + damage);
     }
 
@@ -431,6 +416,7 @@ public class WormBoss : MonoBehaviour
         if (Stunned)
         {
             _stunLeft -= dt;
+            if (holdStun) _stunLeft = Mathf.Max(_stunLeft, StunWakeTime + 0.1f);
             roar = Mathf.MoveTowards(roar, 0f, dt * 1.2f);
             if (_stunLeft <= 0f) Recover();
         }
@@ -449,7 +435,7 @@ public class WormBoss : MonoBehaviour
         _stunLeft = stunTime;
         _stunGauge = 0f;
         _flop = -1f;
-        thrash = stare = 0f;
+        stare = 0f;
         roar = 1f; // 비명: 눈을 부릅뜸
         weight.Reset(); // 흔들리던 자리 그대로 쓰러짐
         Hush();
@@ -465,7 +451,7 @@ public class WormBoss : MonoBehaviour
         float topple = Mathf.Clamp01((_points[0].y - Ground) / (6f * scale));
         if (Physics.SphereCast(_points[0], bodyRadius, go, out RaycastHit wall, 6f * scale, ~0, QueryTriggerInteraction.Ignore) && IsStunObstacle(wall.collider))
             topple *= Mathf.Clamp01(wall.distance / (6f * scale));
-        // 그쪽에 플레이어가 서 있으면 옆으로 비껴 넘어짐 (덮쳐서 밀어내지 않고 바로 옆에 누워 곧장 매달릴 수 있게)
+        // 그쪽에 플레이어가 서 있으면 옆으로 비껴 넘어짐 (덮쳐서 밀어내지 않고 바로 옆에 누워 곧장 공격할 수 있게)
         go = SpareThePlayer(go, _points[0].y - Ground + bodyRadius);
 
         // 땅 위 마디: 가던 쪽으로 조금 밀려 나가고, 머리는 비명과 함께 앞 위로 휙 젖혀졌다가 앞으로 넘어짐
@@ -643,13 +629,13 @@ public class WormBoss : MonoBehaviour
     /// <summary>
     /// 기절한 동안의 몸: 마디 사이 거리를 지키며 중력으로 털썩 쓰러져 쓰러진 모양 그대로 누움 (바닥에 닿으면 미끄러지지 않음).
     /// 땅속 몸은 구멍에 박힌 채 움직이지 않음.
-    /// 자리를 잡으면(StunSettleTime) 깨어나기 직전까지 멈춰 있어 올라탈 수 있고, 깨어나기 직전에 고개를 듦.
+    /// 자리를 잡으면(StunSettleTime) 깨어나기 직전까지 멈춰 있고, 깨어나기 직전에 고개를 듦.
     /// </summary>
     void StunStep(float dt)
     {
         float t = StunElapsed;
         float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(stunTime - StunWakeTime, stunTime, t));
-        // 누운 동안은 가만히 (매달려 머리까지 기어오를 수 있게)
+        // 누운 동안은 가만히 (다가가 공격할 수 있게)
         if (t >= StunSettleTime && rise <= 0f)
         {
             for (int i = 0; i < _count; i++) _last[i] = _points[i];
@@ -908,9 +894,8 @@ public class WormBoss : MonoBehaviour
         // 맞으면 휘청였다 돌아오는 스프링
         _recoilVelocity += (-60f * _recoil - 9f * _recoilVelocity) * dt;
         _recoil = Mathf.Clamp(_recoil + _recoilVelocity * dt, -25f, 25f);
-        float lay = _lie;
         _lie = Mathf.MoveTowards(_lie, Stunned ? 1f : 0f, dt / 0.4f);
-        Rolling = _lie != lay;
+        UpdateEyeStrike(dt * Target.SpeedScale);
         UpdateStruck();
         _poseDt = dt * Target.SpeedScale;
         Pose();
@@ -1050,11 +1035,10 @@ public class WormBoss : MonoBehaviour
         {
             for (int i = 0; i < _count; i++) _points[i] = Path.Position(headAt - _offset[i]);
             weight.Apply(Path, headAt, _offset, _points, _count, Ground, bodyRadius, MouthDepth + 0.8f * scale, scale,
-                ridden ? 0f : sway, ridden ? 0f : brace, _poseDt);
+                sway, brace, _poseDt);
             if (weight.Moving) KeepSwayOffWalls();
         }
         else for (int i = 0; i < _count; i++) weight.Girth[i] = Mathf.MoveTowards(weight.Girth[i], 1f, _poseDt * 0.3f);
-        if (thrash > 0.001f && _flop < 0f) Thrash();
         if (Path != null && !Stunned && _flop < 0f && Mathf.Abs(_struck) > 0.001f) Shove();
 
         // 부모(머리)부터 차례로 놓아야 자식 위치가 어긋나지 않음
@@ -1075,16 +1059,17 @@ public class WormBoss : MonoBehaviour
                 if (Path != null && !Stunned && _flop < 0f && weight.Moving && _count > 2)
                     along = Quaternion.FromToRotation(weight.RailPoint(0) - weight.RailPoint(2), body) * along;
             }
+            if (i == 0 && _lie > 0f) along = FaceUpFromFloor(along.normalized);
             Quaternion frame = Quaternion.LookRotation(along, up);
             if (i == 0)
             {
+                if (_eyeJolt != 0f) frame = Quaternion.AngleAxis(-_eyeJolt, frame * Vector3.right) * frame;
                 if (stare > 0f && _player && !Target.IsDead)
                     frame = Quaternion.RotateTowards(frame, Quaternion.LookRotation(PhantomDecoy.FocusOr(_player.position) + Vector3.up - _points[0], up), 40f * stare);
                 if (Path != null && Mathf.Abs(_struck) > 0.001f)   // 머리도 맞은 쪽으로 젖혀짐
                     frame = Quaternion.AngleAxis(sniperBend * 0.7f * _struck * Mathf.Clamp01((_points[0].y - Ground) / 2f), Vector3.Cross(Vector3.up, _struckTo)) * frame;
                 _headFrame = frame;
             }
-            _frames[i] = frame;
             _joints[i].SetPositionAndRotation(_points[i], frame * _rest[i]);
             // 굵기: 부모 뼈의 배율이 물려 내려오므로 나눠서 마디마다 따로
             if (i > 0) _joints[i].localScale = _size[i] * (weight.Girth[i] / weight.Girth[i - 1]);
@@ -1094,51 +1079,6 @@ public class WormBoss : MonoBehaviour
         PlaceColliders();
         ReportBody();
         Posed?.Invoke();
-    }
-
-    // 몸부림: 땅 위에 나온 마디가 물결치듯 옆으로 흔들림
-    void Thrash()
-    {
-        float time = Time.time * 13f;
-        for (int i = 0; i < _count; i++)
-        {
-            Vector3 along = i + 1 < _count ? _points[i] - _points[i + 1] : _points[i] - _points[i - 1];
-            Vector3 side = Vector3.Cross(Vector3.up, along);
-            side = side.sqrMagnitude > 1e-4f ? side.normalized : transform.right;
-            float above = Mathf.Clamp01((_points[i].y - Ground) / 2f);
-            _points[i] += side * (Mathf.Sin(time - i * 0.8f) * thrashWidth * thrash * above);
-        }
-    }
-
-    // ───────────────────────── 올라타기 ─────────────────────────
-
-    // along이 들어 있는 마디 (머리 뼈와 첫 몸 뼈는 같은 자리라 건너뜀)
-    int Segment(float along, out float k)
-    {
-        along = Mathf.Clamp(along, 0f, SpineLength);
-        for (int i = 0; i + 1 < _count; i++)
-        {
-            float a = _offset[i], b = _offset[i + 1];
-            if (along > b && i + 2 < _count) continue;
-            k = b - a > 1e-4f ? Mathf.Clamp01((along - a) / (b - a)) : 1f;
-            return i;
-        }
-        k = 0f;
-        return 0;
-    }
-
-    /// <summary>머리 뼈에서 몸을 따라 along만큼 간 등뼈 위의 점</summary>
-    public Vector3 SpinePoint(float along)
-    {
-        int i = Segment(along, out float k);
-        return Vector3.Lerp(_points[i], _points[i + 1], k);
-    }
-
-    /// <summary>그 점의 방향 (앞 = 머리 쪽, 위 = 등)</summary>
-    public Quaternion SpineFrame(float along)
-    {
-        int i = Segment(along, out float k);
-        return Quaternion.Slerp(_frames[i], _frames[i + 1], k);
     }
 
     /// <summary>p에서 가장 가까운 등뼈 위의 점과 그 거리(along)</summary>
@@ -1203,6 +1143,78 @@ public class WormBoss : MonoBehaviour
         Target.SetBody(new Vector3(_lock.x, ground, _lock.z), _height, bodyRadius, _lock);
     }
 
+    // ───────────────────────── 기절한 얼굴 · 눈 (EyeCardThrow) ─────────────────────────
+
+    /// <summary>쓰러진 얼굴이 자리를 잡았고 아직 깨어나지 않음: 눈 앞에 서서 카드를 던질 수 있음</summary>
+    public bool EyeOpen => Stunned && !Target.IsDead && _eye && StunElapsed >= FaceSettleTime && _faceStill > 0.15f && _stunLeft > StunWakeTime;
+    /// <summary>머리가 향한 틀 (+Z = 입이 향한 쪽)</summary>
+    public Quaternion HeadFrame => _headFrame;
+    /// <summary>눈에 붙는 이펙트의 부모 (머리 뼈)</summary>
+    public Transform EyeSocket => _eye ? _eye.parent : _joints[0];
+    /// <summary>눈알 뼈. 꽂힌 카드의 부모: 눈알이 떨면 카드도 같이 떨어야 붙여 놓은 것처럼 보이지 않음</summary>
+    public Transform EyeBone => _eye ? _eye : _joints[0];
+    /// <summary>카드가 날아와 터질 때까지: 빙글빙글 돌던 눈알이 가운데서 멎음</summary>
+    [System.NonSerialized] public bool eyeCalm;
+    /// <summary>눈알 앞쪽의 가운데 (모델에서 잰 값)</summary>
+    // 눈알은 뿌리를 축으로 돌아서 도는 동안 가운데도 움직임. 카드가 날아오면 멈추므로 멈춘 때의 자리를 씀
+    public Vector3 Eyeball => (_eye ? _eye.position : _points[0]) + _headFrame * Vector3.forward * (0.713f * scale);
+    /// <summary>가운데에서 direction 쪽으로 나간 눈알 표면. 눈알은 뒤로 길쭉해서 정면에서 벗어날수록 멂 (두 모델 모두 40° 안에서 오차 2 cm)</summary>
+    public Vector3 EyeSurface(Vector3 direction) =>
+        Eyeball + direction * ((0.453f + 0.27f * (1f - Vector3.Dot(direction, _headFrame * Vector3.forward))) * scale);
+
+    const float FaceSettleTime = 1.7f;   // 쓰러지기 시작해서 얼굴이 옆을 보고 누울 때까지 (초, 임시 값)
+    float _face;                         // 얼굴을 옆으로 누인 정도 (0~1)
+    Vector3 _faceTo;
+    float _faceStill;                    // 머리가 굴러가지 않고 멈춰 있은 시간. 높은 데서 떨어지면 늦게 멈춤
+    Vector3 _faceAt, _faceWas;
+    float _eyeJolt, _eyeJoltSize, _eyeHurt, _eyeShake, _eyePress, _eyeSpin = 1f, _eyeStruckFor = -1f;
+
+    /// <summary>눈을 세게 맞음: 머리가 뒤로 젖혀졌다 흔들리고, 눈알이 움츠러들며 떨다가 멎음. degrees = 젖혀지는 각도 (클수록 오래 떪)</summary>
+    public void StrikeEye(float degrees, float scream)
+    {
+        _eyeStruckFor = 0f;
+        _eyeJoltSize = degrees;
+        roar = Mathf.Max(roar, scream);
+    }
+
+    void UpdateEyeStrike(float dt)
+    {
+        Vector3 toward = _headFrame * Vector3.forward;
+        bool still = Stunned && (_points[0] - _faceAt).magnitude <= 1.5f * dt && Vector3.Angle(toward, _faceWas) <= 25f * dt;
+        _faceStill = still ? _faceStill + dt : 0f;
+        _faceAt = _points[0];
+        _faceWas = toward;
+
+        if (_eyeStruckFor < 0f) return;
+        _eyeStruckFor += dt;
+        float t = _eyeStruckFor - 0.07f;
+        _eyeJolt = _eyeJoltSize * (t < 0f ? 1f + t / 0.07f : Mathf.Exp(-3.6f * t) * Mathf.Cos(11f * t));
+        _eyeHurt = Mathf.Clamp01(1f - _eyeStruckFor / 1.4f);
+        _eyeShake = Mathf.Exp(-_eyeStruckFor * 24f / Mathf.Max(1f, _eyeJoltSize));
+        _eyePress = Mathf.Exp(-9f * _eyeStruckFor) * Mathf.Cos(38f * _eyeStruckFor);
+        if (_eyeStruckFor > 2.2f || !Stunned && !Target.IsDead) { _eyeStruckFor = -1f; _eyeJolt = _eyeHurt = _eyeShake = _eyePress = 0f; }
+    }
+
+    /// <summary>쓰러지는 동안 목이 꺾이며 얼굴이 옆을 보게 누움. 바닥이나 천장을 보고 누우면 눈 앞에 설 수 없음</summary>
+    Vector3 FaceUpFromFloor(Vector3 along)
+    {
+        if (Stunned) _face = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, FaceSettleTime, StunElapsed));
+        var flat = new Vector3(along.x, 0f, along.z);
+        bool sure = flat.magnitude > 0.35f;   // 거의 위아래를 보고 있으면 어느 옆인지 알 수 없음
+        if (_faceTo == Vector3.zero || Stunned && StunElapsed < 0.25f)
+        {
+            if (!sure)
+            {
+                flat = _points[0] - _points[Mathf.Min(6, _count - 1)];
+                flat.y = 0f;
+            }
+            _faceTo = flat.sqrMagnitude > 1e-3f ? flat.normalized : transform.forward;
+        }
+        else if (sure) _faceTo = Vector3.Slerp(_faceTo, flat.normalized, 1f - Mathf.Exp(-6f * Time.deltaTime));
+        // 깨어나는 동안(_lie가 0으로)은 원래 방향으로 돌아감
+        return Vector3.Slerp(along, (_faceTo + Vector3.up * 0.12f).normalized, _face * _lie);
+    }
+
     /// <summary>입 안의 눈이 플레이어를 쳐다봄. 포효할 때 부릅뜸</summary>
     void PoseEye()
     {
@@ -1214,12 +1226,14 @@ public class WormBoss : MonoBehaviour
                 Quaternion.LookRotation(PhantomDecoy.FocusOr(_player.position) + Vector3.up - _eye.position, head * Vector3.up), 16f);
         if (Stunned)
         {
-            // 기절: 눈알이 빙글빙글 돎
-            float a = Time.time * 9f;
-            look = head * Quaternion.Euler(Mathf.Sin(a) * 24f, Mathf.Cos(a) * 24f, 0f);
+            // 기절: 눈알이 빙글빙글 돎. 카드가 날아오면 멎고, 맞은 직후에는 떪
+            bool stop = eyeCalm || _eyeHurt > 0f;
+            _eyeSpin = Mathf.MoveTowards(_eyeSpin, stop ? 0f : 1f, Time.deltaTime / (stop ? 0.12f : 0.5f));
+            float a = Time.time * 9f, spin = 24f * Mathf.SmoothStep(0f, 1f, _eyeSpin), shake = 5f * _eyeShake;
+            look = head * Quaternion.Euler(Mathf.Sin(a) * spin + Mathf.Sin(Time.time * 47f) * shake, Mathf.Cos(a) * spin + Mathf.Sin(Time.time * 39f) * shake, 0f);
         }
         _eye.rotation = look * _eyeRest;
-        _eye.localScale = _eyeScale * (1f + 0.12f * Mathf.Max(roar, 0.6f * Mathf.Clamp01(_struck)));
+        _eye.localScale = _eyeScale * (1f - 0.07f * _eyePress + 0.12f * (_eyeHurt > 0f ? 0f : Mathf.Max(roar, 0.6f * Mathf.Clamp01(_struck))));
     }
 
     void PlaceColliders()
@@ -1259,7 +1273,7 @@ public class WormBoss : MonoBehaviour
             Vector3 push = PushOut(a, b, bodyRadius * thick);
             if (push.sqrMagnitude > shove.sqrMagnitude) shove = push;
         }
-        if (!_mover || ridden || shove == Vector3.zero || GameMenu.IsOpen || _mover.Dead) return;
+        if (!_mover || shove == Vector3.zero || GameMenu.IsOpen || _mover.Dead) return;
         _mover.Shove(Vector3.ClampMagnitude(shove, pushSpeed * Time.deltaTime));
         // 가만히 서 있을 때(싸움 시작 직후)는 닿아도 아프지 않음
         // 기절해 누워 있으면 밀어내기만
@@ -1338,15 +1352,6 @@ public class WormBoss : MonoBehaviour
         foreach (Transform child in bone)
             if (child.name.StartsWith("body") || child.name == "tail") return child;
         return null;
-    }
-
-    /// <summary>머리 충돌체이거나, 머리 뼈에서 headPartLength 안의 몸 마디 (머리 위에 서서 쏘면 바로 뒤 마디에 먼저 맞기도 함)</summary>
-    bool IsHeadPart(Collider part)
-    {
-        if (part == null) return false;
-        for (int i = 0; i < _colliders.Length && i < _count; i++)
-            if (_colliders[i] == part) return _offset[i] <= headPartLength;
-        return false;
     }
 
     void BuildColliders()
