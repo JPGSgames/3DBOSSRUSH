@@ -126,6 +126,7 @@ Shader "Stylized/AnimeSurface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #if defined(_SCENERY)
             #include "SceneryCommon.hlsl"
+            #include "GateDark.hlsl"
             #endif
 
             struct Attributes
@@ -250,6 +251,10 @@ Shader "Stylized/AnimeSurface"
                 float flashFacing = saturate(dot(n, toFlash / max(flashDist, 0.001)) * 0.6 + 0.4);
                 color += albedo * _SceneFlash.rgb * (flashFacing * flashReach);
                 color = MixFog(color, input.fog);
+            #if defined(_SCENERY)
+                // 안개 · 섬광까지 더한 뒤에 곱해야 문 뒤가 뿌옇게 뜨지 않고 완전히 검어짐
+                color *= GateLight(input.positionWS.x);
+            #endif
                 return half4(color, 1);
             }
             ENDHLSL

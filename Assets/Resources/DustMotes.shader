@@ -26,6 +26,7 @@ Shader "Stylized/DustMotes"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "GateDark.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
@@ -63,6 +64,7 @@ Shader "Stylized/DustMotes"
                     float dist = distance(p, GetCameraPositionWS());
                     fade *= smoothstep(5, 9, dist);
                     fade *= 0.6 + 0.4 * sin(t * 1.3 + phase * 90); // 반짝임
+                    fade *= GateLight(p.x); // 창살 문 뒤의 어둠 속에는 먼지도 없음
                 }
                 float3 right = UNITY_MATRIX_V[0].xyz, up = UNITY_MATRIX_V[1].xyz;
                 p += (right * i.uv.x + up * i.uv.y) * size * 0.5;
