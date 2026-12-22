@@ -171,6 +171,17 @@ public class WormBoss : MonoBehaviour
 
     float _yaw;
     float _recoil, _recoilVelocity;
+
+    [Header("저격에 맞은 반응 (임시 값, 보이기만 함)")]
+    [Tooltip("서 있을 때 뒤로 젖혀지는 각도 (도)")]
+    public float sniperBend = 58f;
+    [Tooltip("서 있을 때 옆으로 틀어지는 각도 (도)")]
+    public float sniperTwist = 22f;
+    [Tooltip("돌아다닐 때 머리가 밀려나는 거리 (m, 보스 크기 1 기준). 목 아래로 갈수록 적게")]
+    public float sniperShove = 1.5f;
+    float _struckFor = -1f, _struck;   // 저격에 맞은 뒤 지난 시간(풀리기 전에는 음수 아래), 지금 꺾인 정도
+    float _struckWait;
+    Vector3 _struckTo;
     float _fall;       // 0 = 서 있음, 1 = 뒤로 쓰러짐
     float _fallClock;
     bool _ready;
@@ -727,8 +738,52 @@ public class WormBoss : MonoBehaviour
         Voice("Boss_Death");
     }
 
+    /// <summary>
+    /// 저격에 맞아 크게 꺾임: 확 젖혀졌다가 출렁이며 돌아옴. 보이는 반응일 뿐 패턴 · 이동 · 기절 게이지는 그대로.
+    /// delay: 쏜 순간의 멈춤이 풀릴 때까지 (실제 초)
+    /// </summary>
+    public void SniperHit(Vector3 direction, float delay)
+    {
+        direction.y = 0f;
+        _struckTo = direction.sqrMagnitude > 1e-4f ? direction.normalized : -transform.forward;
+        _struckWait = Mathf.Max(0f, delay);
+        _struckFor = 0f;
+    }
+
+    // 쏜 뒤의 슬로모션 안에서도 확 꺾이도록 실제 시간으로 움직임 (멈춘 화면 · 시간 정지 중에는 멈춤)
+    void UpdateStruck()
+    {
+        _struck = 0f;
+        if (_struckFor < 0f) return;
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+        if (_struckWait > 0f) { _struckWait -= dt; return; }
+        if (!GameMenu.IsOpen && TimeStop.WorldScale > 0f) _struckFor += dt;
+        const float Rise = 0.1f, Hold = 0.22f;
+        float t = _struckFor;
+        if (t > 2.4f) { _struckFor = -1f; return; }
+        _struck = t < Rise ? 1f - Mathf.Pow(1f - t / Rise, 3f)
+            : t < Rise + Hold ? 1f
+            : Mathf.Exp(-2.1f * (t - Rise - Hold)) * Mathf.Cos(4.6f * (t - Rise - Hold)) * Mathf.Clamp01((2.4f - t) / 0.5f);
+        _struck *= (1f - _lie) * (1f - _fall);   // 쓰러지거나 기절하면 그쪽 자세가 이김
+    }
+
+    // 돌아다닐 때: 땅 위에 나온 머리와 목이 맞은 쪽으로 밀려나고 위로 들림
+    void Shove()
+    {
+        float reach = sniperShove * scale * _struck;
+        Vector3 to = (_struckTo + Vector3.up * 0.55f) * reach;
+        for (int i = 0; i < _count; i++)
+        {
+            float neck = 1f - Mathf.Clamp01(_offset[i] / Mathf.Max(1f, SpineLength * 0.45f));
+            float above = Mathf.Clamp01((_points[i].y - Ground) / 2f);
+            _points[i] += to * (neck * neck * above);
+        }
+    }
+
     void OnRestored()
     {
+        _struckFor = -1f;
+        _struck = 0f;
         keepStun = false; // 충격파 도중에 다시 시작해도 기절 게이지가 넘어가지 않게
         _stunGauge = _stunLeft = 0f;
         Stunned = false;
@@ -770,6 +825,7 @@ public class WormBoss : MonoBehaviour
         _recoilVelocity += (-60f * _recoil - 9f * _recoilVelocity) * dt;
         _recoil = Mathf.Clamp(_recoil + _recoilVelocity * dt, -25f, 25f);
         _lie = Mathf.MoveTowards(_lie, Stunned ? 1f : 0f, dt / 0.4f);
+        UpdateStruck();
         Pose();
         UpdateStars(dt);
     }
@@ -868,9 +924,10 @@ public class WormBoss : MonoBehaviour
         float pitch = curl * (-24f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(v / 0.62f))
             + 118f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 1f, v)));
         pitch += 4f * v * curl * Mathf.Sin(time * 1.3f + v * 3f);
-        pitch -= _recoil * v;
+        pitch -= (_recoil + sniperBend * _struck) * v;
         pitch -= 34f * roar * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1f, v)); // 포효할 때 고개를 들어 입을 정면으로
         float side = 7f * v * curl * Mathf.Sin(time * 0.8f + v * 2.5f);
+        side += sniperTwist * _struck * v;
         side += 3f * roar * v * Mathf.Sin(time * 46f);
 
         if (_fall > 0f)
@@ -898,6 +955,7 @@ public class WormBoss : MonoBehaviour
         else if (!Stunned && _flop < 0f)
             for (int i = 0; i < _count; i++) _points[i] = Path.Position(headAt - _offset[i]);
         if (thrash > 0.001f && _flop < 0f) Thrash();
+        if (Path != null && !Stunned && _flop < 0f && Mathf.Abs(_struck) > 0.001f) Shove();
 
         // 부모(머리)부터 차례로 놓아야 자식 위치가 어긋나지 않음
         for (int i = 0; i < _count; i++)
@@ -919,6 +977,8 @@ public class WormBoss : MonoBehaviour
             {
                 if (stare > 0f && _player && !Target.IsDead)
                     frame = Quaternion.RotateTowards(frame, Quaternion.LookRotation(PhantomDecoy.FocusOr(_player.position) + Vector3.up - _points[0], up), 40f * stare);
+                if (Path != null && Mathf.Abs(_struck) > 0.001f)   // 머리도 맞은 쪽으로 젖혀짐
+                    frame = Quaternion.AngleAxis(sniperBend * 0.7f * _struck * Mathf.Clamp01((_points[0].y - Ground) / 2f), Vector3.Cross(Vector3.up, _struckTo)) * frame;
                 _headFrame = frame;
             }
             _frames[i] = frame;
@@ -1045,7 +1105,7 @@ public class WormBoss : MonoBehaviour
             look = head * Quaternion.Euler(Mathf.Sin(a) * 24f, Mathf.Cos(a) * 24f, 0f);
         }
         _eye.rotation = look * _eyeRest;
-        _eye.localScale = _eyeScale * (1f + 0.12f * roar);
+        _eye.localScale = _eyeScale * (1f + 0.12f * Mathf.Max(roar, 0.6f * Mathf.Clamp01(_struck)));
     }
 
     void PlaceColliders()

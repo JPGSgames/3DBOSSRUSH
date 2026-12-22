@@ -80,7 +80,7 @@ public class TimeStop : MonoBehaviour
             fill = Remaining / Mathf.Max(0.1f, duration),
             fillTop = tint,
             fillBottom = tint,
-            frame = true,
+            slab = 3f,
             alpha = 1f,
         });
     }

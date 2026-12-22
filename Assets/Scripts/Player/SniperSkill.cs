@@ -11,8 +11,9 @@ using UnityEngine.InputSystem;
 ///  2. 우클릭: 저격총을 눈으로 가져간 뒤 조준경. 화면은 둥근 렌즈 안만 보이고 바깥은 검게, 시간은 아주 느려짐(0.1배).
 ///     마우스는 원래 빠르기로 움직임. 조준선이 흔들리다 멈추면 가운데 점이 반짝이며 격발 준비. 5초 안에 안 쏘면 조준경이 풀림.
 ///  3. 좌클릭: 조준경이 준비됐을 때만 한 발 (조준경 없이 · 준비 전의 좌클릭은 무시). 조준경 가운데로 나가 일반 탄의 5배 피해. 큰 총구 섬광 · 소염기 연기 ·
-///     총알이 지난 길을 따라 작아지는 소닉붐 링 (SniperShotFx), 묵직한 총소리, 강한 회전 흔들림. 쏘면 바로 3인칭으로 돌아와
-///     잠깐 느려진 시간이 원래대로 풀림.
+///     총알이 지난 길을 따라 작아지는 소닉붐 링, 묵직한 총소리, 강한 회전 흔들림. 쏘면 바로 3인칭으로 돌아와
+///     C의 오른쪽 어깨 옆에 잠깐 머무르고, 느려진 시간이 원래대로 풀림.
+///     조준경 화면 · 불꽃 · 고리 · 먼지 · 파편은 SniperPaintFx가 신전 벽과 같은 붓 질감으로 그림 (docs/intent/sniper-climax.md).
 ///  4. 쏘고 잠시 뒤 (또는 15초 동안 안 쏘면) 접혀서 리볼버로 돌아감.
 /// 저격총을 든 동안은 평소 사격 · 재장전이 막힘 (PlayerGun). 시간 · 배율 · 피해는 모두 임시 값입니다.
 /// </summary>
@@ -47,6 +48,8 @@ public class SniperSkill : MonoBehaviour
     public float scopeLimit = 5f;
     [Tooltip("렌즈가 열린 직후 흔들림 (도). readyDelay 동안 잦아듦")]
     public float swayAngle = 1.1f;
+    [Tooltip("준비될 때까지 실린더가 여섯 칸 감기듯 화면이 한 칸마다 튕겨 기우는 각도 (도). 가운데 조준점은 그대로")]
+    public float notchRoll = 1.6f;
     [Tooltip("조준경 슬로모션 동안 다른 소리의 높이 배율 (Sfx.SlowPitch)")]
     [Range(0.2f, 1f)] public float slowPitch = 0.55f;
     [Tooltip("조준경 눈 위치: 카메라 중심(Pivot)에서 앞으로 (m)")]
@@ -62,29 +65,26 @@ public class SniperSkill : MonoBehaviour
     [Range(0.05f, 1f)] public float shotTimeScale = 0.2f;
     public float shotRecover = 0.55f;
     [Tooltip("쏜 순간 화면이 튀어 오르는 각도 (도)")]
-    public float kickPitch = 7f;
+    public float kickPitch = 13f;
     [Tooltip("쏜 순간 화면이 기우는 각도 (도)")]
-    public float kickRoll = 3f;
+    public float kickRoll = 7f;
+    [Tooltip("쏜 뒤 카메라가 머무는 자리: Pivot 기준 오른쪽 · 위 · 앞 (m). C의 오른쪽 어깨 옆")]
+    public Vector3 afterShotOffset = new Vector3(1.35f, 0.25f, -3.1f);
+    [Tooltip("그 자리에 머무는 시간 (실제 초). 그다음 afterShotReturn 동안 평소 3인칭으로")]
+    public float afterShotStay = 0.6f;
+    public float afterShotReturn = 0.75f;
 
     [Header("몸으로 받는 반동 · 주변 반응 (임시 값)")]
-    [Tooltip("쏜 순간 C가 쏜 반대쪽으로 밀리는 거리 (m). 반 걸음쯤")]
-    public float recoilPush = 0.35f;
+    [Tooltip("쏜 순간 C가 쏜 반대쪽으로 밀리는 거리 (m). 한 걸음쯤")]
+    public float recoilPush = 0.6f;
     [Tooltip("밀리는 데 걸리는 시간 (실제 초). 처음에 확 밀리고 끝에서 멈춤")]
     public float recoilPushTime = 0.2f;
-    [Tooltip("섬광이 신전을 밝히는 세기 (바탕색에 이만큼 더함, 0이면 끔)")]
-    public float templeFlash = 1.6f;
-    [Tooltip("섬광이 닿는 거리 (m). 멀수록 약해짐")]
-    public float templeFlashReach = 90f;
-    [Tooltip("섬광이 사라지는 시간 (실제 초)")]
-    public float templeFlashTime = 0.25f;
 
-    [Header("한 방 시안 (게임 중 F6 · F8로 켜고 끔, 임시 값)")]
-    [Tooltip("시안 1: 쏘는 순간 화면과 소리를 완전히 멈추고, 첫 몇 프레임은 색을 뒤집음(임팩트 프레임). 총소리는 멈춤이 풀릴 때 남")]
+    [Header("한 방 연출 (임시 값)")]
+    [Tooltip("시안 1: 쏘는 순간 화면과 소리를 완전히 멈춤. 총소리는 멈춤이 풀릴 때 남")]
     public bool draftFreeze = true;
     [Tooltip("시안 1: 멈춰 있는 시간 (실제 초). 총소리 · 반동 · 흔들림 · 느려짐은 멈춤이 풀린 뒤 시작")]
     public float freezeTime = 0.09f;
-    [Tooltip("시안 1: 색이 뒤집혀 있는 시간 (실제 초, freezeTime 안)")]
-    public float impactFrameTime = 0.045f;
     [Tooltip("시안 3: 조준하는 동안 다른 소리를 줄이고 먹먹하게, 쏘면 신전에 울리는 메아리")]
     public bool draftAudio = true;
     [Tooltip("시안 3: 조준 중 다른 소리 크기 (1 = 그대로)")]
@@ -93,7 +93,6 @@ public class SniperSkill : MonoBehaviour
     [Range(0f, 1f)] public float scopeMuffle = 0.55f;
     [Tooltip("시안 3: 쏜 뒤 다른 소리가 돌아오는 시간 (실제 초)")]
     public float duckRecover = 0.9f;
-    public Key draftFreezeKey = Key.F6, draftAudioKey = Key.F8;
 
     enum State { Idle, Unfold, Ready, Fired, Fold }
 
@@ -103,6 +102,8 @@ public class SniperSkill : MonoBehaviour
     public static bool Busy => Holding;
     /// <summary>조준경 화면 중 (평소 조준점은 숨김)</summary>
     public static bool Scoped => Current != null && Current._scoped;
+    /// <summary>카메라를 저격 연출이 놓는 동안: 조준경 화면, 그리고 쏜 뒤 어깨 옆 (평소 자리로 반쯤 돌아갈 때까지)</summary>
+    public static bool OwnView => Current != null && (Current._scoped || (Current._shotAt > 0f && Current.Released < Current.afterShotStay + Current.afterShotReturn * 0.5f));
     /// <summary>쏘려고 팔을 들어야 함 (PlayerGun이 우클릭 조준처럼 팔을 듦)</summary>
     public static bool RaiseArm => Current != null && Current._raise;
 
@@ -114,15 +115,24 @@ public class SniperSkill : MonoBehaviour
     float _duck = 1f;           // 지금 다른 소리 크기 (시안 3)
     bool _muffled;
     ListenerMuffle _ear;
-    string _toast;
-    float _toastAt = -10f;
-    Material _invert;
+    SniperPaintFx _paint;
     float Released => Time.unscaledTime - _releaseAt;   // 멈춤이 풀린 뒤 지난 실제 시간 (멈춰 있는 동안은 음수)
     bool _eyeOn;            // 눈을 댐 (C를 숨기고 조준경 화면). 그 전은 눈으로 가져가는 중
     Vector3 _lastPos;       // 마지막으로 놓은 카메라 (눈을 대기 전에 우클릭을 떼면 여기서 3인칭으로 되돌아감)
     Quaternion _lastRot;
     float _lastFov, _unwindAt = -10f;
     const float UnwindTime = 0.18f;
+
+    // 우클릭부터 준비까지의 고조: 실린더 여섯 칸이 한 칸마다 높게, 간격은 매번 앞의 3/4로 줄며 감기고 그다음 박자가 준비
+    static readonly float[] Notches = { 0.08f, 0.36f, 0.57f, 0.727f, 0.846f, 0.934f };   // 준비까지를 1로 본 때 (임시 값). 둘째 칸은 눈을 대는 순간
+    static readonly float[] NotchTones = { 0f, 2f, 4f, 7f, 9f, 12f };   // 칸마다의 높이 (반음). 밝은 다섯 음계라 가볍게 올라감
+    const float WaveTime = 0.85f;     // 준비되면 렌즈 바깥으로 퍼지는 하얀 음파 고리의 길이 (초, SniperReadyWave 셰이더)
+    Material _wave;
+    int _notch;                       // 지금까지 감긴 칸
+    float _notchAt = -10f;
+    float ReadyAt => Mathf.Max(0.01f, OpenAt + readyDelay);
+    float Draw01 => Mathf.Clamp01(_scopeTime / ReadyAt);
+    float NotchPulse => _notch > 0 ? Mathf.Exp(-13f * (Time.unscaledTime - _notchAt)) : 0f;
 
     float OpenAt => raiseTime + openTime;   // 렌즈가 다 열리는 때 (_scopeTime 기준)
     float Raise01 => Mathf.Clamp01(_scopeTime / Mathf.Max(0.01f, raiseTime));
@@ -139,10 +149,9 @@ public class SniperSkill : MonoBehaviour
     AnimationClip _clip;
     Transform _sniperMuzzle;
     Vector3 _pushDir;
+    float _armOpen = 1f;            // 쏜 뒤 어깨 옆 카메라가 뒤로 물러난 비율
     float _pushDone = 1f;           // 반동으로 밀린 비율 (1이면 다 밀림)
-    float _flashAt = -10f;          // 섬광이 시작된 때 (실제 시간)
-    static readonly int SceneFlashId = Shader.PropertyToID("_SceneFlash");
-    static readonly int SceneFlashPosId = Shader.PropertyToID("_SceneFlashPos");
+    Quaternion _afterTurn;          // 쏜 순간 정한, 겨눈 방향에 대한 카메라의 방향 (쏜 뒤 마우스를 돌리면 함께 돎)
     Vector3 _rigPos, _rigScale;
     Quaternion _rigRot;
     bool _loadFailed;
@@ -150,7 +159,8 @@ public class SniperSkill : MonoBehaviour
     float _savedRotateSpeed;
     bool _savedAutoFollow;
     readonly List<Renderer> _hidden = new List<Renderer>();
-    Texture2D _lens, _dot;
+    readonly List<Renderer> _rubble = new List<Renderer>();   // 쏜 순간 놓여 있던 구멍 둘레 돌 · 튀어 오른 돌덩이
+    Texture2D _mask;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -178,11 +188,12 @@ public class SniperSkill : MonoBehaviour
     {
         StopAllCoroutines();
         ExitScope();
+        ShowRubble();
         _raise = false;
         SetTime(1f);
         Sfx.Duck = 1f;
         Sfx.Frozen = false;
-        EndFlash();
+        if (_paint) _paint.Clear();
         _pushDone = 1f;
         if (_muffled && _ear) _ear.Clear();
         _muffled = false;
@@ -192,9 +203,8 @@ public class SniperSkill : MonoBehaviour
     {
         if (Current == this) Current = null;
         if (_rig) Destroy(_rig);
-        if (_lens) Destroy(_lens);
-        if (_dot) Destroy(_dot);
-        if (_invert) Destroy(_invert);
+        if (_mask) Destroy(_mask);
+        if (_wave) Destroy(_wave);
     }
 
     // ───────────────────────── 시작 · 끝 ─────────────────────────
@@ -203,6 +213,7 @@ public class SniperSkill : MonoBehaviour
     public bool Begin()
     {
         if (_state != State.Idle || !Prepare()) return false;
+        if (_paint) _paint.Clear();
         _rig.SetActive(true);
         Sample(0f);
         _scopeLatch = _ready = false;
@@ -219,7 +230,7 @@ public class SniperSkill : MonoBehaviour
         _raise = false;
         _shotAt = _releaseAt = -10f;
         Sfx.Frozen = false;
-        EndFlash();
+        if (_paint) _paint.Clear();
         _pushDone = 1f;
         SetTime(1f);
         if (_rig)
@@ -300,6 +311,7 @@ public class SniperSkill : MonoBehaviour
         _sniperMuzzle = FindDeep(_rig.transform, "SniperMuzzle");
         if (_sniperMuzzle == null) _sniperMuzzle = _gun.Muzzle;
         _rig.SetActive(false);
+        _paint = SniperPaintFx.Get();
         return true;
     }
 
@@ -332,10 +344,8 @@ public class SniperSkill : MonoBehaviour
 
     void Update()
     {
-        DraftKeys();
         UpdateAudio();
         UpdatePush();
-        UpdateFlash();
         if (_state == State.Idle || GameMenu.IsOpen) return;
         if (!_camera) FindCamera();
         float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
@@ -386,11 +396,15 @@ public class SniperSkill : MonoBehaviour
         {
             _scopeTime += dt;
             if (!_eyeOn && _scopeTime >= raiseTime) EyeOn();
+            for (; _notch < Notches.Length && Draw01 >= Notches[_notch]; _notch++)
+            {
+                _notchAt = Time.unscaledTime;
+                Sfx.Play("Sniper_Notch", 0.55f + 0.09f * _notch, Mathf.Pow(2f, NotchTones[_notch] / 12f));
+            }
             if (!_ready && Sighted >= readyDelay)
             {
                 _ready = true;
                 _readyAt = Time.unscaledTime;
-                Sfx.Play("Sniper_Ready");
             }
             if (Sighted >= scopeLimit)
             {
@@ -443,6 +457,7 @@ public class SniperSkill : MonoBehaviour
         _scoped = true;
         _ready = false;
         _scopeTime = 0f;
+        _notch = 0;
         _eyeOn = false;
         _unwindAt = -10f;
         _lastPos = _camera.transform.position;
@@ -499,8 +514,11 @@ public class SniperSkill : MonoBehaviour
 
     void LateUpdate()
     {
-        if (_state == State.Idle || GameMenu.IsOpen) return;
-        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+        PaintScope();
+        if (GameMenu.IsOpen) return;
+        StayByShoulder();
+        KickView();
+        if (_state == State.Idle) return;
 
         // 변신 · 접힘은 블렌더 클립을 그대로
         if (_state == State.Unfold) Sample(_stateTime / Mathf.Max(0.01f, unfoldTime));
@@ -538,6 +556,8 @@ public class SniperSkill : MonoBehaviour
                 pos = pivot + aim * Vector3.forward * eyeForward;
                 fov = Mathf.Lerp(scopeFov * 1.35f, scopeFov, o);
             }
+            // 한 칸 감길 때마다 좌우로 번갈아 튕겨 기움 (뒤로 갈수록 세게). 준비되면 뚝 멎음
+            rot *= Quaternion.Euler(0f, 0f, notchRoll * (_notch % 2 == 0 ? 1f : -1f) * Mathf.Lerp(0.4f, 1f, _notch / (float)Notches.Length) * NotchPulse);
             cam.SetPositionAndRotation(pos, rot);
             _camera.fieldOfView = fov;
             // 확대한 만큼 마우스를 느리게 (화면 위에서는 같은 빠르기로 느껴짐). 슬로모션과는 상관없이 실제 빠르기
@@ -553,15 +573,107 @@ public class SniperSkill : MonoBehaviour
             cam.SetPositionAndRotation(Vector3.Lerp(_lastPos, cam.position, e), Quaternion.Slerp(_lastRot, cam.rotation, e));
             _camera.fieldOfView = Mathf.Lerp(_lastFov, _camera.fieldOfView, e);
         }
+    }
 
-        // 쏜 순간: 화면이 확 튀어 오르고 한쪽으로 기울었다가 출렁이며 돌아옴 (CameraEffects의 반동 · 충격 위에 더함)
-        float since = Released;
-        if (since >= 0f && since < 0.9f)
+    // 쏜 직후: C의 오른쪽 어깨 옆에 잠깐 머물며 맞는 것을 보고, 평소 3인칭 자리로 돌아감.
+    // 겨눈 방향을 따라 돌기 때문에 그동안에도 마우스로 둘러볼 수 있음
+    void StayByShoulder()
+    {
+        float r = Released, back = afterShotStay + afterShotReturn;
+        if (_shotAt < 0f || r > back || !_orbit || !_camera || _scoped) { ShowRubble(); return; }
+        float e = 1f - Mathf.SmoothStep(0f, 1f, (r - afterShotStay) / Mathf.Max(0.01f, afterShotReturn));
+        Quaternion aim = Quaternion.Euler(_orbit.pitch, _orbit.yaw, 0f);
+        Vector3 pivot = _orbit.Pivot, arm = aim * afterShotOffset;
+        float open = Clear(pivot, arm, false), body = Clear(pivot, arm, true);
+        // 보스 몸이 어깨 뒤에 있으면 그 앞으로 다가섬 (몸속에 들어가면 화면이 검게 덮임). C에게 너무 붙게 되면 그대로 둠
+        float want = body < open && body * arm.magnitude > 1.1f ? body : open;
+        _armOpen = r <= 0f ? want : Mathf.Lerp(want, _armOpen, Mathf.Exp(-12f * Time.unscaledDeltaTime));
+        arm *= Mathf.Min(_armOpen, open);
+        var cam = _camera.transform;
+        cam.SetPositionAndRotation(Vector3.Lerp(cam.position, pivot + arm, e), Quaternion.Slerp(cam.rotation, aim * _afterTurn, e));
+        _orbit.UpdateInsideBoss();   // 옮긴 자리에서 다시 확인
+        // 어깨 옆 카메라 바로 앞의 돌은 맞는 것을 가리므로 그동안만 안 보이게
+        foreach (var rock in _rubble)
+            if (rock) rock.forceRenderingOff = rock.bounds.SqrDistance(cam.position) < (rock.forceRenderingOff ? 6.3f : 4f);
+    }
+
+    void FindRubble()
+    {
+        ShowRubble();
+        var hole = FindFirstObjectByType<WormHole>();
+        if (!hole) return;
+        foreach (var f in FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            if (f.sharedMesh == hole.Rock && f.TryGetComponent(out MeshRenderer r)) _rubble.Add(r);
+    }
+
+    void ShowRubble()
+    {
+        foreach (var rock in _rubble)
+            if (rock) rock.forceRenderingOff = false;
+        _rubble.Clear();
+    }
+
+    // pivot에서 arm만큼 가는 동안 벽 · 기둥 · 바닥에 막히지 않는 비율 (위를 겨누면 카메라가 바닥 밑으로 내려가지 않게). C는 지나침.
+    // boss: 보스 몸에도 막힘 (몸에서 0.8m 앞까지)
+    float Clear(Vector3 pivot, Vector3 arm, bool boss)
+    {
+        float length = arm.magnitude;
+        if (length < 0.01f) return 1f;
+        int count = Physics.SphereCastNonAlloc(pivot, 0.25f, arm / length, _wallHits, length, _orbit.obstacleMask, QueryTriggerInteraction.Ignore);
+        float nearest = length;
+        for (int i = 0; i < count; i++)
         {
-            float a = Mathf.Exp(-7f * since);
-            _camera.transform.rotation *= Quaternion.Euler(-kickPitch * a * Mathf.Cos(11f * since), 0f,
-                kickRoll * _kickSide * a * Mathf.Sin(17f * since));
+            var h = _wallHits[i];
+            if (h.distance <= 0f || h.transform.IsChildOf(transform)) continue;
+            bool onBoss = h.collider.GetComponentInParent<BossTarget>();
+            if (onBoss && !boss) continue;
+            nearest = Mathf.Min(nearest, onBoss ? Mathf.Max(0f, h.distance - 0.8f) : h.distance);
         }
+        return nearest / length;
+    }
+    readonly RaycastHit[] _wallHits = new RaycastHit[16];
+
+    // 쏜 순간: 화면이 확 튀어 오르고 한쪽으로 기울었다가 출렁이며 돌아옴 (CameraEffects의 반동 · 충격 위에 더함)
+    void KickView()
+    {
+        float since = Released;
+        if (_shotAt < 0f || since < 0f || since >= 0.9f || !_camera) return;
+        float a = Mathf.Exp(-7f * since);
+        _camera.transform.rotation *= Quaternion.Euler(-kickPitch * a * Mathf.Cos(11f * since), 0f,
+            kickRoll * _kickSide * a * Mathf.Sin(17f * since));
+    }
+
+    // 조준경의 모양을 화면 패스에 넘김 (렌즈 · 조준선 · 가운데 점 · 남은 시간은 SniperPaint 셰이더가 그림)
+    void PaintScope()
+    {
+        if (!_paint) return;
+        if (!_scoped || GameMenu.IsOpen) { _paint.NoScope(); return; }
+        Lens(out float radius, out float outside, out float shade, out float open);
+        float left = Mathf.Clamp01(1f - Mathf.Max(0f, Sighted) / Mathf.Max(0.01f, scopeLimit));
+        float steady = _eyeOn ? Mathf.SmoothStep(0f, 1f, Sighted / Mathf.Max(0.01f, readyDelay)) : 0f;
+        float ago = Time.unscaledTime - _readyAt;
+        _paint.Scope(radius, outside, shade, open, _ready, ago, left, steady);
+        _paint.Draw(_ready ? Mathf.Exp(-30f * ago) : Draw01, _notch, NotchPulse, _ready ? Mathf.Exp(-7f * ago) : 1f);
+    }
+
+    // 눈으로 가져가는 동안: 화면 가장자리부터 조준경 둘레가 조여 오고, 끝에서 잠깐 어두워짐(눈을 대는 순간).
+    // 눈을 대면: 작은 구멍에서 렌즈가 열리고 조준선이 나타남. 반지름은 화면 높이에 대한 비율
+    void Lens(out float radius, out float outside, out float shade, out float open)
+    {
+        const float Full = 0.47f, Tunnel = 0.2f;
+        if (!_eyeOn)
+        {
+            float e = Raise01, aspect = (float)Screen.width / Mathf.Max(1, Screen.height);
+            radius = Mathf.Lerp(Mathf.Sqrt(aspect * aspect + 1f) * 0.62f, Tunnel, Mathf.SmoothStep(0f, 1f, e));
+            outside = Mathf.Clamp01(e * 1.6f);
+            shade = Mathf.SmoothStep(0f, 1f, (e - 0.7f) / 0.3f);
+            open = 0f;
+            return;
+        }
+        open = 1f - Mathf.Pow(1f - Open01, 3f);
+        radius = Mathf.Lerp(Tunnel, Full, open);
+        outside = 1f;
+        shade = 1f - Mathf.SmoothStep(0f, 1f, Open01 / 0.45f);
     }
 
     // ───────────────────────── 격발 ─────────────────────────
@@ -569,7 +681,7 @@ public class SniperSkill : MonoBehaviour
     void Fire(Vector3 aimPoint)
     {
         Vector3 origin = _sniperMuzzle ? _sniperMuzzle.position : _gun.Muzzle.position;
-        bool hit = _gun.FireSniper(origin, aimPoint, damageScale, reach, out RaycastHit info, out _);
+        bool hit = _gun.FireSniper(origin, aimPoint, damageScale, reach, out RaycastHit info, out bool onBoss);
         Vector3 dir = (aimPoint - origin).sqrMagnitude > 1e-6f ? (aimPoint - origin).normalized : transform.forward;
         Vector3 end = hit ? info.point : origin + dir * reach;
         _shotAt = Time.unscaledTime;
@@ -577,10 +689,20 @@ public class SniperSkill : MonoBehaviour
         ExitScope();
         if (_releaseAt > _shotAt) Sfx.Frozen = true;   // 시안 1: 멈춘 동안 소리도 멈춤
 
-        // 다이아 소염기의 연기는 총열 옆으로
-        Vector3 barrel = _gun.Muzzle ? origin - _gun.Muzzle.position : dir;
-        Vector3 side = Vector3.Cross(Vector3.up, barrel.sqrMagnitude > 1e-6f ? barrel : dir);
-        SniperShotFx.Spawn(origin, end, side, hit, hit ? info.normal : Vector3.zero);
+        FindRubble();
+        if (_paint) _paint.Fire(origin, end, !hit ? SniperPaintFx.HitKind.None : onBoss ? SniperPaintFx.HitKind.Boss : SniperPaintFx.HitKind.World,
+            hit ? info.normal : Vector3.zero, Feet(), _releaseAt);
+        if (onBoss)
+        {
+            var worm = info.collider.GetComponentInParent<WormBoss>();
+            if (worm) worm.SniperHit(dir, _releaseAt - _shotAt);
+        }
+        if (_orbit)
+        {
+            Quaternion aim = Quaternion.Euler(_orbit.pitch, _orbit.yaw, 0f);
+            Vector3 look = end - (_orbit.Pivot + aim * afterShotOffset);
+            _afterTurn = Quaternion.Inverse(aim) * Quaternion.LookRotation(look) * Quaternion.Euler(3.5f, -4f, 0f);
+        }
 
         _pushDir = Vector3.ProjectOnPlane(-dir, Vector3.up).normalized;
         _pushDone = 0f;
@@ -590,8 +712,22 @@ public class SniperSkill : MonoBehaviour
         SetState(State.Fired);
     }
 
+    // C의 발밑 바닥 (충격파의 먼지와 잔돌이 놓일 높이)
+    Vector3 Feet()
+    {
+        Vector3 at = transform.position + Vector3.up;
+        foreach (var h in Physics.RaycastAll(at, Vector3.down, 30f, ~0, QueryTriggerInteraction.Ignore))
+            if (!h.transform.IsChildOf(transform) && !h.collider.GetComponentInParent<BossTarget>() && h.normal.y > 0.5f)
+                _floorHits.Add(h.point.y);
+        float y = transform.position.y;
+        if (_floorHits.Count > 0) { y = _floorHits[0]; foreach (float f in _floorHits) y = Mathf.Max(y, f); }
+        _floorHits.Clear();
+        return new Vector3(transform.position.x, y, transform.position.z);
+    }
+    readonly List<float> _floorHits = new List<float>();
+
     // 총소리 · 반동 · 화면 충격은 멈춤(시안 1)이 풀릴 때. hitDistance < 0이면 아무것도 안 맞음
-    // 반동 밀림 · 섬광도 이때 시작 (Released가 0이 되는 때)
+    // 반동 밀림도 이때 시작 (Released가 0이 되는 때)
     IEnumerator Kick(float hitDistance, Vector3 dir)
     {
         if (_releaseAt > Time.unscaledTime) yield return new WaitForSecondsRealtime(_releaseAt - Time.unscaledTime);
@@ -599,7 +735,6 @@ public class SniperSkill : MonoBehaviour
         Sfx.Play("Sniper_Shot");
         if (draftAudio) Sfx.Play("Sniper_Tail");
         if (hitDistance >= 0f) StartCoroutine(Impact(hitDistance));
-        BeginFlash(_sniperMuzzle ? _sniperMuzzle.position : transform.position + Vector3.up * 1.4f);
         var fx = _orbit ? _orbit.effects : CameraEffects.Current;
         if (fx != null)
         {
@@ -628,31 +763,6 @@ public class SniperSkill : MonoBehaviour
         _pushDone = f;
     }
 
-    // 섬광: 총구에서 번쩍한 빛이 신전 전체를 잠깐 비춤. 풍경 셰이더(Stylized/AnimeSurface)가 전역 값 _SceneFlash를 읽음
-    // (풍경은 점 조명을 받지 않고 해의 색도 1.1에서 자르므로 조명 대신 이렇게 더함)
-    void BeginFlash(Vector3 muzzle)
-    {
-        if (templeFlash <= 0f) return;
-        Shader.SetGlobalVector(SceneFlashPosId, new Vector4(muzzle.x, muzzle.y, muzzle.z, Mathf.Max(1f, templeFlashReach)));
-        _flashAt = Time.unscaledTime;
-        UpdateFlash();
-    }
-
-    void UpdateFlash()
-    {
-        if (_flashAt < 0f) return;
-        float t = (Time.unscaledTime - _flashAt) / Mathf.Max(0.01f, templeFlashTime);
-        if (t >= 1f) { EndFlash(); return; }
-        float a = (1f - t) * (1f - t);   // 확 밝았다가 빠르게 꺼짐
-        Shader.SetGlobalVector(SceneFlashId, (Vector4)(new Color(1f, 0.9f, 0.92f) * (templeFlash * a)));
-    }
-
-    void EndFlash()
-    {
-        Shader.SetGlobalVector(SceneFlashId, Vector4.zero);
-        _flashAt = -10f;
-    }
-
     // 총알이 날아간 만큼 늦게, 멀수록 조금 작게
     IEnumerator Impact(float distance)
     {
@@ -662,66 +772,68 @@ public class SniperSkill : MonoBehaviour
 
     // ───────────────────────── 화면 ─────────────────────────
 
+    // 렌즈와 조준선은 화면 패스가 그리지만 체력바 같은 UI는 그 위에 그려지므로, 렌즈 바깥을 한 번 더 검게 덮음
     void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || GameMenu.IsOpen) return;
+        if (Event.current.type != EventType.Repaint || !_scoped || GameMenu.IsOpen) return;
         GUI.depth = -30;
-        DrawToast();
-        if (_state == State.Idle) return;
-        if (_scoped) DrawScope();
-        var screen = new Rect(0f, 0f, Screen.width, Screen.height);
-        // 시안 1: 임팩트 프레임 (멈춘 첫 순간 화면의 색을 뒤집음)
-        float frame = Time.unscaledTime - _shotAt;
-        if (draftFreeze && frame >= 0f && frame < Mathf.Min(impactFrameTime, freezeTime) && Invert())
-            Graphics.DrawTexture(screen, Texture2D.whiteTexture, _invert);
-        // 하얀 번쩍임은 뒤집힘이 끝난 뒤
-        float flash = frame - (draftFreeze ? Mathf.Min(impactFrameTime, freezeTime) : 0f);
-        if (frame >= 0f && flash >= 0f && flash < 0.14f)
-        {
-            GUI.color = new Color(1f, 1f, 1f, 0.5f * (1f - flash / 0.14f));
-            GUI.DrawTexture(screen, Texture2D.whiteTexture);
-        }
+        if (!_mask) MakeMask();
+        Lens(out float radius, out float outside, out float shade, out _);
+        float w = Screen.width, h = Screen.height, r = radius * h * MaskEdge;
+        // 픽셀에 맞춰 렌즈와 바깥 판이 겹치지도 벌어지지도 않게 함 (반투명일 때 겹치면 줄이 보임)
+        float x0 = Mathf.Round(w * 0.5f - r), y0 = Mathf.Round(h * 0.5f - r), x1 = Mathf.Round(w * 0.5f + r), y1 = Mathf.Round(h * 0.5f + r);
+        var lens = Rect.MinMaxRect(x0, y0, x1, y1);
+        GUI.color = new Color(0f, 0f, 0f, outside);
+        GUI.DrawTexture(lens, _mask);
+        Fill(Rect.MinMaxRect(0f, 0f, x0, h));
+        Fill(Rect.MinMaxRect(x1, 0f, w, h));
+        Fill(Rect.MinMaxRect(Mathf.Max(0f, x0), 0f, Mathf.Min(w, x1), y0));
+        Fill(Rect.MinMaxRect(Mathf.Max(0f, x0), y1, Mathf.Min(w, x1), h));
+        if (shade > 0.001f)
+            GUI.DrawTexture(lens, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, shade), 0f, r);
         GUI.color = Color.white;
+        if (ReadyWave(radius)) Graphics.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture, _wave);
     }
 
-    bool Invert()
+    // 준비되는 순간 조준경 테두리에서 바깥으로 퍼지는 하얀 음파 고리. 바깥 검은 판이 OnGUI라 그 위에 그려야 보임
+    bool ReadyWave(float radius)
     {
-        if (_invert) return true;
-        var shader = Shader.Find("Hidden/C/SniperImpactFrame");
-        if (!shader) return false;
-        _invert = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+        float ago = Time.unscaledTime - _readyAt;
+        if (!_ready || ago < 0f || ago > WaveTime) return false;
+        if (!_wave)
+        {
+            var shader = Resources.Load<Shader>("SniperReadyWave");
+            if (!shader) return false;
+            _wave = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+        }
+        _wave.SetVector("_Wave", new Vector4(ago, radius, (float)Screen.width / Mathf.Max(1, Screen.height), 0f));
         return true;
     }
 
-    // ───────────────────────── 시안 켜고 끄기 · 소리 ─────────────────────────
-
-    void DraftKeys()
+    static void Fill(Rect r)
     {
-        var kb = Keyboard.current;
-        if (kb == null || GameMenu.IsOpen) return;
-        if (kb[draftFreezeKey].wasPressedThisFrame) Toast("시안 1 멈춤 · 임팩트 프레임", draftFreeze = !draftFreeze);
-        if (kb[draftAudioKey].wasPressedThisFrame) Toast("시안 3 조준 중 소리 줄임 · 메아리", draftAudio = !draftAudio);
+        if (r.width > 0f && r.height > 0f) GUI.DrawTexture(r, Texture2D.whiteTexture);
     }
 
-    void Toast(string what, bool on)
+    const float MaskEdge = 1.03f;   // 렌즈 반지름보다 조금 바깥부터 덮음 (진홍 테가 가려지지 않게)
+
+    // 원 안은 비고 밖은 막힌 판
+    void MakeMask()
     {
-        _toast = what + (on ? ": 켬" : ": 끔");
-        _toastAt = Time.unscaledTime;
+        const int N = 512;
+        _mask = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+        var px = new Color32[N * N];
+        for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++)
+            {
+                float dx = (x + 0.5f) / N * 2f - 1f, dy = (y + 0.5f) / N * 2f - 1f;
+                px[y * N + x] = new Color(1f, 1f, 1f, Mathf.Clamp01((Mathf.Sqrt(dx * dx + dy * dy) - 0.988f) / 0.008f));
+            }
+        _mask.SetPixels32(px);
+        _mask.Apply(false, true);
     }
 
-    void DrawToast()
-    {
-        float age = Time.unscaledTime - _toastAt;
-        if (_toast == null || age > 1.6f) return;
-        float scale = Screen.height / 720f;
-        var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(20f * scale), alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-        float a = Mathf.Clamp01((1.6f - age) / 0.3f);
-        var rect = new Rect(0f, Screen.height * 0.18f, Screen.width, 40f * scale);
-        style.normal.textColor = new Color(0f, 0f, 0f, 0.7f * a);
-        GUI.Label(new Rect(rect.x + 2f, rect.y + 2f, rect.width, rect.height), _toast, style);
-        style.normal.textColor = new Color(1f, 1f, 1f, a);
-        GUI.Label(rect, _toast, style);
-    }
+    // ───────────────────────── 소리 ─────────────────────────
 
     // 시안 3: 조준경을 눈으로 가져가는 만큼 다른 소리를 줄이고 먹먹하게. 쏘면 저격 소리만 홀로 터지고 다른 소리는 천천히 돌아옴
     void UpdateAudio()
@@ -750,135 +862,5 @@ public class SniperSkill : MonoBehaviour
             if (_ear) { if (on) _ear.Set(muffle, 1f); else _ear.Clear(); }
             _muffled = on;
         }
-    }
-
-    static void Fill(Rect r)
-    {
-        if (r.width > 0f && r.height > 0f) GUI.DrawTexture(r, Texture2D.whiteTexture);
-    }
-
-    void DrawScope()
-    {
-        if (!_lens) MakeTextures();
-        float w = Screen.width, h = Screen.height, scale = h / 720f;
-        // 눈으로 가져가는 동안: 화면 가장자리부터 조준경 둘레가 조여 오고, 끝에서 잠깐 어두워짐(눈을 대는 순간).
-        // 눈을 대면: 작은 구멍에서 렌즈가 열리고 조준선이 나타남
-        float fullR = h * 0.47f, tunnelR = h * 0.2f;
-        float radius, outside, shade, k;
-        if (!_eyeOn)
-        {
-            float e = Raise01;
-            float far = Mathf.Sqrt(w * w + h * h) * 0.62f;
-            radius = Mathf.Lerp(far, tunnelR, Mathf.SmoothStep(0f, 1f, e));
-            outside = Mathf.Clamp01(e * 1.6f);
-            shade = Mathf.SmoothStep(0f, 1f, (e - 0.7f) / 0.3f);
-            k = 0f;
-        }
-        else
-        {
-            float o = 1f - Mathf.Pow(1f - Open01, 3f);
-            radius = Mathf.Lerp(tunnelR, fullR, o);
-            outside = 1f;
-            shade = 1f - Mathf.SmoothStep(0f, 1f, Open01 / 0.45f);
-            k = o;
-        }
-        var c = new Vector2(w * 0.5f, h * 0.5f);
-        // 픽셀에 맞춰 렌즈와 바깥 판이 겹치지도 벌어지지도 않게 함 (반투명일 때 겹치면 줄이 보임)
-        float x0 = Mathf.Round(c.x - radius), y0 = Mathf.Round(c.y - radius);
-        float x1 = Mathf.Round(c.x + radius), y1 = Mathf.Round(c.y + radius);
-        var lens = Rect.MinMaxRect(x0, y0, x1, y1);
-
-        // 렌즈 (가장자리로 어두워짐) 와 바깥의 검은 판
-        GUI.color = new Color(1f, 1f, 1f, outside);
-        GUI.DrawTexture(lens, _lens);
-        GUI.color = new Color(0f, 0f, 0f, outside);
-        var white = Texture2D.whiteTexture;
-        Fill(Rect.MinMaxRect(0f, 0f, x0, h));
-        Fill(Rect.MinMaxRect(x1, 0f, w, h));
-        Fill(Rect.MinMaxRect(Mathf.Max(0f, x0), 0f, Mathf.Min(w, x1), y0));
-        Fill(Rect.MinMaxRect(Mathf.Max(0f, x0), y1, Mathf.Min(w, x1), h));
-        if (shade > 0.001f)
-            GUI.DrawTexture(lens, white, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, shade), 0f, radius);
-        if (k <= 0f) { GUI.color = Color.white; return; }
-
-        // 조준선: 가장자리의 굵은 기둥(좌 · 우 · 아래) + 가운데의 가는 선과 눈금. 준비되면 더 진해짐
-        float ready = _ready ? 1f : 0f;
-        GUI.color = new Color(0.03f, 0.02f, 0.03f, k * Mathf.Lerp(0.6f, 0.95f, ready));
-        float thin = Mathf.Max(1f, 1.3f * scale), thick = 5f * scale;
-        float inner = radius * 0.42f, gap = 7f * scale;
-        GUI.DrawTexture(new Rect(c.x - radius, c.y - thick * 0.5f, radius - inner, thick), white);
-        GUI.DrawTexture(new Rect(c.x + inner, c.y - thick * 0.5f, radius - inner, thick), white);
-        GUI.DrawTexture(new Rect(c.x - thick * 0.5f, c.y + inner, thick, radius - inner), white);
-        GUI.DrawTexture(new Rect(c.x - inner, c.y - thin * 0.5f, inner - gap, thin), white);
-        GUI.DrawTexture(new Rect(c.x + gap, c.y - thin * 0.5f, inner - gap, thin), white);
-        GUI.DrawTexture(new Rect(c.x - thin * 0.5f, c.y - radius, thin, radius - gap), white);
-        GUI.DrawTexture(new Rect(c.x - thin * 0.5f, c.y + gap, thin, inner - gap), white);
-        float step = radius * 0.085f;
-        for (int i = 1; i * step < inner - step * 0.3f; i++)
-        {
-            float tick = (i % 2 == 0 ? 7f : 4f) * scale;
-            float d = i * step;
-            GUI.DrawTexture(new Rect(c.x - d - thin * 0.5f, c.y - tick * 0.5f, thin, tick), white);
-            GUI.DrawTexture(new Rect(c.x + d - thin * 0.5f, c.y - tick * 0.5f, thin, tick), white);
-            GUI.DrawTexture(new Rect(c.x - tick * 0.5f, c.y + d - thin * 0.5f, tick, thin), white);
-            GUI.DrawTexture(new Rect(c.x - tick * 0.5f, c.y - d - thin * 0.5f, tick, thin), white);
-        }
-
-        // 가운데 점: 준비 전에는 흐린 회분홍, 준비되는 순간 하얗게 번쩍이며 커졌다가 진홍으로
-        float since = Time.unscaledTime - _readyAt;
-        float pop = _ready ? Mathf.Exp(-since * 9f) : 0f;
-        Color dot = _ready ? Color.Lerp(UiTheme.Hot, Color.white, pop) : new Color(0.75f, 0.6f, 0.66f, 0.7f);
-        float size = (_ready ? 7f + 9f * pop : 5f) * scale;
-        GUI.color = new Color(dot.r, dot.g, dot.b, dot.a * k);
-        GUI.DrawTexture(new Rect(c.x - size * 0.5f, c.y - size * 0.5f, size, size), _dot);
-        if (_ready && pop > 0.02f)
-        {
-            float ring = (14f + 40f * (1f - pop)) * scale;
-            GUI.color = new Color(1f, 1f, 1f, pop * 0.8f * k);
-            GUI.DrawTexture(new Rect(c.x - ring * 0.5f, c.y - ring * 0.5f, ring, ring), white, ScaleMode.StretchToFill, true, 0f,
-                GUI.color, 2f * scale, ring * 0.5f);
-        }
-
-        // 남은 조준 시간: 렌즈 아래쪽의 가는 줄
-        float left = Mathf.Clamp01(1f - Mathf.Max(0f, Sighted) / Mathf.Max(0.01f, scopeLimit));
-        float bar = radius * 0.5f * left;
-        GUI.color = new Color(UiTheme.Hot.r, UiTheme.Hot.g, UiTheme.Hot.b, 0.85f * k);
-        GUI.DrawTexture(new Rect(c.x - bar, c.y + radius * 0.8f, bar * 2f, Mathf.Max(1f, 2f * scale)), white);
-    }
-
-    void MakeTextures()
-    {
-        // 렌즈: 가운데는 투명, 바깥으로 갈수록 검게, 가장자리 안쪽에 가는 진홍 테, 원 밖은 완전히 검게
-        const int N = 512;
-        _lens = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-        var px = new Color32[N * N];
-        var rim = new Color(0.42f, 0.05f, 0.16f);
-        for (int y = 0; y < N; y++)
-            for (int x = 0; x < N; x++)
-            {
-                float dx = (x + 0.5f) / N * 2f - 1f, dy = (y + 0.5f) / N * 2f - 1f;
-                float d = Mathf.Sqrt(dx * dx + dy * dy);
-                float vig = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.62f, 1f, d)) * 0.92f;
-                float ring = Mathf.Exp(-Mathf.Pow((d - 0.955f) / 0.012f, 2f));
-                float outside = Mathf.Clamp01((d - 0.992f) / 0.008f);
-                float a = Mathf.Max(Mathf.Max(vig, ring * 0.5f), outside);
-                Color col = Color.Lerp(Color.black, rim, ring * (1f - outside));
-                px[y * N + x] = new Color(col.r, col.g, col.b, a);
-            }
-        _lens.SetPixels32(px);
-        _lens.Apply(false, true);
-
-        const int D = 64;
-        _dot = new Texture2D(D, D, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-        var dp = new Color32[D * D];
-        for (int y = 0; y < D; y++)
-            for (int x = 0; x < D; x++)
-            {
-                float dx = (x + 0.5f) / D * 2f - 1f, dy = (y + 0.5f) / D * 2f - 1f;
-                float a = Mathf.Clamp01((1f - Mathf.Sqrt(dx * dx + dy * dy)) * D * 0.5f);
-                dp[y * D + x] = new Color(1f, 1f, 1f, a);
-            }
-        _dot.SetPixels32(dp);
-        _dot.Apply(false, true);
     }
 }

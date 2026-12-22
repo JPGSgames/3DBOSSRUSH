@@ -688,9 +688,9 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     /// <summary>
     /// 카메라 최종 위치가 보스 몸속이거나 바로 앞까지 붙었는지 (락온 대상 포함, 지렁이처럼 마디마다 충돌체가 있어도).
-    /// 붙을 때보다 조금 더 떨어져야 풀려서 깜빡이지 않음. 보스를 숨기지 않고, OccludedSilhouette가 기둥 속처럼 처리함
+    /// 다른 스크립트가 카메라를 옮겼으면(SniperSkill) 그 자리에서 다시 부름. 붙을 때보다 조금 더 떨어져야 풀려서 깜빡이지 않음. 보스를 숨기지 않고, OccludedSilhouette가 기둥 속처럼 처리함
     /// </summary>
-    void UpdateInsideBoss()
+    public void UpdateInsideBoss()
     {
         Vector3 eye = transform.position;
         float keep = bossClearance + 0.4f, limit = InsideBoss ? keep : bossClearance;
@@ -817,26 +817,18 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     void OnGUI()
     {
-        if (!Application.isPlaying || GameMenu.IsOpen || BeamCutscene.Playing || LockTarget == null || _cam == null) return;
+        if (Event.current.type != EventType.Repaint || !Application.isPlaying || GameMenu.IsOpen || BeamCutscene.Playing || LockTarget == null || _cam == null) return;
         Vector3 sp = _lockOnScreen; // 흔들린 화면에서의 자리
         if (sp.z <= 0f) return;
 
-        float x = sp.x, y = Screen.height - sp.y;
-        const float size = 18f, len = 8f, th = 3f;
-        var old = GUI.color;
-        GUI.color = reticleColor;
-        // 네 모서리 꺾쇠 모양 조준점
-        for (int sx = -1; sx <= 1; sx += 2)
-        for (int sy = -1; sy <= 1; sy += 2)
-        {
-            float cx = x + sx * size, cy = y + sy * size;
-            GUI.DrawTexture(new Rect(sx < 0 ? cx : cx - len, cy - th * 0.5f, len, th), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(cx - th * 0.5f, sy < 0 ? cy : cy - len, th, len), Texture2D.whiteTexture);
-        }
-        GUI.color = old;
-        float scale = Screen.height / 720f;
-        UiTheme.Label(new Rect(x - 100f * scale, y + size + 4f, 200f * scale, 20f * scale), LockTarget.bossName,
-            UiTheme.Style(UiTheme.Face.Bold, 13f * scale, TextAnchor.MiddleCenter), reticleColor, 0.7f, 1f * scale);
+        // 가운데를 겨누는 흰 쐐기 네 개와 붉은 마름모. 이름은 위쪽 체력 막대에 있으므로 쓰지 않음
+        float scale = Screen.height / 720f, half = 30f * scale;
+        var at = new Vector2(sp.x, Screen.height - sp.y);
+        var rect = new Rect(at.x - half, at.y - half, half * 2f, half * 2f);
+        UiTheme.Draw(rect, UiTheme.LockEdge, UiTheme.Ink);
+        UiTheme.Draw(rect, UiTheme.LockMark, UiTheme.Text);
+        UiTheme.Diamond(at, 9f * scale, UiTheme.Ink);
+        UiTheme.Diamond(at, 6f * scale, reticleColor);
     }
 
     void OnDrawGizmosSelected()
