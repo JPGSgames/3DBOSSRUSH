@@ -1134,6 +1134,7 @@ public class WormChase : MonoBehaviour
                 if (c.emerges)
                 {
                     _boss.Erupt(c.point);
+                    if (_act != Act.Rear) EruptionFx.Erupt(c.point, S, _player, false); // 돌진 · 염산을 하려고 솟을 때는 ReachMarker가 크게 터뜨림
                     _emergedAt = Time.time;
                 }
                 CameraEffects.Current?.Quake(c.point, coming ? 1f : 0.45f);
