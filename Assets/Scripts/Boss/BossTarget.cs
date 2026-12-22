@@ -479,7 +479,7 @@ public class BossTarget : MonoBehaviour
     {
         if (stunShare < 0f || IsDead) return;
         float pulse = stunned ? 0.5f + 0.5f * Mathf.Sin(Time.time * 12f) : _stunFlash;
-        Color color = Color.Lerp(UiTheme.Gold, Color.white, pulse * 0.7f);
+        Color color = Color.Lerp(UiTheme.Gold, Color.white, pulse * 0.7f), text = Color.Lerp(UiTheme.GoldText, Color.white, pulse * 0.7f);
         float width = 260f * scale, height = 11f * scale;
         var rect = new Rect((Screen.width - width) / 2f, centreY - height / 2f, width, height);
         if (pulse > 0f) UiTheme.Card(UiTheme.Grow(rect, (3f + 3f * pulse) * scale), UiTheme.Fade(UiTheme.Gold, alpha * pulse), 7f * scale);
@@ -497,7 +497,7 @@ public class BossTarget : MonoBehaviour
         string label = stunned ? "기절!" : "기절";
         float labelWidth = UiTheme.Width(label, nameStyle), line = 26f * scale;
         var name = new Rect(rect.x - 12f * scale - labelWidth, centreY - line / 2f, labelWidth, line);
-        UiTheme.InkLabel(name, label, nameStyle, UiTheme.Fade(color, alpha), 1.4f * scale);
+        UiTheme.InkLabel(name, label, nameStyle, UiTheme.Fade(text, alpha), 1.4f * scale);
         float size = (stunned ? 24f : 17f + 5f * _stunFlash) * scale, edge = size + 7f * scale;
         var star = new Vector2(name.x - 15f * scale, centreY);
         var old = GUI.matrix;
@@ -509,8 +509,13 @@ public class BossTarget : MonoBehaviour
         // 오른쪽: 찬 정도(내림. 100%는 정말 가득 찼을 때만) 또는 남은 시간
         if (!showNumbers) return;
         var numberStyle = UiTheme.Style(UiTheme.Face.Display, 18f * scale);
-        string number = stunned ? stunLeft.ToString("0.0") + "초" : Mathf.FloorToInt(Mathf.Clamp01(stunShare) * 100f + 0.01f) + "%";
-        UiTheme.InkLabel(new Rect(rect.xMax + 12f * scale, centreY - line / 2f, 80f * scale, line), number, numberStyle, UiTheme.Fade(color, alpha), 1.4f * scale);
+        string number = stunned ? Mathf.Max(0f, stunLeft).ToString("0.0") : Mathf.FloorToInt(Mathf.Clamp01(stunShare) * 100f + 0.01f) + "%";
+        var at = new Rect(rect.xMax + 12f * scale, centreY - line / 2f, 80f * scale, line);
+        UiTheme.InkLabel(at, number, numberStyle, UiTheme.Fade(text, alpha), 1.4f * scale);
+        if (!stunned) return;
+        // 숫자 글꼴에는 한글이 없어 "초"만 한글 글꼴로
+        at.x += UiTheme.Width(number, numberStyle) + 3f * scale;
+        UiTheme.InkLabel(at, "초", UiTheme.Style(UiTheme.Face.Black, 14f * scale), UiTheme.Fade(text, alpha), 1.4f * scale);
     }
 
     void OnDrawGizmos()

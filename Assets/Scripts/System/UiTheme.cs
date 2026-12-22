@@ -29,6 +29,7 @@ public static class UiTheme
     public static readonly Color Stamina = new Color32(77, 227, 255, 255);
     public static readonly Color Mana = new Color32(176, 124, 255, 255);
     public static readonly Color Gold = new Color32(255, 205, 64, 255);        // 내가 보스에게 준 것 (피해 숫자 · 기절 게이지). 내가 받은 피해는 Danger
+    public static readonly Color GoldText = new Color32(255, 232, 140, 255);    // 같은 노랑의 글자용 (글자는 도형보다 진하게 그려져 Gold로 쓰면 주황으로 보임)
 
     // ───────────────────────── 글꼴 ─────────────────────────
     public enum Face { Body, Bold, Black, Display, DisplayItalic }

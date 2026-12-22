@@ -123,7 +123,12 @@ public class DamagePopup : MonoBehaviour
                 centre.y = Mathf.Clamp(centre.y, 160f * scale, Screen.height - 130f * scale);
                 DrawMine(p, centre, scale * pop, alpha);
             }
-            else DrawBoss(p, centre + Vector2.down * (Rise * ease * scale), scale * pop, alpha);
+            else
+            {
+                // 위를 올려다볼 때 보스 체력바 · 기절 게이지에 가리지 않게 그 아래까지만 올라감
+                centre.y = Mathf.Max(centre.y - Rise * ease * scale, 138f * scale + p.jitter.y * scale);
+                DrawBoss(p, centre, scale * pop, alpha);
+            }
         }
         GUI.color = Color.white;
     }
@@ -147,7 +152,7 @@ public class DamagePopup : MonoBehaviour
         UiTheme.Card(UiTheme.Grow(box, 2f * scale), UiTheme.Fade(UiTheme.Ink, alpha), 5f * scale);
         UiTheme.Card(box, UiTheme.Fade(head ? UiTheme.Gold : UiTheme.Text, alpha), 4f * scale);
         UiTheme.Label(box, label, labelStyle, UiTheme.Fade(UiTheme.Ink, alpha), 0f);
-        Number(number, box.xMax + gap, centre.y, numberWidth, numberStyle, UiTheme.Fade(UiTheme.Gold, alpha), 1.6f * scale);
+        Number(number, box.xMax + gap, centre.y, numberWidth, numberStyle, UiTheme.Fade(UiTheme.GoldText, alpha), 1.6f * scale);
     }
 
     // 내가 맞음: 하트가 붙은 빨간 상자 하나에 "피격 -15"를 통째로 넣어 크게
