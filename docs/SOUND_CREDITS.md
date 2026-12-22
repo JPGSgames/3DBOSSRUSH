@@ -99,3 +99,12 @@
 | Punch #2 (#0444) | https://bigsoundbank.com/punches-s0444.html |
 | Dig With a Shovel (#1305) | https://bigsoundbank.com/dig-with-a-shovel-s1305.html |
 | Fall of Stone (#1022) | https://bigsoundbank.com/fall-of-stone-s1022.html |
+
+## Kenney Casino Audio (시작 · 승리 · 패배 연출의 카드 소리)
+
+받은 파일 안의 License.txt에 CC0 1.0으로 적혀 있습니다(2026-12-22 확인). `Resources/Sounds/Cards`의 소리는 이 녹음과 위 SSE Library의 리볼버 · 바람 · 과녁 · 주먹 녹음을 겹쳐 만들었습니다.
+
+| 원본 파일 | 페이지 |
+|---|---|
+| card-place · card-slide · card-shove · card-fan-1 · cards-pack-open · cards-pack-take-out-1 | https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips |
+| chip-lay-1 · dice-shake-1 (저격 조준 소리 `Sniper_Notch`) | https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips |
