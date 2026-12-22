@@ -254,6 +254,7 @@ public class WormChase : MonoBehaviour
     void ResetPattern()
     {
         _act = Act.Roam;
+        _surfacing = false;
         _under = false;
         _rested = 0;
         _sinceQuake = 0;
@@ -306,6 +307,9 @@ public class WormChase : MonoBehaviour
             _act = Act.Roam;
             if (!_boss.ridden) Resume(true);
         }
+        if (!_boss.StunFull) _surfacing = false;
+        else if (!_surfacing && !_boss.ridden && (_act == Act.Roam || _act == Act.ToCharge || _act == Act.ToQuake)
+                 && _boss.HeadPosition.y <= transform.position.y + _boss.bodyRadius) SurfaceForStun();
         if (_boss.ridden && _act != Act.Ridden) StartRidden();
         if (_act == Act.Ridden) Ridden(dt);
         else if (_act == Act.Rear) RearUp(dt);
@@ -467,6 +471,33 @@ public class WormChase : MonoBehaviour
             if (!Mathf.Approximately(_legSpeed, crawlSpeed)) BeginLeap(leapTime);
         }
         AddCrossing();
+    }
+
+    bool _surfacing; // 경직 게이지가 차서 쓰러지려고 솟는 중
+
+    /// <summary>땅속에서 경직 게이지가 가득 차면: 가던 길을 버리고 바로 위로 뚫고 나옴 (나오면 WormBoss가 쓰러뜨림)</summary>
+    void SurfaceForStun()
+    {
+        _surfacing = true;
+        _act = Act.Roam;
+        _trackLeg = false;
+        var path = _boss.Path;
+        path.Cut(_boss.headAt);
+        for (int i = _crossings.Count - 1; i >= 0; i--)
+        {
+            if (_crossings[i].open) continue;
+            if (_crossings[i].ring != null) _hole.Close(_crossings[i].ring);
+            _crossings.RemoveAt(i);
+        }
+        Marker = Ground(path.EndPoint + Flat(path.EndDirection) * 3f * S);
+        path.CurveTo(Marker, Vector3.up, 2f * S, 2f * S);
+        _under = true; // 솟아 나오는 구멍으로 표시
+        AddCrossing();
+        _under = false;
+        path.CurveTo(Marker + Vector3.up * (6f * S), Vector3.up, 2f * S, 2f * S);
+        _boss.stunRise = 2f * S; // 머리만 살짝 나온 채 쓰러지지 않게 더 솟은 뒤 쓰러짐
+        _legSpeed = underSpeed;
+        _speed = Mathf.Max(_speed, underSpeed);
     }
 
     // ───────────────────────── 올라탔을 때 ─────────────────────────

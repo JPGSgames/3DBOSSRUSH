@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 /// 총 발사: 마우스 왼쪽 버튼. 누르고 있어도 발사 간격(fireInterval)이 지나야 다음 발이 나갑니다.
 /// 재장전은 남은 탄 수와 상관없이 늘 같은 시간이 걸리고 한 번에 가득 찹니다: 남은 탄까지 모두 쏟아 내고 6발을 한 손짓에 연달아 넣습니다.
 /// 리볼버라 6발을 다 쏘면 자동으로 재장전하고, 재장전하는 동안은 쏠 수 없습니다.
-/// 조준점은 화면 가운데(락온 중이면 락온한 보스)이고, 총구(Muzzle)에서 그 점을 향해 쏩니다.
+/// 조준점은 화면 가운데이고, 총구(Muzzle)에서 그 점을 향해 쏩니다.
 /// 맞은 보스는 BossTarget.TakeHit으로 피해를 받습니다.
 /// 씬을 고치지 않도록 플레이가 시작되면 SimplePlayerMover가 있는 오브젝트에 자동으로 붙습니다.
 /// 탄 · 장전 · 조준 방식은 아직 기획 전이라 모든 수치가 임시 값입니다.
@@ -499,14 +499,13 @@ public class PlayerGun : MonoBehaviour
         return Quaternion.AngleAxis(Random.value * 360f, direction) * (Quaternion.AngleAxis(tilt, side) * direction);
     }
 
-    /// <summary>지금 겨누는 곳: 락온 중이면 보스, 아니면 화면 가운데가 닿는 곳</summary>
+    /// <summary>지금 겨누는 곳: 화면 가운데가 닿는 곳</summary>
     public Vector3 AimPoint(Camera camera)
     {
-        if (_cam != null && _cam.LockTarget != null) return _cam.LockTarget.LockPoint;
         return CenterPoint(camera, range);
     }
 
-    /// <summary>락온과 상관없이 화면 가운데가 닿는 곳 (없으면 reach 앞). 저격 조준경(SniperSkill)도 씀</summary>
+    /// <summary>화면 가운데가 닿는 곳 (없으면 reach 앞). 저격 조준경(SniperSkill)도 씀</summary>
     public Vector3 CenterPoint(Camera camera, float reach)
     {
         if (camera == null) return transform.position + transform.forward * reach;
@@ -556,7 +555,7 @@ public class PlayerGun : MonoBehaviour
 
         Vector3 origin = _muzzle ? _muzzle.position : transform.position + Vector3.up * 1.2f;
 
-        // 1) 어디를 겨누는지: 락온 중이면 보스, 아니면 화면 가운데
+        // 1) 어디를 겨누는지: 화면 가운데
         Vector3 aimPoint = AimPoint(camera);
 
         // 2) 총구에서 그 점을 향해 발사
@@ -650,8 +649,8 @@ public class PlayerGun : MonoBehaviour
         }
         var boss = hit.collider.GetComponentInParent<BossTarget>();
         bool hitBoss = boss != null && !boss.IsDead;
-        // 충격파 패턴 중에는 총알 · 속성 탄환(물 제외)이 보스에게 들어가지 않고 경직 게이지도 안 오름 (불꽃만 튐)
-        bool deflected = hitBoss && element != Element.Water && boss.bulletImmune != null && boss.bulletImmune();   // 체력 피해가 안 들어감: 총알이 튕김
+        // 충격파 패턴 중에는 총알 · 속성 탄환(물 · 저격총 제외)이 보스에게 들어가지 않고 경직 게이지도 안 오름 (불꽃만 튐)
+        bool deflected = hitBoss && element != Element.Water && !_sniperShot && boss.bulletImmune != null && boss.bulletImmune();   // 체력 피해가 안 들어감: 총알이 튕김
         if (deflected) hitBoss = false;
         bool headshot = hitBoss && boss.IsHeadHit(hit, direction);
         // 머리만 피해 모드: 물 속성(관통탄)만 몸통에도 피해가 들어감

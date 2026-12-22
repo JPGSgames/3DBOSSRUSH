@@ -7,7 +7,7 @@ using UnityEngine.Rendering.Universal;
 /// Q: 총구에서 애니메이션풍 빔을 쏩니다 (effect.blend의 모양 · 타이밍).
 /// 1) 모으기: 총구에 빛 구슬(BeamCharge)이 커지고 주변의 빛 알갱이가 빨려 들어감
 /// 2) 뻗기: 가운데 기둥(BeamCore)과 꼬인 바깥 기둥(BeamSwirl)이 0.2초 만에 커지며 뻗어 나감
-/// 3) 유지: 겨눈 곳(화면 가운데 · 락온한 보스)을 따라가며, 벽 · 보스에 닿으면 거기서 멈추고 닿은 곳에 빛과 불꽃이 튐
+/// 3) 유지: 겨눈 곳(화면 가운데)을 따라가며, 벽 · 보스에 닿으면 거기서 멈추고 닿은 곳에 빛과 불꽃이 튐
 /// 4) 사라지기: 가늘어지며 사라짐
 /// 모양은 Resources/Effects/BeamShapes.fbx(effect.blend에서 41프레임 모양을 굳힌 것), 색은 셰이더 C/AnimeBeam(3단 색 + 흐르는 줄무늬).
 /// 5) 끝: 빔 끝에서 폭발 + 화면 흔들림. 빔이 뻗는 순간엔 흑백 임팩트 프레임(캐릭터 실루엣). 캐릭터 동작은 아직 없습니다. 플레이가 시작되면 플레이어에 자동으로 붙어 씬은 고치지 않습니다. 수치는 모두 임시 값입니다.
@@ -32,6 +32,8 @@ public class BeamSkill : MonoBehaviour
     public float holdTime = 1.5f;
     [Tooltip("가늘어지며 사라지는 시간")]
     public float fadeTime = 0.25f;
+    [Tooltip("빔이 끝난 뒤 추가 무적 시간 (초)")]
+    public float safeAfterBeam = 2f;
     [Tooltip("끝난 뒤 다시 쓸 수 있을 때까지")]
     public float cooldown = 0.5f;
 
@@ -258,9 +260,37 @@ public class BeamSkill : MonoBehaviour
         if (_blastRoot) _blastRoot.gameObject.SetActive(false);
     }
 
+    readonly List<Material> _seeThrough = new List<Material>();
+
+    // 빔을 쏘는 동안: 카메라와 캐릭터 사이의 보스를 비쳐 보이게 함 (끝나면 0으로 되돌림)
+    void UpdateSeeThrough()
+    {
+        if (!AnyActive || !_camera) return;
+        if (_seeThrough.Count == 0)
+            foreach (var boss in BossTarget.All)
+            {
+                if (boss == null) continue;
+                foreach (var r in boss.GetComponentsInChildren<Renderer>())
+                    foreach (var m in r.materials)
+                        if (m.HasProperty("_NearClip")) _seeThrough.Add(m);
+            }
+        float reach = Vector3.Distance(_camera.transform.position, transform.position) + 1f;
+        foreach (var m in _seeThrough)
+            if (m) m.SetFloat("_NearClip", reach);
+    }
+
+    void EndSeeThrough()
+    {
+        foreach (var m in _seeThrough)
+            if (m) m.SetFloat("_NearClip", 0f);
+        _seeThrough.Clear();
+    }
+
     void LockInput(bool locked)
     {
         AnyActive = locked;
+        if (_cam) _cam.beamView = locked;
+        if (!locked) EndSeeThrough();
         if (_mover) _mover.inputLocked = locked;
         if (_cam) _cam.inputLocked = locked && CinemaOn;
     }
@@ -346,6 +376,8 @@ public class BeamSkill : MonoBehaviour
                 _root.gameObject.SetActive(false);
                 _nextReady = Time.time + cooldown;
                 LockInput(false);
+                // 빔이 끝난 직후 잠깐 더 무적 (쏘던 자리에서 바로 맞지 않게)
+                if (TryGetComponent(out PlayerVitals vitals)) vitals.GrantFullSafe(safeAfterBeam);
                 break;
         }
     }
@@ -355,6 +387,7 @@ public class BeamSkill : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt <= 0f || GameMenu.IsOpen) return;
 
+        UpdateSeeThrough();
         if (_phase != Phase.Idle)
         {
             _phaseTime += dt;
@@ -458,10 +491,10 @@ public class BeamSkill : MonoBehaviour
     void UpdateBeam(float dt)
     {
         // 연출 카메라를 쓰면 Q를 누른 순간 조준점이 가리키던 곳을 계속 정확히 겨눔 (몸이 돌며 총구가 움직여도 그 점을 향함).
-        // 락온 중이면 보스를, 연출 카메라가 꺼져 있으면 지금 조준점을 부드럽게 따라감
+        // 연출 카메라가 꺼져 있으면 지금 조준점을 부드럽게 따라감
         FaceBeam(); // 총구 자리를 재기 전에 몸부터 돌림
         Vector3 origin = Origin();
-        bool follow = !CinemaOn || (_cam && _cam.LockTarget != null);
+        bool follow = !CinemaOn;
         if (follow) _aimTarget = AimPoint();
         Vector3 want = _aimTarget - origin;
         if (want.sqrMagnitude > 0.25f)
