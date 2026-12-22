@@ -3,27 +3,30 @@ using UnityEngine;
 
 /// <summary>
 /// 지렁이가 뱉는 염산 덩어리. 직선으로 빠르게 날아가 플레이어에 맞으면 피해와 도트(중독)를 주고,
-/// 바닥에 맞으면 그 자리에 염산 웅덩이가 남아(AcidPuddle) 밟고 있는 동안 중독됩니다. 수치는 모두 임시 값입니다.
+/// 바닥에 맞으면 그 자리에 염산 웅덩이가 남아(AcidPuddle) 밟고 있는 동안 중독됩니다. 겉모습은 AcidFx가 그립니다. 수치는 모두 임시 값입니다.
 /// </summary>
 public class AcidShot : MonoBehaviour
 {
-    static readonly List<AcidShot> All = new List<AcidShot>();
-    static Material _material;
+    internal static readonly List<AcidShot> All = new List<AcidShot>();
+
+    // AcidFx가 그릴 때 읽는 값
+    public Vector3 Velocity => _velocity;
+    public float Age => _age;
+    public float Size { get; private set; }
+    public int Seed { get; private set; }
+    static int _count;
 
     Vector3 _velocity;
     Transform _player;
     PlayerVitals _vitals;
     int _damage, _poisonDamage;
-    float _poisonTime, _age, _hitRadius, _puddleRadius, _puddleTime;
+    float _poisonTime, _age, _hitRadius, _puddleRadius, _puddleTime, _floorY, _shed;
 
     /// <summary>from에서 target을 향해 직선으로 speed(m/s)로 쏨. size는 지름(m)</summary>
     public static void Fire(Vector3 from, Vector3 target, float speed, Transform player, int damage, int poisonDamage, float poisonTime, float size, float puddleTime)
     {
-        var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        go.name = "AcidShot";
-        Destroy(go.GetComponent<Collider>());
+        var go = new GameObject("AcidShot");
         go.transform.position = from;
-        go.transform.localScale = Vector3.one * size;
         var shot = go.AddComponent<AcidShot>();
         Vector3 aim = target - from;
         shot._velocity = aim.normalized * Mathf.Max(1f, speed);
@@ -35,9 +38,10 @@ public class AcidShot : MonoBehaviour
         shot._hitRadius = size * 0.5f + 0.7f;
         shot._puddleRadius = 2.6f * 0.95f;   // 웅덩이는 투사체 크기와 상관없이 그대로 (전에 정한 크기)
         shot._puddleTime = puddleTime;
-        var r = go.GetComponent<Renderer>();
-        r.sharedMaterial = SharedMaterial();
-        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        shot.Size = size;
+        shot.Seed = ++_count % 97;
+        shot._floorY = shot.FloorUnder(player ? player.position : from, out Vector3 floor) ? floor.y : from.y - 60f;
+        AcidFx.Spit(from, aim.normalized, size, shot._floorY, player, shot._vitals);
         All.Add(shot);
     }
 
@@ -47,16 +51,9 @@ public class AcidShot : MonoBehaviour
         for (int i = All.Count - 1; i >= 0; i--) if (All[i]) Destroy(All[i].gameObject);
         All.Clear();
         AcidPuddle.ClearAll();
+        AcidFx.Clear();
         Shockwave.ClearAll();
         BossRock.ClearAll();
-    }
-
-    public static Material SharedMaterial()
-    {
-        if (_material) return _material;
-        var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-        _material = new Material(shader) { color = new Color(0.45f, 1f, 0.2f, 1f) };
-        return _material;
     }
 
     void OnDestroy() => All.Remove(this);
@@ -79,50 +76,70 @@ public class AcidShot : MonoBehaviour
             {
                 if (_vitals.TakeHit(_damage)) Debug.Log($"[보스 피해] 염산에 맞음 / 피해 {_damage} + 중독");
                 _vitals.Poison(_poisonTime, _poisonDamage);
-                AcidPuddle.Create(FloorUnder(_player) + Vector3.up * 0.05f, _puddleRadius, _puddleTime, _player, _vitals, _poisonDamage);
+                AcidFx.Hit(center, Vector3.up, 0.95f, _floorY);
+                // 바닥을 못 찾으면 발 높이
+                Vector3 feet = _player.position;
+                if (_player.TryGetComponent(out CharacterController body)) feet.y += body.center.y - body.height * 0.5f;
+                Puddle(FloorUnder(_player.position, out Vector3 floor) ? floor : feet);
                 Destroy(gameObject);
                 return;
             }
         }
 
-        // 바닥 · 벽: 맞은 자리에 웅덩이
+        // 바닥이면 맞은 자리에, 벽 · 기둥 옆면이나 보스 몸 · 튄 돌이면 그 아래 바닥에 웅덩이 (공중에 뜬 채 남지 않게)
         if (Physics.Linecast(from, to, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore) && !(_player && hit.collider.transform.IsChildOf(_player)))
         {
-            AcidPuddle.Create(hit.point + hit.normal * 0.05f, _puddleRadius, _puddleTime, _player, _vitals, _poisonDamage);
+            if (hit.normal.y > 0.7f && !Moving(hit.collider)) Puddle(hit.point);
+            else
+            {
+                AcidFx.Hit(hit.point, hit.normal, 2.2f, _floorY);
+                if (FloorUnder(hit.point + hit.normal * 0.3f, out Vector3 below)) Puddle(below);
+            }
             Destroy(gameObject);
             return;
         }
+        AcidFx.Trail(from, to, _velocity, Size, _floorY, dt, ref _shed);
         transform.position = to;
         if (_age > 4f) Destroy(gameObject);
     }
 
     static readonly RaycastHit[] _floorHits = new RaycastHit[32];
 
-    /// <summary>플레이어 발밑의 바닥. 플레이어 위치는 발이 아니라 몸 한가운데이고, 떠 있을 수도 있어 아래로 찾음 (보스 몸 · 튄 돌은 건너뜀)</summary>
-    static Vector3 FloorUnder(Transform player)
+    void Puddle(Vector3 floor) =>
+        AcidPuddle.Create(floor + Vector3.up * 0.05f, _puddleRadius, _puddleTime, _player, _vitals, _poisonDamage);
+
+    /// <summary>곧 자리를 떠나는 것: 보스 몸 · 튄 돌</summary>
+    static bool Moving(Collider c) => c.GetComponentInParent<BossTarget>() || c.GetComponentInParent<BossRock>();
+
+    /// <summary>from 바로 아래의 바닥 (플레이어 · 보스 몸 · 튄 돌은 건너뜀)</summary>
+    bool FloorUnder(Vector3 from, out Vector3 floor)
     {
-        Vector3 from = player.position;
-        // 바닥을 못 찾으면 발 높이
-        Vector3 floor = from;
-        if (player.TryGetComponent(out CharacterController body)) floor.y += body.center.y - body.height * 0.5f;
-        int count = Physics.RaycastNonAlloc(from, Vector3.down, _floorHits, 40f, ~0, QueryTriggerInteraction.Ignore);
+        floor = from;
+        int count = Physics.RaycastNonAlloc(from, Vector3.down, _floorHits, 60f, ~0, QueryTriggerInteraction.Ignore);
         float nearest = float.MaxValue;
         for (int i = 0; i < count; i++)
         {
             var hit = _floorHits[i];
-            if (hit.distance >= nearest || hit.transform.IsChildOf(player)) continue;
-            if (hit.collider.GetComponentInParent<BossTarget>() || hit.collider.GetComponentInParent<BossRock>()) continue;
+            if (hit.distance >= nearest || (_player && hit.transform.IsChildOf(_player)) || Moving(hit.collider)) continue;
             nearest = hit.distance;
             floor = hit.point;
         }
-        return floor;
+        return nearest < float.MaxValue;
     }
 }
 
 /// <summary>염산이 맞은 자리에 남는 웅덩이. 정해진 시간 동안 남고, 밟고 있는 동안 중독(도트)시킴</summary>
 public class AcidPuddle : MonoBehaviour
 {
-    static readonly List<AcidPuddle> All = new List<AcidPuddle>();
+    internal static readonly List<AcidPuddle> All = new List<AcidPuddle>();
+
+    // AcidFx가 그릴 때 읽는 값
+    public float Radius { get; private set; }   // 지금 밟히는 반지름 (사라질 때 줄어듦)
+    public float Age => _age;
+    public float Left => _life - _age;
+    public int Seed { get; private set; }
+    internal float bubbleIn, hazeIn;            // 다음 거품 · 김까지 남은 시간 (AcidFx가 셈)
+    static int _count;
 
     float _radius, _life, _age;
     Transform _player;
@@ -132,21 +149,17 @@ public class AcidPuddle : MonoBehaviour
 
     public static void Create(Vector3 at, float radius, float life, Transform player, PlayerVitals vitals, int poisonDamage)
     {
-        var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        go.name = "AcidPuddle";
-        Destroy(go.GetComponent<Collider>());
+        var go = new GameObject("AcidPuddle");
         go.transform.position = at;
-        go.transform.localScale = new Vector3(radius * 2f, 0.02f, radius * 2f);
         var puddle = go.AddComponent<AcidPuddle>();
         Sfx.At("Boss_AcidSplash", at);
-        puddle._radius = radius;
+        puddle._radius = puddle.Radius = radius;
+        puddle.Seed = ++_count % 97;
         puddle._life = life;
         puddle._player = player;
         puddle._vitals = vitals;
         puddle._poisonDamage = poisonDamage;
-        var r = go.GetComponent<Renderer>();
-        r.sharedMaterial = AcidShot.SharedMaterial();
-        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        AcidFx.Splash(at, radius);
         All.Add(puddle);
     }
 
@@ -169,7 +182,7 @@ public class AcidPuddle : MonoBehaviour
         float left = _life - _age;
         float shrink = Mathf.Clamp01(left / 1.5f);
         float radius = _radius * Mathf.Lerp(0.5f, 1f, shrink);
-        transform.localScale = new Vector3(radius * 2f, 0.02f, radius * 2f);
+        Radius = radius;
 
         if (!_player || !_vitals) return;
         Vector3 d = _player.position - transform.position;
