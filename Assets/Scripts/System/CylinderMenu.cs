@@ -6,7 +6,7 @@ using static PaperCanvas;
 
 /// <summary>
 /// 메인메뉴 첫 화면: 화면을 가득 채운 큰 실린더와, 메뉴 이름이 적힌 탄 네 발.
-/// 고른 탄이 약실에 꽂히고, 새 게임만 실린더가 닫혀 돌다가 발사되어 총열을 지나 컷신으로 이어집니다.
+/// 고른 탄이 약실에 꽂히고, 새 게임만 실린더가 닫혀 돌다가 발사되고, 총알이 뚫은 큰 A♠ 카드의 스페이드 구멍을 지나 컷신으로 이어집니다.
 /// 무엇을 할지는 GameMenu가 아래 콜백으로 정하고, 여기서는 그림 · 움직임 · 소리만 맡습니다.
 /// 시간이 멈춘 메뉴에서 움직이므로 모두 unscaledDeltaTime으로 계산합니다. 시간 · 크기 값은 모두 임시 값입니다.
 /// </summary>
@@ -36,8 +36,8 @@ public class CylinderMenu : MonoBehaviour
     const float SeatAt = 0.17f, CloseAt = 0.22f, SpinAt = 0.31f, StopAt = 0.98f, FireAt = 1.14f; // 새 게임
     const float QuickSeatAt = 0.13f, QuickEnd = 0.42f;  // 불러오기 · 설정
     const float BackEnd = 0.44f, CancelEnd = 0.24f, QuitEnd = 0.62f;
-    const float DiveFrom = 0.08f, DiveTo = 0.4f;        // 발사 뒤 총열을 지나는 동안
-    const float FireEnd = 0.62f;                        // 총구를 빠져나온 고리와 집중선까지 다 사라질 때
+    const float FlashEnd = 0.068f;                      // 발사 뒤 강조 화면 두 장이 끝나고 카드가 나올 때
+    const float DiveFrom = 0.16f, FireEnd = 0.48f;      // 카드 구멍 속으로 들어가기 시작할 때 · 다 지나 컷신만 남을 때
 
     static readonly Shell[] Rounds =
     {
@@ -50,7 +50,7 @@ public class CylinderMenu : MonoBehaviour
     static readonly float[] LevelWidths = { 1f, 1f, 1f, 1.45f };
 
     static readonly Color32[] WhitePink = { White, Pink }, WhiteHotPink = { White, Hot, Pink };
-    static readonly Color32[] WhitePinkHot = { White, Pink, Hot }, WhitePinkWhite = { White, Pink, White };
+    static readonly Color32[] WhiteInkPink = { White, Ink, Pink }, WhitePinkWhite = { White, Pink, White };
     static readonly Color32[] SparkColors = { White, White, Pink, Hot }, SpinColors = { Pink, White, Hot, Crimson };
     static readonly Color32[] FlightColors = { White, Pink, Ink, White, Wine }, RollColors = { White, Wine, Ink };
     static readonly Color32 DimText = new Color32(255, 227, 235, 255), CardMute = new Color32(227, 213, 218, 255), CardSub = new Color32(122, 102, 109, 255);
@@ -76,7 +76,7 @@ public class CylinderMenu : MonoBehaviour
     PaperCanvas _canvas;
     PaperCanvas Canvas => _canvas ??= new PaperCanvas();
 
-    AudioClip _start, _bullet, _end, _shot;
+    AudioClip _start, _bullet, _end, _shot, _pierce, _dive;
     readonly AudioSource[] _voices = new AudioSource[5];
     int _voice;
 
@@ -88,6 +88,8 @@ public class CylinderMenu : MonoBehaviour
         _bullet = Resources.Load<AudioClip>("Sounds/ReloadBullet");
         _end = Resources.Load<AudioClip>("Sounds/ReloadEnd");
         _shot = Resources.Load<AudioClip>("Sounds/RevolverShot");
+        _pierce = Resources.Load<AudioClip>("Sounds/Cards/Card_Pierce_1");
+        _dive = Resources.Load<AudioClip>("Sounds/Cards/Card_Dive_1");
         for (int i = 0; i < _voices.Length; i++)
         {
             _voices[i] = gameObject.AddComponent<AudioSource>();
@@ -278,6 +280,8 @@ public class CylinderMenu : MonoBehaviour
                 }
                 // 섬광이 화면을 덮은 다음 프레임에 장면을 바꿈
                 if (Due(5, FireAt + 0.016f)) onNewGame?.Invoke();
+                if (Due(6, FireAt + FlashEnd)) Play(_pierce, 0f, 0.9f);          // 총알이 카드를 뚫음
+                if (Due(7, FireAt + DiveFrom)) Play(_dive, 0f, 0.9f);       // 구멍 속으로 빨려 들어가는 바람. 구멍 테두리가 화면을 벗어날 때 가장 셈
                 break;
             case Phase.Quick:
                 if (Due(0, QuickSeatAt)) { Shake(0.5f); Play(_bullet, 0.17f); }
@@ -397,46 +401,30 @@ public class CylinderMenu : MonoBehaviour
         DrawCylinderScene(g, o);
         g.Restore();
         if (o.drop >= 0f) DrawIris(g, o.drop);
-        if (o.fire >= 0f) DrawBarrelExit(g, o.fire);
     }
-
-    Vector2 _muzzle; // 발사한 약실이 화면에 보이는 자리
 
     void DrawCylinderScene(PaperCanvas g, in Pose o)
     {
+        if (o.fire >= FlashEnd)
+        {
+            DrawCardHole(g, o.fire);
+            return;
+        }
         float fire = o.fire, enter = OutBack(Seg(_clock, 0f, 0.5f), 1.1f), roll = o.slide * 140f, spin = o.spin * 1080f;
         float off = 1f - o.close, cx = 878f + 18f * off + o.slide * 1250f + o.kick * 16f, cy = 372f + 14f * off;
         float radius = 478f * (0.93f + 0.07f * Mathf.Min(o.close, 1.1f)) * (1f - o.kick * 0.02f), bore = radius * Chamber;
         float angle = _angle + 30f + o.step + spin + roll - (1f - enter) * 120f;
         var loaded = HoleAt(cx, cy, radius, 270f + o.step + spin + roll);
 
-        // 발사하면 카메라가 잠깐 버티다가 약실을 지나 총열 속으로 빨려 들어감
-        float dive = fire >= 0f ? Seg(fire, DiveFrom, DiveTo) : 0f;
-        float depth = fire >= 0f
-            ? (BarrelEnd - 0.07f) * (0.35f * dive + 0.65f * dive * dive * dive) - 0.05f * Mathf.Sin(Mathf.PI * Seg(fire, 0.03f, 0.12f))
-            : 0f;
-        bool past = depth > 0.93f;
-        float centring = Mathf.Clamp01(depth * 1.5f);
-        _muzzle = new Vector2(Mathf.Lerp(loaded.x, W * 0.5f, centring), Mathf.Lerp(loaded.y, H * 0.5f, centring));
-        float zoom = (1f + 0.035f * o.zoom) / Mathf.Max(0.05f, 1f - depth);
-
-        if (dive < 1f)
-        {
-            if (!past)
-            {
-                g.Save();
-                g.Translate(_muzzle.x, _muzzle.y);
-                if (fire > 0f) g.Rotate(-0.5f * Mathf.Clamp01(depth));
-                g.Scale(zoom, zoom);
-                g.Translate(-loaded.x, -loaded.y);
-                DrawCylinder(g, o, cx, cy, radius, angle, loaded);
-                g.Restore();
-                int flash = Flash(fire);
-                if (flash > 0) g.Focus(_muzzle.x, _muzzle.y, bore * (flash == 1 ? 1.9f : 2.6f), 46, 1f, flash == 1 ? Ink : White, flash * 13);
-            }
-            if (fire >= 0.05f)
-                g.Barrel(_muzzle.x, _muzzle.y, bore * 1.035f, depth, past ? 2400f : bore * zoom * Mathf.Clamp01((fire - 0.05f) / 0.05f), fire * 160f);
-        }
+        float zoom = 1f + 0.035f * o.zoom;
+        g.Save();
+        g.Translate(loaded.x, loaded.y);
+        g.Scale(zoom, zoom);
+        g.Translate(-loaded.x, -loaded.y);
+        DrawCylinder(g, o, cx, cy, radius, angle, loaded);
+        g.Restore();
+        int flash = Flash(fire);
+        if (flash > 0) g.Focus(loaded.x, loaded.y, bore * (flash == 1 ? 1.9f : 2.6f), 46, 1f, flash == 1 ? Ink : White, flash * 13);
         if (fire >= 0f) return;
 
         DrawLeftSide(g, o);
@@ -465,7 +453,7 @@ public class CylinderMenu : MonoBehaviour
     }
 
     /// <summary>발사 직후의 강조 화면: 1 = 흰 바탕에 검정, 2 = 검은 바탕에 빨강. 각각 두 프레임쯤</summary>
-    static int Flash(float fire) => fire < 0f ? 0 : fire < 0.034f ? 1 : fire < 0.068f ? 2 : 0;
+    static int Flash(float fire) => fire < 0f ? 0 : fire < 0.034f ? 1 : fire < FlashEnd ? 2 : 0;
 
     void DrawCylinder(PaperCanvas g, in Pose o, float cx, float cy, float radius, float angle, Vector2 loaded)
     {
@@ -496,34 +484,29 @@ public class CylinderMenu : MonoBehaviour
         if (_phase == Phase.New) g.Ticks(loaded.x, loaded.y, bore * 1.15f, bore * 1.75f, 12, Seg(_t - StopAt, 0f, 0.2f), 11f, WhitePink, 31f);
 
         if (fire < 0.034f) return;
-        // 총구 화염: 바깥부터 연기 → 불꽃 혀 → 충격 고리 → 불티
-        float grow = OutCubic(Mathf.Clamp01((fire - 0.02f) / 0.09f)), thin = 1f - Seg(fire, 0.1f, 0.3f);
-        if (flash != 2)
-        {
-            float s = OutCubic(Seg(fire, 0.05f, 0.4f));
-            for (int i = 0; i < 11; i++)
-            {
-                float a = Mathf.PI * 2f * (i + Rnd(i)) / 11f;
-                g.Puff(loaded.x + Mathf.Cos(a) * bore * (1f + 1.9f * s), loaded.y + Mathf.Sin(a) * bore * (1f + 1.9f * s),
-                    bore * (0.35f + 0.35f * Rnd(i + 6)) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(0.25f + s * 0.75f)), i * 2.1f, i % 3 != 0 ? Wine : Deep);
-            }
-        }
-        g.Tongues(loaded.x, loaded.y, bore * 3.1f * grow, 15, thin * 1.1f, 3f, flash == 2 ? White : Hot);
-        g.Tongues(loaded.x, loaded.y, bore * 2.4f * grow, 13, thin, 9f, flash == 2 ? Red : Pink);
-        g.Tongues(loaded.x, loaded.y, bore * 1.75f * grow, 11, thin * 0.95f, 17f, White);
+        // 총구 화염 (강조 화면 둘째 장에서만): 불꽃 혀 → 충격 고리 → 불티
+        float grow = OutCubic(Mathf.Clamp01((fire - 0.02f) / 0.09f));
+        g.Tongues(loaded.x, loaded.y, bore * 3.1f * grow, 15, 1.1f, 3f, White);
+        g.Tongues(loaded.x, loaded.y, bore * 2.4f * grow, 13, 1f, 9f, Red);
+        g.Tongues(loaded.x, loaded.y, bore * 1.75f * grow, 11, 0.95f, 17f, White);
         g.Shock(loaded.x, loaded.y, bore * 1.2f, radius * 1.25f, Seg(fire, 0.04f, 0.34f), 46f, WhitePinkWhite, 7f);
         g.Sparks(loaded.x, loaded.y, fire - 0.03f, 30, 11f, 2500f, 0.34f, SparkColors, 300f);
     }
 
-    /// <summary>총구를 빠져나오는 순간 흰 고리가 퍼지며 컷신이 열림</summary>
-    void DrawBarrelExit(PaperCanvas g, float fire)
+    /// <summary>총알이 뚫은 큰 A♠ 카드. 스페이드 구멍으로 이미 시작된 컷신이 보이고, 카메라가 그 속으로 들어감</summary>
+    static void DrawCardHole(PaperCanvas g, float fire)
     {
-        float after = fire - DiveTo;
-        if (after < -0.02f) return;
-        float cx = W * 0.5f, cy = H * 0.5f, p = Seg(after, -0.02f, 0.2f);
-        g.Shock(cx, cy, 240f, 1150f, p, 90f, WhitePink, 5f);
-        g.Ticks(cx, cy, 300f, 1050f, 22, Seg(after, -0.02f, 0.18f), 20f, WhitePinkHot, 41f);
-        g.Focus(cx, cy, 340f, 30, (1f - Seg(after, 0f, FireEnd - DiveTo)) * 0.7f, White, 63f);
+        const float cx = W * 0.5f, cy = H * 0.5f;
+        float hit = fire - FlashEnd, p = Seg(fire, DiveFrom, FireEnd);
+        g.Cover(Crimson);
+        g.Focus(cx, cy, 330f, 46, 1f - Seg(fire, 0.2f, 0.4f), Deep, 7f);
+        g.AceHole(cx, cy, -0.05f, Mathf.Pow(24f, p * p * 0.75f + p * 0.25f));
+        if (hit < 0.05f)
+        {
+            g.Burst(cx, cy, 250f + 1500f * hit, 14, 3f, Hot, 0.55f);
+            g.Burst(cx, cy, 170f + 1200f * hit, 12, 8f, White, 0.55f);
+        }
+        g.Chips(cx, cy, hit, 26, 3f, WhiteInkPink, 1500f);
     }
 
     void DrawLeftSide(PaperCanvas g, in Pose o)

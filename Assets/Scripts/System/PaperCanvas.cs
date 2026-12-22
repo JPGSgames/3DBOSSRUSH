@@ -143,13 +143,18 @@ public sealed partial class PaperCanvas
     public const float SuitMargin = 1.2f;
 
     /// <summary>카드 무늬 하나를 흰 그림으로 구움 (다른 UI가 GUI.color로 색을 입혀 씀)</summary>
-    public static Texture2D BakeSuit(Suit suit)
+    public static Texture2D BakeSuit(Suit suit) => Bake((g, size) => g.DrawSuit(suit, W * 0.5f, H * 0.5f, size, White));
+
+    /// <summary>속성 무늬 하나를 흰 그림으로 구움 (속성 탄환 카드)</summary>
+    public static Texture2D BakeElement(Element element) => Bake((g, size) => g.DrawElement(element, W * 0.5f, H * 0.5f, size, White));
+
+    static Texture2D Bake(System.Action<PaperCanvas, float> draw)
     {
         const int size = 128;
         var canvas = new PaperCanvas();
         if (!canvas.Ready) return null;
         canvas.Begin(size, size);
-        canvas.DrawSuit(suit, W * 0.5f, H * 0.5f, size / SuitMargin / canvas.Unit, White);
+        draw(canvas, size / SuitMargin / canvas.Unit);
         canvas.End();
 
         var old = RenderTexture.active;
@@ -253,13 +258,19 @@ public sealed partial class PaperCanvas
         if (_count < _path.Length) _path[_count++] = new Vector2(x, y);
     }
 
+    /// <summary>곡선을 몇 조각으로 나눌지. 화면에서 길수록 잘게 (크게 확대한 무늬가 각져 보이지 않게)</summary>
+    int Steps(float length, int least) =>
+        Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(length * Mathf.Sqrt(Mathf.Abs(_m.a * _m.d - _m.b * _m.c)))), least, 48);
+
     /// <summary>2차 곡선</summary>
     public void Curve(float cx, float cy, float x, float y)
     {
         var from = _path[_count - 1];
-        for (int i = 1; i <= 8; i++)
+        Vector2 c = new Vector2(cx, cy), end = new Vector2(x, y);
+        int n = Steps((c - from).magnitude + (end - c).magnitude, 8);
+        for (int i = 1; i <= n; i++)
         {
-            float t = i / 8f, u = 1f - t;
+            float t = i / (float)n, u = 1f - t;
             To(u * u * from.x + 2f * u * t * cx + t * t * x, u * u * from.y + 2f * u * t * cy + t * t * y);
         }
     }
@@ -268,9 +279,11 @@ public sealed partial class PaperCanvas
     public void Curve(float ax, float ay, float bx, float by, float x, float y)
     {
         var from = _path[_count - 1];
-        for (int i = 1; i <= 12; i++)
+        Vector2 a = new Vector2(ax, ay), b = new Vector2(bx, by), end = new Vector2(x, y);
+        int n = Steps((a - from).magnitude + (b - a).magnitude + (end - b).magnitude, 12);
+        for (int i = 1; i <= n; i++)
         {
-            float t = i / 12f, u = 1f - t, p = u * u * u, q = 3f * u * u * t, r = 3f * u * t * t, s = t * t * t;
+            float t = i / (float)n, u = 1f - t, p = u * u * u, q = 3f * u * u * t, r = 3f * u * t * t, s = t * t * t;
             To(p * from.x + q * ax + r * bx + s * x, p * from.y + q * ay + r * by + s * y);
         }
     }

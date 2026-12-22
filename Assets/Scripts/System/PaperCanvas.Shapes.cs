@@ -121,8 +121,8 @@ public sealed partial class PaperCanvas
 
     public enum Suit { Spade, Heart, Club, Diamond }
 
-    /// <summary>카드 무늬. C의 총에 새겨진 모양처럼 끝이 길고 발이 떨어져 있음</summary>
-    public void DrawSuit(Suit suit, float x, float y, float size, Color32 color)
+    /// <summary>카드 무늬. C의 총에 새겨진 모양처럼 끝이 길고 발이 떨어져 있음. cut이면 스페이드 · 하트 모양의 구멍을 뚫음</summary>
+    public void DrawSuit(Suit suit, float x, float y, float size, Color32 color, bool cut = false)
     {
         Save();
         Translate(x, y);
@@ -154,7 +154,7 @@ public sealed partial class PaperCanvas
             Curve(42f, Y(38f), 12f, Y(42f), 0f, Y(20f));
             Curve(-12f, Y(42f), -42f, Y(38f), -42f, Y(14f));
             Curve(-42f, Y(-12f), -8f, Y(-26f), 0f, Y(-54f));
-            FillFrom(0f, Y(8f), color);
+            FillFrom(0f, Y(8f), color, cut);
         }
         if (suit == Suit.Spade || suit == Suit.Club)
         {
@@ -163,7 +163,70 @@ public sealed partial class PaperCanvas
             Curve(3f, 42f, 20f, 52f);
             To(-20f, 52f);
             Curve(-3f, 42f, 0f, 16f);
-            FillFrom(0f, 48f, color);
+            FillFrom(0f, 48f, color, cut);
+        }
+        Restore();
+    }
+
+    /// <summary>속성 무늬: 불꽃 · 얼음 결정 · 물방울 · 바람 줄기 · 돌</summary>
+    public void DrawElement(Element element, float x, float y, float size, Color32 color)
+    {
+        Save();
+        Translate(x, y);
+        Scale(size / 100f, size / 100f);
+        switch (element)
+        {
+            case Element.Fire:
+                Path();
+                To(4f, -54f);
+                Curve(10f, -28f, 40f, -16f, 38f, 16f);
+                Curve(36f, 40f, 18f, 52f, 0f, 52f);
+                Curve(-20f, 52f, -38f, 38f, -36f, 12f);
+                Curve(-34f, -6f, -22f, -12f, -20f, -28f);
+                Curve(-12f, -22f, -8f, -14f, -8f, -6f);
+                Curve(2f, -18f, 8f, -34f, 4f, -54f);
+                FillFrom(0f, 18f, color);
+                break;
+            case Element.Ice:
+                for (int i = 0; i < 6; i++)
+                {
+                    float a = i * Mathf.PI / 3f, n = a + Mathf.PI / 6f, m = a - Mathf.PI / 6f;
+                    Path();
+                    To(Mathf.Sin(m) * 20f, -Mathf.Cos(m) * 20f);
+                    To(Mathf.Sin(a) * 54f, -Mathf.Cos(a) * 54f);
+                    To(Mathf.Sin(n) * 20f, -Mathf.Cos(n) * 20f);
+                    FillFrom(0f, 0f, color);
+                }
+                break;
+            case Element.Water:
+                Path();
+                To(0f, -54f);
+                Curve(12f, -26f, 36f, -6f, 36f, 18f);
+                Curve(36f, 40f, 18f, 52f, 0f, 52f);
+                Curve(-18f, 52f, -36f, 40f, -36f, 18f);
+                Curve(-36f, -6f, -12f, -26f, 0f, -54f);
+                FillFrom(0f, 16f, color);
+                break;
+            case Element.Wind:
+                for (int i = 0; i < 3; i++)
+                {
+                    float wy = -26f + i * 27f, end = i == 1 ? 50f : 34f;
+                    Path();
+                    To(-48f + i * 8f, wy + 5f);
+                    Curve(-6f, wy - 15f, end, wy - 9f);
+                    Curve(-2f, wy + 1f, -48f + i * 8f, wy + 5f);
+                    FillFrom(-4f, wy - 5f, color);
+                }
+                break;
+            default:
+                // 금 간 돌: 큰 조각과 작은 조각 둘
+                Path();
+                To(-46f, 26f); To(-34f, -18f); To(-2f, -44f); To(12f, -14f); To(0f, 40f); To(-28f, 44f);
+                FillFrom(-16f, 4f, color);
+                Path();
+                To(12f, 38f); To(22f, -10f); To(40f, -2f); To(48f, 26f); To(34f, 42f);
+                FillFrom(30f, 20f, color);
+                break;
         }
         Restore();
     }
@@ -448,19 +511,6 @@ public sealed partial class PaperCanvas
         }
     }
 
-    /// <summary>오려 낸 연기 덩이</summary>
-    public void Puff(float x, float y, float r, float seed, Color32 color)
-    {
-        if (r <= 1f) return;
-        Path();
-        for (int i = 0; i < 28; i++)
-        {
-            float a = Tau * i / 28f, q = r * (0.82f + 0.2f * Mathf.Abs(Sin(a * 2.5f + seed)));
-            To(x + Cos(a) * q, y + Sin(a) * q);
-        }
-        FillFrom(x, y, color);
-    }
-
     /// <summary>날아가며 떨어지는 불티. 시간이 지나면 뒤쪽 색으로 식음</summary>
     public void Sparks(float x, float y, float t, int count, float seed, float speed, float life, Color32[] colors, float gravity)
     {
@@ -513,50 +563,5 @@ public sealed partial class PaperCanvas
             }
             FillStrip(7, color);
         }
-    }
-
-    // ───────────────────────── 총열 ─────────────────────────
-
-    /// <summary>총열 끝(총구)까지의 깊이. 실린더가 깊이 1에 있음</summary>
-    public const float BarrelEnd = 2.5f;
-
-    /// <summary>
-    /// 어두운 강철 총열 속. 거의 곧게 뻗은 가는 강선이 돌고, 흰 줄이 빠르게 스쳐 지나감.
-    /// depth는 카메라가 들어간 깊이, 끝의 구멍으로 게임 화면이 보임. clip보다 바깥은 그리지 않음.
-    /// </summary>
-    public void Barrel(float x, float y, float bore, float depth, float clip, float twist)
-    {
-        clip = Mathf.Min(clip, 2400f);
-        float R(float d) => Mathf.Min(clip, bore / Mathf.Max(0.02f, d - depth));
-        float near = Mathf.Max(1f, depth + 0.04f);
-        var steel = new Color32(30, 14, 22, 255);
-        const int rings = 12;
-        for (int i = 0; i < rings; i++)
-        {
-            float a = 1f + (BarrelEnd - 1f) * i / rings, b = 1f + (BarrelEnd - 1f) * (i + 1) / rings;
-            if (b >= near) Disc(x, y, R(Mathf.Max(a, near)), i % 2 == 0 ? Ink : steel);
-        }
-        // 강선: 거의 곧게 뻗은 가는 선 여섯 줄 (소용돌이로 보이지 않게)
-        for (int k = 0; k < 6; k++)
-        {
-            for (int j = 0; j <= 16; j++)
-            {
-                float d = Mathf.Lerp(near, BarrelEnd, j / 16f), q = R(d), t = (k * 60f + d * 28f + twist) * Mathf.Deg2Rad, w = 0.03f;
-                _left[j] = new Vector2(x + Cos(t - w) * q, y + Sin(t - w) * q);
-                _right[j] = new Vector2(x + Cos(t + w) * q, y + Sin(t + w) * q);
-            }
-            FillStrip(17, k % 2 == 0 ? Hot : Wine);
-        }
-        // 빠르게 스쳐 가는 흰 줄
-        for (int i = 0; i < 18; i++)
-        {
-            float u = Mathf.Repeat(Rnd(i + 5f) - depth * 1.7f, 1f), d = Mathf.Lerp(near, BarrelEnd, u);
-            if (d < near + 0.02f) continue;
-            float a = Tau * Rnd(i + 31f), r0 = R(d), r1 = R(Mathf.Min(BarrelEnd, d + 0.18f));
-            Line(x + Cos(a) * r0, y + Sin(a) * r0, x + Cos(a) * r1, y + Sin(a) * r1, Mathf.Max(2f, r1 * 0.05f), i % 3 == 0 ? Pink : White, i);
-        }
-        float end = R(BarrelEnd);
-        Ring(x, y, Mathf.Min(clip, end * 1.04f), Mathf.Max(3f, end * 0.06f), White);
-        Hole(x, y, end);
     }
 }
