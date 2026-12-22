@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// 플레이어(PlayerVitals)와 보스(BossTarget)가 같이 쓰는 체력 막대 그림. OnGUI 안에서 부릅니다.
-/// 리볼버 스타일(UiTheme): 모서리가 둥근 얇은 막대, 가는 테두리, 잃은 만큼이 잠깐 남았다가 따라 줄어듦.
+/// 트럼프 카드 스타일(UiTheme): 먹색 판에 얹은 둥근 막대, 잃은 만큼이 잠깐 남았다가 따라 줄어듦.
 /// 플레이어는 흰 막대 + 붉은 잔상(위험하면 막대가 붉게 뜀), 보스는 붉은 막대 + 흰 잔상 + 10칸 눈금.
 /// 맞으면 하얗게 번쩍이며 흔들립니다. 색과 크기는 모두 임시 값입니다.
 /// </summary>
@@ -57,7 +57,7 @@ public static class HealthBar
             float red = look.danger ? 0.55f + 0.45f * look.beat : 0f;
             top = Color.Lerp(UiTheme.Text, BossTop, red);
             bottom = Color.Lerp(PlayerBottom, BossBottom, red);
-            trail = UiTheme.Danger;
+            trail = look.danger ? UiTheme.Text : UiTheme.Danger;   // 위험하면 막대가 붉어지므로 잔상은 흰색
         }
         float white = look.flash * 0.85f;
         top = Color.Lerp(top, Color.white, white);
@@ -73,12 +73,12 @@ public static class HealthBar
             fillBottom = bottom,
             trailColor = trail,
             ticks = boss ? 10f : 0f,
-            frame = true,
+            slab = boss ? 0f : 8f,
             alpha = look.alpha,
         });
 
         // 위험할 때 테두리도 붉게 뜀
         if (look.danger && look.beat > 0.01f)
-            UiTheme.CardOutline(UiTheme.Grow(bar, 3f * scale), UiTheme.Fade(UiTheme.Danger, look.alpha * look.beat), Mathf.Max(1f, 1.5f * scale), 4f * scale);
+            UiTheme.CardOutline(UiTheme.Grow(bar, (boss ? 3f : 8f) * scale), UiTheme.Fade(UiTheme.Danger, look.alpha * look.beat), Mathf.Max(1f, 1.5f * scale), 4f * scale);
     }
 }

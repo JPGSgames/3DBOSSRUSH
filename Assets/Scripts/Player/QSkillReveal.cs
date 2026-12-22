@@ -242,7 +242,7 @@ public class QSkillReveal : MonoBehaviour
             g.Shock(x, y, discR * 1.4f, discR * 3.6f, Seg(t, land, land + 0.35f), 8f, FlashColors, _seed + 7f);
             g.Ticks(cx, cy + R + 12f, 10f, 56f, 7, Seg(t, land, land + 0.3f), 6f, FlashColors, _seed + 9f);
             g.Alpha = 1f - Seg(t, leaveFrom, leaveFrom + 0.15f);
-            DrawLabel(g, cx, cy + R + 66f, 22f, OutBack(Seg(t, land + 0.06f, land + 0.22f), 1.4f));
+            DrawLabel(g, cx, cy + R + 66f, 22f, OutCubic(Seg(t, land + 0.06f, land + 0.22f)));
         }
         g.Alpha = 1f;
     }

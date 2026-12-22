@@ -68,8 +68,7 @@ public class BossTarget : MonoBehaviour
     [System.NonSerialized] public float stunShare = -1f;
     /// <summary>기절 중 (게이지가 남은 기절 시간을 보여 줌)</summary>
     [System.NonSerialized] public bool stunned;
-    /// <summary>공격이 막힌 마지막 시각 (안내 문구용)</summary>
-    public float BlockedAt { get; private set; } = -100f;
+    float _blockedAt = -100f;   // 체력 피해 없이 막힌 마지막 시각
 
     /// <summary>피해를 받음 (공격이 날아간 수평 방향)</summary>
     public event System.Action<Vector3> Damaged;
@@ -111,6 +110,7 @@ public class BossTarget : MonoBehaviour
     float _shownHealth;   // 체력바의 줄어드는 잔상
     float _trailWait;     // 잔상이 줄기 시작할 때까지 남은 시간
     float _barFlash;      // 맞은 직후 막대가 번쩍이는 정도
+    float _stunFlash, _lastStun;   // 몸을 맞혀 기절 게이지가 찬 순간 번쩍이는 정도
     float _beat;          // 위험할 때 박동의 위상
     float _barFade = 1f;  // 쓰러지면 체력바가 사라짐
 
@@ -188,13 +188,12 @@ public class BossTarget : MonoBehaviour
     }
 
 
-    /// <summary>몸샷: 맞은 반응(번쩍임 · 흔들림)과 기절 게이지는 있고 체력 피해만 없음</summary>
+    /// <summary>몸샷: 움찔하고 기절 게이지는 차지만 체력 피해는 없음. 몸이 붉게 물드는 것은 피해가 들어갔을 때만</summary>
     public void Graze(int stunDamage, Vector3 hitDirection)
     {
         if (IsDead) return;
         Struck?.Invoke(Mathf.Max(1, Mathf.RoundToInt(stunDamage * Difficulty.BodyStunScale)));
-        BlockedAt = Time.time;
-        Flash();
+        _blockedAt = Time.time;
         hitDirection.y = 0f;
         Damaged?.Invoke(hitDirection.normalized);
         if (!useBodyTilt) return;
@@ -219,7 +218,7 @@ public class BossTarget : MonoBehaviour
             float scale = damageGate(part);
             if (scale <= 0f)
             {
-                BlockedAt = Time.time;
+                _blockedAt = Time.time;
                 return false;
             }
             damage = Mathf.Max(1, Mathf.RoundToInt(damage * scale));
@@ -308,6 +307,9 @@ public class BossTarget : MonoBehaviour
         UpdateDrops();
         if (_flashing && Time.time >= _flashUntil) EndFlash();
         _barFlash = Mathf.MoveTowards(_barFlash, 0f, Time.deltaTime / 0.45f);
+        // 체력은 안 깎여도 기절 게이지는 찼다는 걸 보여 줌
+        _stunFlash = !stunned && stunShare > _lastStun + 1e-4f && Time.time - _blockedAt < 0.2f ? 1f : Mathf.MoveTowards(_stunFlash, 0f, Time.deltaTime / 0.35f);
+        _lastStun = stunShare;
         _beat = Mathf.Repeat(_beat + Time.deltaTime * HealthBar.BeatRate((float)Health / maxHealth, DangerShare), 1f);
         if (_trailWait > 0f) _trailWait -= Time.deltaTime;
         else _shownHealth = Mathf.MoveTowards(_shownHealth, Health, maxHealth * 0.5f * Time.deltaTime);
@@ -361,8 +363,12 @@ public class BossTarget : MonoBehaviour
 
     // ───────────────────────── 색 ─────────────────────────
 
+    /// <summary>맞은 순간 몸을 한 색으로 물들일지. 저격 한 발 동안만 끔 (PlayerGun.FireSniper)</summary>
+    [System.NonSerialized] public bool tintOnHit = true;
+
     void Flash()
     {
+        if (!tintOnHit) return;
         if (!_flashing)
         {
             // 캡슐뿐 아니라 자식(나중에 넣을 모델)까지 모두 빨갛게
@@ -399,14 +405,16 @@ public class BossTarget : MonoBehaviour
         if (alpha <= 0f) return;
 
         float scale = Screen.height / 720f;
-        float width = Mathf.Min(620f * scale, Screen.width * 0.7f);
-        var bar = new Rect((Screen.width - width) / 2f, 56f * scale, width, 12f * scale);
-
-        // 이름: 막대 왼쪽 위에 붉은 마름모와 함께
-        var nameStyle = UiTheme.Style(UiTheme.Face.Black, 20f * scale, TextAnchor.LowerLeft);
-        UiTheme.Diamond(new Vector2(bar.x + 14f * scale, bar.y - 18f * scale), 9f * scale, UiTheme.Fade(UiTheme.Danger, alpha));
-        UiTheme.Label(new Rect(bar.x + 28f * scale, bar.y - 40f * scale, bar.width, 32f * scale), bossName, nameStyle,
-            UiTheme.Fade(UiTheme.Text, alpha), 0.7f, 1.5f * scale);
+        float width = Mathf.Min(640f * scale, Screen.width * 0.7f);
+        // 옆으로 긴 검은 스페이드 카드. 윗줄에 이름과 기절 게이지, 아랫줄에 체력
+        var plate = new Rect((Screen.width - width) / 2f, 22f * scale, width, 56f * scale);
+        UiTheme.Card(new Rect(plate.x + 4f * scale, plate.y + 5f * scale, plate.width, plate.height), UiTheme.Fade(UiTheme.Crimson, alpha), 10f * scale);
+        UiTheme.Card(plate, UiTheme.Fade(UiTheme.Ink, alpha), 10f * scale);
+        UiTheme.DrawSuit(PaperCanvas.Suit.Spade, new Vector2(plate.x + 26f * scale, plate.y + 20f * scale), 20f * scale, UiTheme.Fade(UiTheme.Text, alpha));
+        UiTheme.DrawSuit(PaperCanvas.Suit.Spade, new Vector2(plate.xMax - 22f * scale, plate.y + 38f * scale), 14f * scale, UiTheme.Fade(UiTheme.CardSub, alpha), true);
+        UiTheme.Label(new Rect(plate.x + 44f * scale, plate.y + 6f * scale, plate.width, 28f * scale), bossName,
+            UiTheme.Style(UiTheme.Face.Black, 18f * scale, TextAnchor.MiddleLeft), UiTheme.Fade(UiTheme.Text, alpha), 0f);
+        var bar = new Rect(plate.x + 18f * scale, plate.y + 36f * scale, plate.width - 60f * scale, 10f * scale);
 
         // 플레이어 막대와 같은 그림(붉은 막대 + 눈금). 다만 길이는 늘 실제 체력 그대로
         float share = (float)Health / maxHealth;
@@ -423,16 +431,18 @@ public class BossTarget : MonoBehaviour
             dead = IsDead,
             alpha = alpha,
         }, true);
-        DrawStun(bar, scale, alpha);
+        DrawStun(plate, scale, alpha);
     }
 
-    // 체력바 바로 아래 가는 분홍 기절 게이지. 기절하면 남은 시간이 줄어들며 게이지 오른쪽에 "기절!"
-    void DrawStun(Rect bar, float scale, float alpha)
+    // 카드 윗줄 오른쪽의 가는 분홍 기절 게이지. 왼쪽의 별이 표시이고, 몸을 맞혀 게이지가 차면 같이 번쩍임.
+    // 기절하면 남은 시간이 줄어들며 별이 커져서 돌고 깜빡임
+    void DrawStun(Rect plate, float scale, float alpha)
     {
         if (stunShare < 0f || IsDead) return;
-        var rect = new Rect(bar.x + 4f * scale, bar.yMax + 9f * scale, bar.width * 0.62f, 4f * scale);
+        var rect = new Rect(plate.xMax - 200f * scale, plate.y + 17f * scale, 158f * scale, 6f * scale);
         float pulse = stunned ? 0.7f + 0.3f * Mathf.Sin(Time.time * 12f) : 1f;
-        Color color = stunned ? Color.Lerp(UiTheme.Accent, Color.white, 1f - pulse) : UiTheme.Accent;
+        Color color = Color.Lerp(UiTheme.Accent, Color.white, stunned ? 1f - pulse : _stunFlash);
+        if (_stunFlash > 0f) UiTheme.Card(UiTheme.Grow(rect, 3f * scale * _stunFlash), UiTheme.Fade(UiTheme.Accent, alpha * _stunFlash), 4f * scale);
         UiTheme.Bar(rect, scale, new UiTheme.BarLook
         {
             fill = Mathf.Clamp01(stunShare),
@@ -440,10 +450,13 @@ public class BossTarget : MonoBehaviour
             fillBottom = color,
             alpha = alpha,
         });
-        if (!stunned) return;
-        var style = UiTheme.Style(UiTheme.Face.Black, 16f * scale, TextAnchor.MiddleLeft);
-        UiTheme.Label(new Rect(rect.xMax + 12f * scale, rect.center.y - 12f * scale, 120f * scale, 24f * scale), "기절!", style,
-            UiTheme.Fade(color, alpha), 0.7f, 1.5f * scale);
+        float size = (stunned ? 24f : 14f + 7f * _stunFlash) * scale;
+        var star = new Vector2(rect.x - 14f * scale, rect.center.y);
+        var old = GUI.matrix;
+        if (stunned) GUIUtility.RotateAroundPivot(Time.time * 140f % 360f, star);
+        UiTheme.Draw(new Rect(star.x - size * 0.5f, star.y - size * 0.5f, size, size), UiTheme.Star,
+            UiTheme.Fade(stunned ? color : Color.Lerp(UiTheme.Muted, Color.white, _stunFlash), alpha));
+        GUI.matrix = old;
     }
 
     void OnDrawGizmos()
