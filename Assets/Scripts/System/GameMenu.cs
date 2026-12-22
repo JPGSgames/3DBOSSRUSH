@@ -19,8 +19,14 @@ public class GameMenu : MonoBehaviour
     ResultScreen _result;    // 보스를 잡았을 때 · 쓰러졌을 때의 결과 연출과 통계
     bool _mainSettings;      // 메인메뉴에서 설정을 연 상태
     SlotMode _slotMode;      // 슬롯 선택 화면
-    int _overwriteSlot = -1; // 덮어쓰기 확인 중인 슬롯
+    int _pickedSlot = -1;    // 저장할 이름을 정하는 중인 슬롯 (이미 저장이 있으면 덮어쓰기 확인도 같이)
+    string _saveTitle = "";  // 그 슬롯에 붙일 이름
+    bool _focusTitle;        // 이름 칸을 막 열었음: 바로 글자를 칠 수 있게 입력 칸을 고름
+    float _restartAskedAt = -10f; // 일시정지의 "다시 시작"을 한 번 누른 때 (잠깐 안에 한 번 더 누르면 처음부터)
+    const float RestartConfirmTime = 3f;
+    const string SaveTitleControl = "saveTitle", AutoSaveNameControl = "autoSaveName";
     readonly string[] _slotStates = new string[SaveSystem.ManualSlotCount + 1];
+    readonly string[] _slotTitles = new string[SaveSystem.ManualSlotCount + 1];
 
     SimplePlayerMover _player;
     PlayerVitals _vitals;
@@ -49,7 +55,7 @@ public class GameMenu : MonoBehaviour
         { "F", "머리 위에서 총구 대고 연사" },
         { "ESC", "메뉴 열기 / 닫기" },
     };
-    const float KeyRow = 24f; // 한 줄 높이. 메인메뉴 설정 판(500)에서 12줄이 "뒤로" 버튼과 겹치지 않는 값
+    const float KeyRow = 24f; // 한 줄 높이. 메인메뉴 설정 판(SettingsPanelHeight)에서 12줄이 "뒤로" 버튼과 겹치지 않는 값
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -122,7 +128,9 @@ public class GameMenu : MonoBehaviour
         Time.timeScale = IsOpen ? 0f : 1f;
         _mainSettings = false;
         _slotMode = SlotMode.None;
-        _overwriteSlot = -1;
+        _pickedSlot = -1;
+        _restartAskedAt = -10f;
+        GUIUtility.keyboardControl = 0; // 닫힌 화면의 글자 칸에 입력이 남지 않게
         RenderBudget.HideWorld(MainCamera, screen == Screen_.Main);
         if (screen == Screen_.Main) _cylinder.Show();
         else if (screen == Screen_.Playing) _cylinder.Hide(); // 컷신으로 넘어갈 때는 발사 연출이 위에 남아 있다가 스스로 꺼짐
@@ -177,7 +185,7 @@ public class GameMenu : MonoBehaviour
             else if (_slotMode != SlotMode.None)
             {
                 // 슬롯 화면에서는 한 단계 뒤로
-                if (_overwriteSlot >= 0) _overwriteSlot = -1;
+                if (_pickedSlot >= 0) _pickedSlot = -1;
                 else _slotMode = SlotMode.None;
             }
             else if (_screen == Screen_.Playing)
@@ -292,21 +300,34 @@ public class GameMenu : MonoBehaviour
     void AutoSaveNow()
     {
         _autoSaveTimer = 0f;
-        Show(SaveSystem.Write(SaveSystem.AutoSlot, Capture()) ? "자동 저장됨" : "자동 저장에 실패했습니다");
+        var data = Capture();
+        data.title = GameSettings.AutoSaveName.Trim(); // 설정에서 정한 이름 (비어 있으면 "자동 저장")
+        Show(SaveSystem.Write(SaveSystem.AutoSlot, data) ? "자동 저장됨" : "자동 저장에 실패했습니다");
     }
 
     void SaveToSlot(int slot)
     {
-        bool ok = SaveSystem.Write(slot, Capture());
-        Show(ok ? $"{SaveSystem.NameOf(slot)}에 저장했습니다" : "저장에 실패했습니다");
-        _overwriteSlot = -1;
+        var data = Capture();
+        data.title = _saveTitle.Trim();
+        bool ok = SaveSystem.Write(slot, data);
+        Show(ok ? $"{SaveSystem.TitleOf(slot, data)}에 저장했습니다" : "저장에 실패했습니다");
+        _pickedSlot = -1;
         RefreshSlotStates();
+    }
+
+    /// <summary>저장할 슬롯을 고름: 이름을 정하는 단계로 (이미 저장이 있으면 그 이름을 그대로 채워 둠)</summary>
+    void PickSlot(int slot)
+    {
+        _pickedSlot = slot;
+        var data = SaveSystem.Has(slot) ? SaveSystem.Read(slot) : null;
+        _saveTitle = data != null && data.title != null ? data.title.Trim() : "";
+        _focusTitle = true;
     }
 
     void OpenSlots(SlotMode mode)
     {
         _slotMode = mode;
-        _overwriteSlot = -1;
+        _pickedSlot = -1;
         RefreshSlotStates();
     }
 
@@ -315,13 +336,15 @@ public class GameMenu : MonoBehaviour
     {
         for (int i = 0; i < _slotStates.Length; i++)
         {
-            string state = "비어 있음";
+            string state = "비어 있음", title = SaveSystem.NameOf(i);
             if (SaveSystem.Has(i))
             {
                 var data = SaveSystem.Read(i);
-                state = data != null ? data.savedAt : "손상된 파일";
+                state = data != null ? SaveSystem.DetailOf(data) : "손상된 파일"; // 난이도와 저장한 때
+                title = SaveSystem.TitleOf(i, data);
             }
             _slotStates[i] = state;
+            _slotTitles[i] = title;
         }
     }
 
@@ -344,7 +367,7 @@ public class GameMenu : MonoBehaviour
             _cylinder.Locked = false;
             SetScreen(Screen_.Playing);
             if (_camera) _camera.SnapToTarget();
-            Show($"{SaveSystem.NameOf(slot)} 불러오기 완료");
+            Show($"{SaveSystem.TitleOf(slot, data)} 불러오기 완료");
         });
     }
 
@@ -423,7 +446,7 @@ public class GameMenu : MonoBehaviour
     // GUI.matrix로 통째로 키우면 글자가 흐려지므로, 글자 크기와 칸 크기를 직접 키움.
 
     float _s = -1f;          // 지금 화면 배율 (1280×720 = 1)
-    GUIStyle _label, _small, _dim, _value, _cell, _sliderTrack, _sliderThumb;
+    GUIStyle _label, _small, _dim, _value, _cell, _sliderTrack, _sliderThumb, _field;
 
     float S(float v) => v * _s;
 
@@ -442,6 +465,13 @@ public class GameMenu : MonoBehaviour
         _value = new GUIStyle(UiTheme.Style(UiTheme.Face.Display, S(17f), TextAnchor.MiddleRight));
         _value.normal.textColor = UiTheme.Ink;
         _cell = new GUIStyle { margin = new RectOffset(Mathf.RoundToInt(S(5f)), Mathf.RoundToInt(S(5f)), Mathf.RoundToInt(S(4f)), Mathf.RoundToInt(S(4f))) };
+        // 글자 입력 칸: 바탕은 TextBox에서 직접 그리고, 글자만 먹색으로
+        _field = new GUIStyle(UiTheme.Style(UiTheme.Face.Bold, S(18f), TextAnchor.MiddleLeft))
+        {
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(Mathf.RoundToInt(S(14f)), Mathf.RoundToInt(S(14f)), 0, 0),
+        };
+        _field.normal.textColor = _field.hover.textColor = _field.focused.textColor = _field.active.textColor = UiTheme.Ink;
 
         // 슬라이더의 줄과 ♦ 손잡이는 Slider에서 직접 그림
         _sliderTrack = new GUIStyle { fixedHeight = S(24f) };
@@ -523,7 +553,9 @@ public class GameMenu : MonoBehaviour
     }
 
     // 판 높이를 내용에 맞춰 빈 공간이 생기지 않게 함
-    float SlotPanelHeight() => _overwriteSlot >= 0 ? 236f : _slotMode == SlotMode.Save ? 430f : 484f;
+    float SlotPanelHeight() => _pickedSlot >= 0 ? 300f : _slotMode == SlotMode.Save ? 430f : 484f;
+    // 설정 판 높이 (왼쪽 단에 "자동 저장 이름" 줄이 들어가도 "뒤로" 버튼과 겹치지 않는 값)
+    const float SettingsPanelHeight = 540f;
 
     /// <summary>메인메뉴의 불러오기 · 설정 판. 실린더가 굴러 나간 자리로 카드가 미끄러져 들어옴</summary>
     void DrawMainPanel(float w, float h)
@@ -534,7 +566,7 @@ public class GameMenu : MonoBehaviour
         // 들어오고 나가는 동안에는 눌리지 않게
         if (!_cylinder.PanelOpen && (Event.current.isMouse || Event.current.isKey || Event.current.type == EventType.ScrollWheel)) return;
 
-        var size = slots ? new Vector2(560f, SlotPanelHeight()) : new Vector2(940f, 500f);
+        var size = slots ? new Vector2(560f, SlotPanelHeight()) : new Vector2(940f, SettingsPanelHeight);
         if (share < 1f && Event.current.type == EventType.Repaint)
         {
             // 뒤따라 들어와 그림자 자리에 겹치는 카드 두 장
@@ -599,7 +631,7 @@ public class GameMenu : MonoBehaviour
         }
 
         // 왼쪽: 게임 메뉴, 가운데와 오른쪽: 설정
-        GUILayout.BeginArea(TitledPanel(w, h, "일시정지", 1170, 500, PaperCanvas.Suit.Spade, UiTheme.Crimson));
+        GUILayout.BeginArea(TitledPanel(w, h, "일시정지", 1170, SettingsPanelHeight, PaperCanvas.Suit.Spade, UiTheme.Crimson));
         GUILayout.BeginHorizontal();
         DrawPauseActions();
         VerticalDivider();
@@ -615,6 +647,18 @@ public class GameMenu : MonoBehaviour
         {
             GameSettings.Save();
             SetScreen(Screen_.Playing);
+        }
+        // 다시 시작: 쓰러졌을 때의 "다시 하기"와 같음 (처음 상태로, 연출 없이). 잘못 눌러 진행을 잃지 않게 한 번 더 눌러야 함
+        bool asking = Time.unscaledTime - _restartAskedAt < RestartConfirmTime;
+        if (Button(asking ? "한 번 더 눌러 확인" : "다시 시작", 52f, asking ? UiTheme.ButtonKind.Primary : UiTheme.ButtonKind.Normal))
+        {
+            if (!asking) _restartAskedAt = Time.unscaledTime;
+            else
+            {
+                GameSettings.Save();
+                Retry();
+                Show("처음부터 다시 시작합니다");
+            }
         }
         if (Button("저장하기", 52f)) OpenSlots(SlotMode.Save);
         GUI.enabled = SaveSystem.HasAny;
@@ -637,20 +681,38 @@ public class GameMenu : MonoBehaviour
     void DrawSlots()
     {
         bool saving = _slotMode == SlotMode.Save;
-        Header(saving ? "저장할 슬롯을 선택하세요" : "불러올 슬롯을 선택하세요");
 
-        if (_overwriteSlot >= 0)
+        if (_pickedSlot >= 0)
         {
-            GUILayout.Label($"{SaveSystem.NameOf(_overwriteSlot)}    {_slotStates[_overwriteSlot]}\n이 슬롯을 덮어쓸까요?", _label);
+            // 이름 정하기 (+ 이미 저장이 있으면 덮어쓰기 확인). Enter = 저장
+            bool exists = SaveSystem.Has(_pickedSlot);
+            Header("저장 이름을 정하세요");
+            GUILayout.Label(exists
+                ? $"{_slotTitles[_pickedSlot]}    {_slotStates[_pickedSlot]}\n이 슬롯을 덮어씁니다."
+                : $"{SaveSystem.NameOf(_pickedSlot)}에 새로 저장합니다.", _label);
+            GUILayout.Space(S(8f));
+            var e = Event.current;
+            bool enter = e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
+                && GUI.GetNameOfFocusedControl() == SaveTitleControl;
+            if (enter) e.Use();
+            Rect field = GUILayoutUtility.GetRect(S(100f), S(46f), _cell, GUILayout.ExpandWidth(true), GUILayout.Height(S(46f)));
+            _saveTitle = TextBox(field, SaveTitleControl, _saveTitle, $"{SaveSystem.NameOf(_pickedSlot)} (비워 두면 이 이름)");
+            if (_focusTitle && e.type == EventType.Repaint)
+            {
+                GUI.FocusControl(SaveTitleControl);
+                _focusTitle = false;
+            }
             GUILayout.Space(S(12f));
             GUILayout.BeginHorizontal();
             bool cancel = Button("취소");
-            bool overwrite = PrimaryButton("덮어쓰기");
+            bool save = PrimaryButton(exists ? "덮어쓰기" : "저장");
             GUILayout.EndHorizontal();
-            if (cancel) _overwriteSlot = -1;
-            else if (overwrite) SaveToSlot(_overwriteSlot);
+            if (cancel) _pickedSlot = -1;
+            else if (save || enter) SaveToSlot(_pickedSlot);
             return;
         }
+
+        Header(saving ? "저장할 슬롯을 선택하세요" : "불러올 슬롯을 선택하세요");
 
         // 자동 저장 슬롯은 불러오기에서만 표시
         for (int i = saving ? 1 : SaveSystem.AutoSlot; i <= SaveSystem.ManualSlotCount; i++)
@@ -659,8 +721,7 @@ public class GameMenu : MonoBehaviour
             if (SlotButton(i))
             {
                 if (!saving) LoadGame(i);
-                else if (SaveSystem.Has(i)) _overwriteSlot = i;
-                else SaveToSlot(i);
+                else PickSlot(i);
             }
             GUI.enabled = true;
         }
@@ -673,7 +734,7 @@ public class GameMenu : MonoBehaviour
         }
     }
 
-    /// <summary>저장 슬롯 한 줄: 왼쪽에 카드 무늬와 이름, 오른쪽에 저장한 때</summary>
+    /// <summary>저장 슬롯 한 줄: 왼쪽에 카드 무늬와 이름, 오른쪽에 난이도와 저장한 때</summary>
     bool SlotButton(int slot)
     {
         Rect rect = GUILayoutUtility.GetRect(S(100f), S(48f), _cell, GUILayout.ExpandWidth(true), GUILayout.Height(S(48f)));
@@ -681,7 +742,7 @@ public class GameMenu : MonoBehaviour
         if (Event.current.type != EventType.Repaint) return clicked;
         var suit = slot == SaveSystem.AutoSlot ? PaperCanvas.Suit.Spade : PaperCanvas.Suit.Diamond;
         UiTheme.DrawSuit(suit, new Vector2(rect.x + S(26f), rect.center.y), S(22f), slot == SaveSystem.AutoSlot ? color : UiTheme.Fade(UiTheme.Red, color.a));
-        UiTheme.Label(new Rect(rect.x + S(48f), rect.y, rect.width, rect.height), SaveSystem.NameOf(slot), UiTheme.Style(UiTheme.Face.Black, S(17f)), color, 0f);
+        UiTheme.Label(new Rect(rect.x + S(48f), rect.y, rect.width, rect.height), _slotTitles[slot], UiTheme.Style(UiTheme.Face.Black, S(17f)), color, 0f);
         UiTheme.Label(new Rect(rect.x, rect.y, rect.width - S(20f), rect.height), _slotStates[slot],
             UiTheme.Style(UiTheme.Face.Bold, S(16f), TextAnchor.MiddleRight), UiTheme.Fade(color, 0.7f), 0f);
         return clicked;
@@ -733,6 +794,7 @@ public class GameMenu : MonoBehaviour
         GameSettings.AutoSave = Toggle("자동 저장", GameSettings.AutoSave);
         GameSettings.AutoSaveInterval = Mathf.Round(Slider("자동 저장 간격", GameSettings.AutoSaveInterval, 10f, 300f,
             $"{GameSettings.AutoSaveInterval:0}초") / 10f) * 10f;
+        GameSettings.AutoSaveName = TextRow("자동 저장 이름", AutoSaveNameControl, GameSettings.AutoSaveName, SaveSystem.NameOf(SaveSystem.AutoSlot));
         GUILayout.EndVertical();
 
         VerticalDivider();
@@ -772,6 +834,41 @@ public class GameMenu : MonoBehaviour
         GUILayout.Space(S(16f));
         GUILayout.Label(valueText, _value, GUILayout.Width(S(80f)), GUILayout.Height(S(38f)));
         GUILayout.EndHorizontal();
+        return value;
+    }
+
+    /// <summary>설정 한 줄: 왼쪽 이름, 오른쪽 글자 입력 칸</summary>
+    string TextRow(string name, string control, string value, string placeholder)
+    {
+        GUILayout.BeginHorizontal(GUILayout.Height(S(38f)));
+        GUILayout.Label(name, _label, GUILayout.Width(S(150f)), GUILayout.Height(S(38f)));
+        Rect rect = GUILayoutUtility.GetRect(S(100f), S(38f), GUILayout.ExpandWidth(true), GUILayout.Height(S(38f)));
+        value = TextBox(new Rect(rect.x, rect.y + S(3f), rect.width, rect.height - S(6f)), control, value, placeholder);
+        GUILayout.EndHorizontal();
+        return value;
+    }
+
+    /// <summary>흰 카드 위의 글자 입력 칸 (SaveSystem.TitleLength 글자까지). 비어 있으면 흐린 글자로 placeholder를 보여 줌</summary>
+    string TextBox(Rect rect, string control, string value, string placeholder)
+    {
+        value ??= "";
+        bool focused = GUI.GetNameOfFocusedControl() == control;
+        if (Event.current.type == EventType.Repaint)
+        {
+            UiTheme.Card(rect, UiTheme.CardRow, S(10f));
+            UiTheme.CardOutline(rect, focused ? UiTheme.Hot : UiTheme.CardMute, Mathf.Max(1f, S(2f)), S(10f));
+            if (value.Length == 0)
+                UiTheme.Label(new Rect(rect.x + S(14f), rect.y, rect.width - S(28f), rect.height), placeholder,
+                    UiTheme.Style(UiTheme.Face.Body, S(16f)), UiTheme.Fade(UiTheme.CardSub, 0.8f), 0f);
+        }
+        var settings = GUI.skin.settings;
+        Color cursor = settings.cursorColor, selection = settings.selectionColor;
+        settings.cursorColor = UiTheme.Ink;
+        settings.selectionColor = UiTheme.Fade(UiTheme.Hot, 0.35f);
+        GUI.SetNextControlName(control);
+        value = GUI.TextField(rect, value, SaveSystem.TitleLength, _field);
+        settings.cursorColor = cursor;
+        settings.selectionColor = selection;
         return value;
     }
 

@@ -31,6 +31,14 @@ public class WormChase : MonoBehaviour
     public float crawlSpeed = 10f;
     public float acceleration = 25f;
 
+    [Header("뛰어넘기의 무게 (임시 값)")]
+    [Tooltip("솟구치고 내리꽂히는 순간의 빠르기 (꼭대기와의 비율로 씀)")]
+    public float leapFast = 1.45f;
+    [Tooltip("꼭대기에서의 빠르기. leapFast와 같으면 예전처럼 일정한 속도")]
+    public float leapSlowest = 0.42f;
+    [Tooltip("뛰어넘는 데 걸리는 시간 = 일정한 속도일 때 × 이 값")]
+    [Range(1f, 1.3f)] public float leapTime = 1.25f;
+
     [Header("Move")]
     [Tooltip("땅속으로 내려가는 깊이 (클수록 오래 숨음)")]
     public float diveDepth = 20f;
@@ -85,8 +93,10 @@ public class WormChase : MonoBehaviour
     [Range(0f, 1f)] public float acidChance = 0.35f;
     [Tooltip("한 번에 뱉는 염산 수")]
     public int acidShots = 3;
-    [Tooltip("염산 사이 간격 (초)")]
-    public float acidInterval = 0.45f;
+    [Tooltip("목을 뒤로 젖혀 모으고 첫 염산을 뱉기까지 (초)")]
+    public float acidGather = 0.5f;
+    [Tooltip("염산 사이 간격 (초). 몸을 다시 젖혔다가 휘두르는 시간")]
+    public float acidInterval = 0.7f;
     [Tooltip("염산이 직선으로 날아가는 속도 (m/s). 느릴수록 피하기 쉬움")]
     public float acidSpeed = 45f;
     [Tooltip("맞았을 때 바로 받는 피해 (× 난이도 보스 피해)")]
@@ -214,6 +224,8 @@ public class WormChase : MonoBehaviour
     float _spitTime;
     int _spitDone;
     float _feintTime, _feintFrom, _retarget;
+    bool _leaping;     // 이번 땅 위 구간이 무게를 싣고 뛰어넘는(내리꽂는) 구간인지
+    float _leapTop, _leapGain; // 꼭대기 높이(땅에서 입까지), 걸리는 시간을 맞추는 속도 배율
     bool _trackLeg;    // 이번 땅 위 구간에서 파고들 자리가 플레이어를 따라오는지
 
     void Awake()
@@ -251,6 +263,7 @@ public class WormChase : MonoBehaviour
         _quakeBurst = _quakeRoar = false;
         _acid = _feint = false;
         _trackLeg = false;
+        _leaping = false;
         _spitTime = 0f;
         _spitDone = 0;
         _waited = 0f;
@@ -306,7 +319,8 @@ public class WormChase : MonoBehaviour
         else if (_act == Act.Quake) Quake(dt);
         else
         {
-            _speed = Mathf.MoveTowards(_speed, _legSpeed, (_act == Act.Charge ? ChargeAcceleration : acceleration * (Difficulty.VeryHard ? veryHardAccel : 1f)) * dt);
+            if (_leaping && _act == Act.Roam && !_under) _speed = Mathf.MoveTowards(_speed, LeapSpeed(_boss.headAt + MouthLength), LeapAcceleration * dt);
+            else _speed = Mathf.MoveTowards(_speed, _legSpeed, (_act == Act.Charge ? ChargeAcceleration : acceleration * (Difficulty.VeryHard ? veryHardAccel : 1f)) * dt);
             _boss.headAt += _speed * dt;
             // 입이 마커에 닿으면 새 마커
             if (_boss.Path.End - _boss.headAt <= MouthLength + 0.5f) ReachMarker();
@@ -316,6 +330,7 @@ public class WormChase : MonoBehaviour
         _boss.stare = Mathf.MoveTowards(_boss.stare, _act == Act.Rear || _act == Act.Windup || _act == Act.Feint || _act == Act.Spit || _act == Act.Quake ? 1f : 0f, dt * 4f);
         if (_act != Act.Windup && _act != Act.Spit && _act != Act.Quake) _boss.roar = Mathf.MoveTowards(_boss.roar, 0f, dt * 3f);
 
+        FeelWeight();
         TrackPlayer(dt);
         UpdateCrossings(dt);
         TrailDust(dt);
@@ -343,6 +358,63 @@ public class WormChase : MonoBehaviour
         Marker = PickMarker(_boss.HeadPosition, true);
         _boss.Path.CurveTo(Marker, Arrive(_boss.HeadPosition, Marker, -1f), 4f, 6f);
         AddCrossing();
+        BeginLeap(1f);
+    }
+
+    // ───────────────────────── 무게 ─────────────────────────
+
+    const float LeapAcceleration = 60f;
+
+    /// <summary>
+    /// 지금부터 길 끝까지를 무게를 싣고 감: 높이 오를수록 느려지고 떨어지며 빨라짐 (던진 돌처럼 높이로 속도가 정해짐).
+    /// 걸리는 시간은 일정한 속도(_legSpeed)로 갈 때(들어온 속도에서 줄이는 구간 포함)의 time배가 되게 맞춤
+    /// </summary>
+    void BeginLeap(float time)
+    {
+        _leaping = true;
+        _leapGain = 1f;
+        float from = _boss.headAt + MouthLength, to = _boss.Path.End;
+        _leapTop = TopOf(from, to);
+        const float Step = 0.5f;
+        float spent = 0f, length = 0f;
+        for (float at = from; at < to; at += Step)
+        {
+            spent += Step / LeapShape(at);
+            length += Step;
+        }
+        if (length <= 0f) return;
+        // 예전처럼 _legSpeed로 곧바로 맞춰 갔을 때 걸릴 시간
+        float slow = acceleration * (Difficulty.VeryHard ? veryHardAccel : 1f);
+        float change = Mathf.Abs(_speed - _legSpeed) / slow, covered = change * (_speed + _legSpeed) * 0.5f;
+        float steady = covered < length ? change + (length - covered) / _legSpeed : length / Mathf.Max(1f, (_speed + _legSpeed) * 0.5f);
+        _leapGain = spent / (_legSpeed * steady * Mathf.Max(0.1f, time));
+    }
+
+    float TopOf(float from, float to)
+    {
+        float top = 1f;
+        for (float at = from; at < to; at += 0.5f) top = Mathf.Max(top, _boss.Path.Position(at).y - transform.position.y);
+        return top;
+    }
+
+    /// <summary>높이에 따른 빠르기: 운동 에너지가 높이만큼 줄어듦</summary>
+    float LeapShape(float at)
+    {
+        float high = Mathf.Clamp01((_boss.Path.Position(at).y - transform.position.y) / _leapTop);
+        return Mathf.Sqrt(Mathf.Lerp(leapFast * leapFast, leapSlowest * leapSlowest, high));
+    }
+
+    float LeapSpeed(float at) => _legSpeed * _leapGain * LeapShape(at);
+
+    /// <summary>몸에 무게를 얼마나 실을지: 뛰어넘고 파고들 때는 쏠림 · 출렁임, 솟아 노려볼 때는 버티기. 기어가기 · 돌진은 예전 그대로</summary>
+    void FeelWeight()
+    {
+        bool crawling = !_under && !_leaping;
+        bool roaming = _act == Act.ToCharge || _act == Act.ToQuake || (_act == Act.Roam && !crawling);
+        _boss.sway = roaming || _act == Act.Rear ? 1f : 0f;
+        _boss.brace = _act == Act.Windup || _act == Act.Spit ? 1f
+            : _act == Act.Feint ? 0.4f
+            : _act == Act.Rear && _boss.Path.End - _boss.headAt < 1.5f * S ? 1f : 0f;
     }
 
     void ReachMarker()
@@ -370,6 +442,7 @@ public class WormChase : MonoBehaviour
         }
         _act = Act.Roam;
         _trackLeg = false;
+        _leaping = false;
         if (_under && Difficulty.VeryHard && _sinceQuake >= quakeRest && Random.value < quakeChance)
         {
             _act = Act.ToQuake;
@@ -395,6 +468,7 @@ public class WormChase : MonoBehaviour
             // 매우 어려움: 뛰어넘는 구간이면 가끔 파고들 자리가 플레이어를 따라옴 (기어가는 구간은 제외)
             _trackLeg = Difficulty.VeryHard && _act == Act.Roam && Mathf.Approximately(_legSpeed, leapSpeed) && Random.value < (LowHealth ? 1f : trackChance);
             if (_trackLeg) _legSpeed = leapSpeed * trackLegSpeed;
+            if (!Mathf.Approximately(_legSpeed, crawlSpeed)) BeginLeap(leapTime);
         }
         AddCrossing();
     }
@@ -483,6 +557,7 @@ public class WormChase : MonoBehaviour
         Marker = PickMarker(_boss.HeadPosition, true);
         path.CurveTo(Marker, Arrive(path.EndPoint, Marker, -1f), 4f * S, 6f * S);
         AddCrossing();
+        BeginLeap(1f);
     }
 
     /// <summary>기절해 쓰러짐: 가던 길과 아직 안 닿은 구멍을 버림</summary>
@@ -634,31 +709,31 @@ public class WormChase : MonoBehaviour
         }
     }
 
-    /// <summary>염산: 입을 벌린 채 플레이어 쪽으로 몇 발 뱉고, 땅으로 돌아가 다음 길을 이음</summary>
+    /// <summary>염산: 몸을 뒤로 젖혀 모았다가 앞으로 휘두르며 한 발씩 뱉고, 마지막에 휘두른 힘으로 그대로 땅에 파고들어 다음 길을 이음</summary>
     void StartSpit()
     {
         _act = Act.Spit;
         _spitTime = 0f;
         _spitDone = 0;
-        Sfx.Stop("Boss_Growl", 0.06f);
-        _boss.roar = 1f;
     }
 
     void Spit(float dt)
     {
         _spitTime += dt;
-        _boss.roar = 1f;
-        float pull = PullBack * 0.55f;   // 뱉을 때마다 머리가 살짝 앞으로 튀었다 돌아옴
         int shots = Mathf.Max(1, acidShots);
-        if (_spitDone < shots && _spitTime >= 0.15f + _spitDone * acidInterval)
+        _boss.weight.Spit(_spitTime, acidGather, acidInterval, shots);
+        // 몸을 휘두르는 만큼 구멍에서도 조금 끌려 나왔다가 들어감
+        float lash = WormWeight.Lash(_spitTime, acidGather, acidInterval, shots);
+        _boss.headAt = _windupAt - PullBack + PullBack * 0.25f * lash;
+        // 모을 때는 입을 다물고, 뱉으며 벌림
+        _boss.roar = Mathf.MoveTowards(_boss.roar, lash > -0.4f && _spitDone + (lash > 0f ? 1 : 0) > 0 ? 1f : 0.25f, dt * (lash > 0f ? 14f : 4f));
+        if (_spitDone < shots && _spitTime >= acidGather + _spitDone * acidInterval)
         {
+            if (_spitDone == 0) Sfx.Stop("Boss_Growl", 0.06f);
             _spitDone++;
-            FireAcid();
+            FireAcid(_spitDone == shots);
         }
-        float since = _spitTime - (0.15f + Mathf.Max(0, _spitDone - 1) * acidInterval);
-        float kick = _spitDone > 0 ? Mathf.Clamp01(1f - since / 0.2f) : 0f;
-        _boss.headAt = _windupAt - PullBack + pull * kick;
-        if (_spitDone >= shots && _spitTime >= 0.15f + (shots - 1) * acidInterval + acidRecover) StartDive();
+        if (_spitDone >= shots && _spitTime >= acidGather + (shots - 1) * acidInterval + acidRecover) StartDive();
     }
 
     /// <summary>
@@ -765,18 +840,21 @@ public class WormChase : MonoBehaviour
         _legSpeed = leapSpeed;
         Marker = Ground(_homePos);
         _boss.Path.CurveTo(Marker, Vector3.down, 3f * S, 4f * S);   // 서 있는 머리에서 바로 아래 구멍으로
+        BeginLeap(1f);
     }
 
-    void FireAcid()
+    void FireAcid(bool last)
     {
         Vector3 aim = Focus + Vector3.up * 1f;
-        Vector3 from = _boss.HeadPosition + Flat(aim - _boss.HeadPosition) * (2.2f * S) + Vector3.up * (0.6f * S);
+        Vector3 from = _boss.MouthPoint;   // 벌린 입에서 나옴
+        from += (aim - from).normalized * (0.4f * S);
         float damage = Difficulty.BossDamage;
         _boss.Voice("Boss_Spit");
         AcidShot.Fire(from, aim, acidSpeed, _player,
             Mathf.Max(1, Mathf.RoundToInt(acidDamage * damage)),
             Mathf.Max(1, Mathf.RoundToInt(acidPoison * damage)), acidPoisonTime, acidSize, acidPuddleTime);
-        CameraEffects.Current?.Slam(0.2f);
+        _boss.weight.Shock(last ? 0.7f : 0.45f);   // 뱉은 반동이 머리에서 꼬리로 지나감
+        CameraEffects.Current?.Slam(last ? 0.35f : 0.2f);
     }
 
     /// <summary>염산을 다 뱉고 가까운 땅으로 파고들어 다음 길로 이어감</summary>
@@ -784,7 +862,7 @@ public class WormChase : MonoBehaviour
     {
         _act = Act.Roam;
         _legSpeed = leapSpeed;
-        _speed = 0f;
+        _speed = 9f;   // 휘두르던 힘으로 이어서 파고듦
         _boss.strike = 1f;
         var path = _boss.Path;
         Vector3 from = Ground(path.EndPoint);
@@ -792,6 +870,7 @@ public class WormChase : MonoBehaviour
         Marker = Ground(from + toward * 9f);
         path.CurveTo(Marker, Arrive(from, Marker, -1f), 6f);
         AddCrossing();
+        BeginLeap(1f);
     }
 
     /// <summary>지금 플레이어가 있는 곳을 향해 길을 정함. 달려드는 동안에는 방향을 바꾸지 않아 옆으로 피할 수 있음</summary>
@@ -1026,7 +1105,7 @@ public class WormChase : MonoBehaviour
     }
 
     /// <summary>파고들기 이만큼 전부터는 따라오던 자리가 굳음 (땅 위 속도 기준)</summary>
-    float LockDistance => leapSpeed * trackLegSpeed * Mathf.Max(1f, Difficulty.BossSpeed) * emergeGrace;
+    float LockDistance => leapSpeed * trackLegSpeed * Mathf.Max(1f, Difficulty.BossSpeed) * emergeGrace * (_leaping ? Mathf.Max(1f, _leapGain * leapFast) : 1f);
 
     /// <summary>
     /// 매우 어려움: 솟기 전까지는 기본 패턴과 똑같고, 땅 위로 솟은 뒤 뛰어넘는 동안 파고들 자리가 플레이어를 따라옴.
@@ -1066,6 +1145,8 @@ public class WormChase : MonoBehaviour
         path.CurveTo(Marker, Arrive(path.EndPoint, Marker, -1f), handle);
         c.at = path.End;
         c.point = Marker;
+        // 새 길의 꼭대기가 더 높으면 거기서 가장 느려지게
+        if (_leaping) _leapTop = Mathf.Max(_leapTop, TopOf(_boss.headAt + MouthLength, path.End));
     }
 
     void UpdateCrossings(float dt)
@@ -1103,6 +1184,7 @@ public class WormChase : MonoBehaviour
                 }
                 CameraEffects.Current?.Quake(c.point, coming ? 1f : 0.45f);
                 c.open = true;
+                _boss.weight.Shock(_act == Act.Charge ? 0f : coming || c.emerges ? 0.6f : 1f); // 충격이 몸을 타고 지나감
             }
             else if (_boss.headAt - c.at > _boss.BodyLength) // 꼬리까지 지나감
             {
