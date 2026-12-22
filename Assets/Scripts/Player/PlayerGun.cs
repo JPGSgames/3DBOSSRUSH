@@ -546,9 +546,7 @@ public class PlayerGun : MonoBehaviour
         hitBoss = boss != null && !boss.IsDead;
         _damageScale = Mathf.Max(0f, damageScale);
         _sniperShot = true;
-        if (boss) boss.tintOnHit = false;   // 저격은 불꽃의 빛이 몸을 물들이므로 한 색으로 덮지 않음
         HitAt(hit, direction, special);
-        if (boss) boss.tintOnHit = true;
         _sniperShot = false;
         _damageScale = 1f;
         return true;
@@ -630,7 +628,7 @@ public class PlayerGun : MonoBehaviour
         Vector3 origin = _muzzle ? _muzzle.position : transform.position + Vector3.up * 1.2f;
         Vector3 direction = pressPoint - origin;
         direction = direction.sqrMagnitude > 1e-4f ? direction.normalized : -transform.up;
-        bool hit = boss != null && boss.TakeHit(shotDamage, direction, part);
+        bool hit = boss != null && GunDamage(boss, shotDamage, direction, part);
         RunStats.Shot();
         if (hit)
         {
@@ -640,7 +638,7 @@ public class PlayerGun : MonoBehaviour
             HeadshotSound(boss, part);
             if (_cam) _cam.HitImpact();
         }
-        InkShotFx.Hit(pressPoint, -direction, hit, hit, null);
+        BrushHitFx.Hit(pressPoint, -direction, hit, hit, null, part ? part.transform : null);
         StepCylinder();
         if (_pose != null) _pose.Kick();
         ShotSound(null);
@@ -664,6 +662,15 @@ public class PlayerGun : MonoBehaviour
 
     float TracerWidth(Element? element) => element == Element.Water ? waterWidth : element.HasValue ? 1.4f : 1f;
 
+    /// <summary>총의 체력 피해. 맞은 곳의 불꽃이 몸을 비추므로 온몸을 한 색으로 물들이지 않음</summary>
+    static bool GunDamage(BossTarget boss, int amount, Vector3 direction, Collider part, bool headshot = false)
+    {
+        boss.tintOnHit = false;
+        bool hit = boss.TakeHit(amount, direction, part, headshot);
+        boss.tintOnHit = true;
+        return hit;
+    }
+
     /// <summary>맞은 곳 하나의 처리: 보스면 피해 · 헤드샷 · 속성 효과, 어디든 파편</summary>
     void HitAt(RaycastHit hit, Vector3 direction, Element? element)
     {
@@ -672,7 +679,7 @@ public class PlayerGun : MonoBehaviour
         if (rock != null)
         {
             rock.Shatter();
-            InkShotFx.Hit(hit.point, hit.normal, false, false, element);
+            BrushHitFx.Hit(hit.point, hit.normal, false, false, element);
             return;
         }
         // 맵 기믹의 표적 · 밧줄: 총에 맞으면 작동
@@ -680,7 +687,7 @@ public class PlayerGun : MonoBehaviour
         if (target != null)
         {
             target.Shot();
-            InkShotFx.Hit(hit.point, hit.normal, false, false, element);
+            BrushHitFx.Hit(hit.point, hit.normal, false, false, element, hit.transform);
             return;
         }
         var boss = hit.collider.GetComponentInParent<BossTarget>();
@@ -709,7 +716,7 @@ public class PlayerGun : MonoBehaviour
             else if (element.HasValue) amount *= _sniperShot ? sniperElementalMultiplier : elementalDamageMultiplier;
             if (headshot) amount *= _sniperShot ? sniperHeadshotMultiplier : headshotMultiplier;
             // 막힌 공격(지렁이 몸 등)은 보스를 맞힌 것으로 치지 않음: 피격 효과 · 헤드샷 표시 · 속성 효과 없이 불꽃만
-            if (!boss.TakeHit(Mathf.RoundToInt(amount), direction, hit.collider, headshot)) { hitBoss = headshot = false; deflected = true; }
+            if (!GunDamage(boss, Mathf.RoundToInt(amount), direction, hit.collider, headshot)) { hitBoss = headshot = false; deflected = true; }
             else if (element.HasValue && element != Element.Water
                      && (headshot || Difficulty.BodyShotDot || (element != Element.Fire && element != Element.Wind)))
                 BossStatus.Of(boss).Apply(element.Value);
@@ -730,8 +737,9 @@ public class PlayerGun : MonoBehaviour
         else if (hitBoss && !headshot) Sfx.At("Hit_Flesh", hit.point);
         if (element.HasValue) Sfx.At("Hit_" + element.Value, hit.point, hitBoss ? 0.9f : 0.6f);
         if (_sniperShot) return;   // 저격의 명중은 SniperPaintFx가 그림
-        if (deflected) InkShotFx.Deflect(hit.point, hit.normal, direction, element);
-        else InkShotFx.Hit(hit.point, hit.normal, hitBoss, headshot, element);
+        var on = hit.collider.transform;
+        if (deflected) BrushHitFx.Deflect(hit.point, hit.normal, direction, element, on);
+        else BrushHitFx.Hit(hit.point, hit.normal, hitBoss, headshot, element, on);
     }
 
     // ───────────────────────── 시간 정지 중에 쏜 탄환 ─────────────────────────

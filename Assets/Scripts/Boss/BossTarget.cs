@@ -365,7 +365,7 @@ public class BossTarget : MonoBehaviour
 
     // ───────────────────────── 색 ─────────────────────────
 
-    /// <summary>맞은 순간 몸을 한 색으로 물들일지. 저격 한 발 동안만 끔 (PlayerGun.FireSniper)</summary>
+    /// <summary>맞은 순간 몸을 한 색으로 물들일지. 총에 맞을 때만 끔 (PlayerGun.GunDamage)</summary>
     [System.NonSerialized] public bool tintOnHit = true;
 
     void Flash()

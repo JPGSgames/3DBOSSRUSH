@@ -111,6 +111,9 @@ public class CameraEffects
         ReleaseTime();
     }
 
+    /// <summary>명중 순간의 짧은 정지 중인지. 명중 이펙트(BrushHitFx)는 이때도 실제 시간으로 움직임</summary>
+    public bool HitStopping => Time.unscaledTime < _stopUntil;
+
     public void Recoil() => _recoil = 1f;
 
     public void HitConfirm(bool headshot)
