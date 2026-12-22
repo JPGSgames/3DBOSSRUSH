@@ -798,12 +798,12 @@ public class WormChase : MonoBehaviour
             _boss.Voice("Boss_RoarLong");
         }
         _boss.roar = Mathf.InverseLerp(roarStart, roarStart + 0.18f, t) * (1f - Mathf.InverseLerp(roarEnd - 0.35f, roarEnd, t));
-        // 소리지르는 동안 입 주변에 투명한 고함 물결
+        // 소리지르는 동안 입 앞에 퍼지는 붓 자국
         _ripple -= dt;
         if (_boss.roar > 0.5f && _ripple <= 0f)
         {
             _ripple = 0.13f;
-            RoarEffect.Emit(_boss.MouthPoint, _boss.MouthForward, S);
+            ShockwaveFx.Roar(_boss.MouthPoint, _boss.MouthForward, S);
         }
         while (_quakeDone < waves && t >= firstWave + _quakeDone * quakeInterval)
         {
