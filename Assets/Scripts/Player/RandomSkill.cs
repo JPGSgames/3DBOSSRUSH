@@ -21,10 +21,12 @@ public class RandomSkill : MonoBehaviour
     public float beamWeight = 10f;
     public float bossHealWeight = 10f;
     public float playerHealWeight = 5f;
-    [Tooltip("매우 어려움에서 보스 회복의 확률 (%). 줄어든 만큼 내 체력 회복이 늘어남")]
-    public float veryHardBossHealWeight = 1f;
-    [Tooltip("어려움에서 보스 회복의 확률 (%). 줄어든 만큼 내 체력 회복이 늘어남")]
-    public float hardBossHealWeight = 3f;
+    [Tooltip("쉬움 · 보통에서 보스 회복의 확률 (%). 줄어든 만큼 다른 결과에 똑같이 나눔")]
+    public float easyNormalBossHealPercent = 3f;
+    [Tooltip("쉬움 · 보통에서 탄환 증감에서 내 체력 회복으로 옮기는 확률 (%p)")]
+    public float easyNormalAmmoToHealPercent = 0.1f;
+    [Tooltip("쉬움 · 보통에서 환영 분신에서 내 체력 회복으로 옮기는 확률 (%p)")]
+    public float easyNormalDecoyToHealPercent = 0.5f;
     public float decoyWeight = 15f;
     public float elementalWeight = 20f;
     public float stopWeight = 10f;
@@ -33,6 +35,8 @@ public class RandomSkill : MonoBehaviour
     public float sniperWeight = 10f;
     [Tooltip("Q를 돌리지 않고 저격총을 바로 꺼내는 키 (마나 · 쿨타임 · 탄환 없이) (임시)")]
     public Key sniperKey = Key.F9;
+    [Tooltip("Q를 돌리지 않고 빔을 바로 쏘는 시험 키 (마나 · 쿨타임 없이) (임시)")]
+    public Key beamKey = Key.F8;
     [Tooltip("보스 회복이 끝난 뒤 다시 쓸 수 있을 때까지 (초)")]
     public float healCooldown = 1f;
 
@@ -125,6 +129,11 @@ public class RandomSkill : MonoBehaviour
             if (_vitals == null || !_vitals.IsDead) waited();
         }
         var kb = Keyboard.current;
+        if (kb != null && kb[beamKey].wasPressedThisFrame)
+        {
+            if (!SniperSkill.Busy && !_healing && !(_mover && _mover.Down) && !(_vitals && _vitals.IsDead)) StartBeam();
+            return;
+        }
         if (kb != null && kb[sniperKey].wasPressedThisFrame)
         {
             if (!SniperSkill.Busy && !_healing && !(_mover && _mover.Down) && !BeamSkill.AnyActive) StartSniper();
@@ -163,22 +172,56 @@ public class RandomSkill : MonoBehaviour
         _cooldownUntil = Time.time + (BossTarget.AllDefeated ? Mathf.Min(2f, Difficulty.SkillCooldown) : Difficulty.SkillCooldown);
 
         float beam = _beam != null ? Mathf.Max(0f, beamWeight) : 0f;
-        // 매우 어려움: 보스 회복은 1%로 줄고, 줄어든 만큼 내 체력 회복이 늘어남 (합계는 그대로)
         float bossHeal = Mathf.Max(0f, bossHealWeight);
         float playerHeal = _vitals != null ? Mathf.Max(0f, playerHealWeight) : 0f;
-        // 어려움 · 매우 어려움: 보스 회복의 확률이 줄고, 줄어든 만큼 내 체력 회복이 늘어남 (합계는 그대로)
-        if (Difficulty.Hard && _vitals != null)
-        {
-            float cut = Mathf.Max(0f, bossHeal - (Difficulty.VeryHard ? veryHardBossHealWeight : hardBossHealWeight));
-            bossHeal -= cut;
-            playerHeal += cut;
-        }
         float decoy = _mover != null ? Mathf.Max(0f, decoyWeight) : 0f;
         float elemental = Mathf.Max(0f, elementalWeight);
         float stop = Mathf.Max(0f, stopWeight);
         float ammo = Mathf.Max(0f, ammoWeight);
         // 저격총은 재장전 중에 꺼낼 수 없어서, 탄환 값을 치르다 탄창이 비어 재장전이 시작됐으면 이번에는 빠짐
         float sniper = _gun != null && _gun.IsReloading ? 0f : Mathf.Max(0f, sniperWeight);
+        // 쉬움 · 보통: 보스 회복을 정해진 확률(%)로 줄이고, 줄어든 만큼 나올 수 있는 다른 결과에 똑같이 나눔 (합계는 그대로)
+        if (!Difficulty.Hard)
+        {
+            float total = beam + bossHeal + playerHeal + decoy + elemental + stop + sniper + ammo;
+            float cut = bossHeal - total * easyNormalBossHealPercent / 100f;
+            int others = (beam > 0f ? 1 : 0) + (playerHeal > 0f ? 1 : 0) + (decoy > 0f ? 1 : 0) + (elemental > 0f ? 1 : 0)
+                         + (stop > 0f ? 1 : 0) + (sniper > 0f ? 1 : 0) + (ammo > 0f ? 1 : 0);
+            if (cut > 0f && others > 0)
+            {
+                float add = cut / others;
+                bossHeal -= cut;
+                if (beam > 0f) beam += add;
+                if (playerHeal > 0f) playerHeal += add;
+                if (decoy > 0f) decoy += add;
+                if (elemental > 0f) elemental += add;
+                if (stop > 0f) stop += add;
+                if (sniper > 0f) sniper += add;
+                if (ammo > 0f) ammo += add;
+            }
+            // 이어서 탄환 증감 · 환영 분신의 확률 일부를 내 체력 회복으로 옮김
+            if (playerHeal > 0f)
+            {
+                float fromAmmo = Mathf.Min(ammo, total * easyNormalAmmoToHealPercent / 100f);
+                float fromDecoy = Mathf.Min(decoy, total * easyNormalDecoyToHealPercent / 100f);
+                ammo -= fromAmmo;
+                decoy -= fromDecoy;
+                playerHeal += fromAmmo + fromDecoy;
+            }
+        }
+        // 어려움 · 매우 어려움: 위의 비중 대신 정해 둔 확률(%)을 씀. 나올 수 없는 결과(0)는 빠진 채로 둠
+        if (Difficulty.Hard)
+        {
+            bool very = Difficulty.VeryHard;
+            if (beam > 0f) beam = 10f;
+            if (bossHeal > 0f) bossHeal = 3f;
+            if (playerHeal > 0f) playerHeal = very ? 12f : 10f;
+            if (decoy > 0f) decoy = 15f;
+            if (elemental > 0f) elemental = 20f;
+            if (stop > 0f) stop = 10f;
+            if (sniper > 0f) sniper = 10f;
+            if (ammo > 0f) ammo = very ? 20f : 22f;
+        }
         float pick = Random.value * (beam + bossHeal + playerHeal + decoy + elemental + stop + sniper + ammo);
         // 무엇이 나오든 실린더를 돌리는 소리로 시작 (탄환 스킬은 그 소리에 실린더가 들어 있음)
         if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop + sniper) Sfx.Play("Skill_Roll");

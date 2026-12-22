@@ -40,8 +40,7 @@ public class GameMenu : MonoBehaviour
         { "W A S D / Shift", "이동 / 빠르게 달리기" },
         { "Space", "점프 (길게 누르면 높이)" },
         { "C", "슬라이딩 (스태미나 사용)" },
-        { "마우스 이동 / 휠", "시점 / 거리 (락온 중: 대상 전환)" },
-        { "Tab", "락온 / 해제" },
+        { "마우스 이동 / 휠", "시점 / 거리" },
         { "왼쪽 클릭 / R", "발사 / 재장전" },
         { "오른쪽 클릭", "조준 (누르고 있는 동안)" },
         { "Q", "무작위 스킬 (마나 절반 사용)" },
@@ -271,7 +270,6 @@ public class GameMenu : MonoBehaviour
 
         if (_camera)
         {
-            _camera.Unlock();
             _camera.yaw = data.cameraYaw;
             _camera.pitch = data.cameraPitch;
             // 예전 기본 거리(6 m)로 저장된 값은 새 기본 거리로 (휠로 바꾼 거리는 그대로)

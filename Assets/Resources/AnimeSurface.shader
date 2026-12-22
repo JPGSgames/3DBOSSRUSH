@@ -32,6 +32,8 @@ Shader "Stylized/AnimeSurface"
         _SpecSize ("Highlight Size", Range(0, 1)) = 0.1
         _SpecFromView ("Highlight from camera (catchlight)", Range(0, 1)) = 0
         [HDR] _EmissionColor ("Emission", Color) = (0, 0, 0, 1)
+        // 빔을 쏘는 동안 BeamSkill이 보스에게만 켬: 카메라에서 이 거리(m) 안은 성기게 비쳐 보임. 0이면 끔
+        [HideInInspector] _NearClip ("Near see-through distance", Float) = 0
 
         _OutlineColor ("Outline Color", Color) = (0.08, 0.06, 0.1, 1)
         _OutlineWidth ("Outline Width (m)", Range(0, 0.2)) = 0
@@ -88,12 +90,23 @@ Shader "Stylized/AnimeSurface"
             float _SceneryKind, _SceneryTile, _SceneryContrast, _SceneryRelief, _SceneryBrush;
             float _SceneryBandY, _SceneryBandHeight;
             float _CrayonTile;
+            float _NearClip;
             // URP Lit의 그림자 · 깊이 패스가 읽는 값
             float _Cutoff;
         CBUFFER_END
         // 저격총 섬광(SniperSkill)이 잠깐 비추는 빛. 머티리얼 값이 아닌 전역 값이라 쓰지 않을 때는 0
         float4 _SceneFlash;      // rgb: 세기
         float4 _SceneFlashPos;   // xyz: 총구, w: 닿는 거리 (m)
+
+        // 카메라에 가까운 면은 점무늬로 30%만 남기고(아주 가까우면 모두 지움) 뒤가 보이게 함
+        void NearSeeThrough(float3 positionWS, float2 pixel)
+        {
+            if (_NearClip <= 0) return;
+            float d = distance(positionWS, _WorldSpaceCameraPos);
+            float keep = lerp(0.3, 1.0, saturate((d - _NearClip) * 0.5)) * saturate((d - 1.0) / 1.5);
+            float dither = frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715))));
+            clip(keep - dither - 0.001);
+        }
         ENDHLSL
 
         Pass
@@ -146,6 +159,7 @@ Shader "Stylized/AnimeSurface"
 
             half4 frag(Varyings input, bool front : SV_IsFrontFace) : SV_Target
             {
+                NearSeeThrough(input.positionWS, input.positionCS.xy);
                 // 텍스처: 흐리게 읽은 밝기로 판마다의 밝기 차이만 남기고, 원래보다 확 어두운 곳은 줄눈 선으로
                 half3 sharp = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb;
                 half3 soft = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, input.uv, _TexBlur).rgb;
@@ -267,6 +281,7 @@ Shader "Stylized/AnimeSurface"
             {
                 float4 positionCS : SV_POSITION;
                 float fog : TEXCOORD0;
+                float3 positionWS : TEXCOORD1;
             };
 
             Varyings vert(Attributes input)
@@ -276,12 +291,14 @@ Shader "Stylized/AnimeSurface"
                 o.positionCS = _OutlineWidth > 0
                     ? OutlinePositionCS(input.positionOS.xyz, normalOS, _OutlineWidth, 1.0, _OutlineMinPx, _OutlineMaxPx)
                     : float4(0, 0, -2, 1);
+                o.positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 o.fog = ComputeFogFactor(o.positionCS.z);
                 return o;
             }
 
             half4 frag(Varyings input) : SV_Target
             {
+                NearSeeThrough(input.positionWS, input.positionCS.xy);
                 return half4(MixFog(_OutlineColor.rgb, input.fog), 1);
             }
             ENDHLSL

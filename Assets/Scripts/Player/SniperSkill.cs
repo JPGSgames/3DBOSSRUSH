@@ -471,14 +471,6 @@ public class SniperSkill : MonoBehaviour
         _swaySeed = new Vector2(Random.Range(0f, 100f), Random.Range(0f, 100f));
         if (_orbit)
         {
-            // 락온 중이면 지금 보던 쪽을 그대로 자유 조준으로 넘김 (락온 중에는 마우스로 못 돌림)
-            if (_orbit.LockTarget != null)
-            {
-                Vector3 f = _camera.transform.forward;
-                _orbit.yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
-                _orbit.pitch = -Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f)) * Mathf.Rad2Deg;
-                _orbit.Unlock();
-            }
             // 마우스 빠르기는 LateUpdate에서 확대한 만큼 느리게 맞춤
             _savedRotateSpeed = _orbit.rotateSpeed;
             _savedAutoFollow = _orbit.autoFollow;

@@ -64,8 +64,8 @@ public static class Difficulty
     public static float BossHealth => Pick(1f, 1f, 1.5f, 2f);
     /// <summary>Q 스킬을 쓰려고 바치는 탄환 수 (모든 난이도에서 없음)</summary>
     public static int SkillAmmoCost => 0;
-    /// <summary>Q 스킬 쿨타임 (초): 쉬움 없음 · 보통 10 · 어려움 · 매우 어려움 15</summary>
-    public static float SkillCooldown => Pick(0f, 10f, 15f, 20f);
+    /// <summary>Q 스킬 쿨타임 (초): 쉬움 5 · 보통 10 · 어려움 · 매우 어려움 15</summary>
+    public static float SkillCooldown => Pick(5f, 10f, 15f, 20f);
     /// <summary>회복 아이템이 되찾아 주는 플레이어 최대 체력의 비율 (쉬움 25% · 보통 25% · 어려움 15%)</summary>
     public static float PickupHeal => Pick(0.25f, 0.25f, 0.15f, 0.10f);
     /// <summary>Q 스킬의 "내 체력 회복"이 되찾아 주는 최대 체력의 비율 (쉬움 25% · 보통 25% · 어려움 15%)</summary>

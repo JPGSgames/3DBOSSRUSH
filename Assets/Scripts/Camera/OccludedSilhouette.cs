@@ -147,7 +147,8 @@ public class OccludedSilhouette : MonoBehaviour
         hidden |= Blocked(body + side, target, ground, ref outside);
         hidden |= Blocked(body - side, target, ground, ref outside);
         // 카메라가 보스 몸속(또는 바로 앞): 기둥 속에 들어간 것과 같음
-        if (_orbit.InsideBoss) hidden = outside = true;
+        // 빔을 쏘는 동안은 보스를 검게 칠하지 않음 (겨눌 곳이 보여야 함. 벽 · 기둥은 그대로)
+        if (_orbit.InsideBoss && !BeamSkill.AnyActive) hidden = outside = true;
         return hidden;
     }
 
@@ -187,7 +188,8 @@ public class OccludedSilhouette : MonoBehaviour
     }
 
     static bool IsWall(Collider c, Transform target, Collider ground) =>
-        c != null && c != ground && !c.transform.IsChildOf(target);
+        c != null && c != ground && !c.transform.IsChildOf(target)
+        && !(BeamSkill.AnyActive && c.GetComponentInParent<BossTarget>() != null);
 
     /// <summary>같은 벽(보스는 같은 보스)의 가까운 자리는 하나로 합침 (먼저 찾은 몸 가운데 쪽이 기준)</summary>
     void AddSpot(Collider wall, Vector3 point)

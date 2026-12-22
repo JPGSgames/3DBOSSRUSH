@@ -115,6 +115,9 @@ public class PlayerVitals : MonoBehaviour
     /// <summary>seconds초 동안 피해를 안 받음 (이미 더 긴 무적이면 그대로)</summary>
     public void GrantSafe(float seconds) => _slideSafeFor = Mathf.Max(_slideSafeFor, seconds);
 
+    /// <summary>seconds초 동안 충격파까지 모든 피해를 안 받음 (이미 더 긴 무적이면 그대로)</summary>
+    public void GrantFullSafe(float seconds) => _safeFor = Mathf.Max(_safeFor, seconds);
+
     /// <summary>피해를 받음. 무적 시간이거나 쓰러졌거나 메뉴 · 연출 중이면 무시하고 false</summary>
     /// <param name="pushed">맞고 밀려나는 쪽. 큰 공격이면 이 방향으로 날아감</param>
     /// <param name="heavy">날아갔다가 일어나는 큰 공격인지</param>
