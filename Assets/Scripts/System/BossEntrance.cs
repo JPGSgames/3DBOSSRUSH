@@ -4,25 +4,33 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 새 게임에서 총 컷신 다음에 나오는 보스 등장 연출.
-/// 땅이 흔들림(플레이어가 총을 겨눔) → 높이 솟구쳤다가 머리가 무게로 털썩 떨어짐 → 몸을 젖혔다가 덮치며 포효 → 게임 카메라로 돌아옴.
+/// 땅이 흔들림(플레이어가 떠밀려 비틀거림) → 높이 솟구쳤다가 머리가 무게로 털썩 떨어짐 → 몸을 젖혔다가 덮치며 포효 → 게임 카메라로 돌아옴.
 /// 돌 · 먼지가 움직여야 하므로 게임 시간은 흐르지만, GameMenu가 컷신 화면이라 조작은 막혀 있습니다. 수치는 모두 임시 값입니다.
 /// </summary>
 public class BossEntrance : MonoBehaviour
 {
     const float BurstAt = 1.8f;    // 솟아오르는 순간
+    const float SideAt = 2.2f;     // 솟은 몸을 옆에서 보는 구도로 바뀜
     const float FaceAt = 3.3f;     // 얼굴을 올려다보는 구도로 바뀜
     const float RoarAt = 4.3f;
     const float RoarEnd = 5.7f;
     const float ReturnAt = 5.9f;   // 게임 카메라로 돌아가기 시작
     const float EndAt = 6.9f;
-    const float BraceAt = 0.75f;   // 땅이 흔들리는 동안 플레이어가 총을 겨누기 시작
-    const float BraceEnd = 0.1f;   // 끝나기 이만큼 전에 총을 내림
     const float Letterbox = 0.11f;
     const float SkipFade = 0.3f;
 
     public static bool IsPlaying { get; private set; }
-    /// <summary>플레이어가 보스 쪽으로 총을 겨눈 자세를 취할 때</summary>
-    public static bool Brace { get; private set; }
+    /// <summary>등장 연출이 시작된 뒤 지난 시간 (초). 연출 중이 아니면 -1. 플레이어의 휘청이는 클립이 이 시각을 따라감</summary>
+    public static float Clock { get; private set; } = -1f;
+
+    // 땅이 한 번씩 튀는 때 (초, 옆, 위). C의 휘청이는 클립이 같은 표(Tools/Blender/quake_sim.py의 JOLTS)로 만들어져 몸과 화면이 함께 덜컥거림
+    static readonly Vector3[] Jolts =
+    {
+        new Vector3(0.30f, 0.16f, -0.45f), new Vector3(0.52f, -0.40f, -0.80f), new Vector3(0.60f, -0.14f, -0.30f), new Vector3(0.88f, 0.44f, -0.90f),
+        new Vector3(1.02f, 0.10f, 0.35f), new Vector3(1.26f, 0.34f, -0.95f), new Vector3(1.34f, -0.52f, -0.50f), new Vector3(1.60f, -0.16f, -1.00f),
+        new Vector3(1.80f, 0.22f, 1.30f), new Vector3(1.90f, 0.16f, -1.40f),
+    };
+    const float JoltSize = 0.075f;   // 화면이 튀는 거리 (m)
 
     Camera _cam;
     Transform _player;
@@ -38,7 +46,7 @@ public class BossEntrance : MonoBehaviour
     float _time, _shake;
     const float GrowlLead = 1.15f;   // 포효 전에 으르렁거리는 시간 (초, 임시 값)
     const float DropAt = 1.2f;       // 솟은 뒤 머리가 가장 낮게 떨어지는 순간 (WormEntranceAct의 표와 맞춤)
-    bool _burst, _dropped, _faceShot, _growled, _roared;
+    bool _burst, _dropped, _sideShot, _faceShot, _growled, _roared;
     float _skipAt = -1f;
     float _returnFade = -1f;
 
@@ -53,6 +61,8 @@ public class BossEntrance : MonoBehaviour
     void Begin(Camera cam, Transform player, WormBoss boss, Action onFinished)
     {
         IsPlaying = true;
+        // 새 게임 직후에는 아직 시작 높이에 떠 있으므로 바닥에 내려놓음
+        if (player.TryGetComponent(out CharacterController body)) body.Move(Vector3.down * 0.5f);
         _cam = cam;
         _player = player;
         _boss = boss;
@@ -88,7 +98,7 @@ public class BossEntrance : MonoBehaviour
             Finish(true);
             return;
         }
-        Brace = _time > BraceAt && _time < EndAt - BraceEnd;
+        Clock = _time;
         MoveBoss(dt);
         if (_time >= EndAt) Finish(false);
     }
@@ -161,23 +171,28 @@ public class BossEntrance : MonoBehaviour
         Vector3 position, look;
         float fov;
         bool cut = false;
+        float shake = _shake;
 
-        if (_time < BurstAt + 0.05f)
+        if (_time < SideAt)
         {
-            // 플레이어 등 뒤 낮은 곳에서 흔들리는 땅을 봄
+            // 플레이어 뒤쪽에서 휘청이는 온몸과 그 너머의 땅을 봄. 보스가 솟는 순간까지 이어짐
             float k = Mathf.SmoothStep(0f, 1f, _time / BurstAt);
-            position = feet - _toBoss * Mathf.Lerp(3.6f, 2.9f, k) + _side * 1.5f + Vector3.up * 1.15f;
-            look = ground + Vector3.up * 1.6f;
-            fov = Mathf.Lerp(48f, 42f, k);
+            position = feet - _toBoss * Mathf.Lerp(5.8f, 5.2f, k) + _side * 2.3f + Vector3.up * 0.8f;
+            Vector3 mid = Vector3.Slerp((feet - position).normalized, (ground - position).normalized, 0.45f);
+            look = position + new Vector3(mid.x, -0.025f, mid.z) * 10f;
+            fov = Mathf.Lerp(44f, 42f, k);
+            shake *= 0.45f;   // 가까운 몸이 흔들림에 묻히지 않게
             cut = true;
         }
         else if (_time < FaceAt)
         {
             // 옆쪽 바닥 가까이에서 솟구쳤다 떨어지는 몸 전체를 봄
-            float k = Mathf.InverseLerp(BurstAt, FaceAt, _time);
+            float k = Mathf.InverseLerp(SideAt, FaceAt, _time);
             position = ground - _toBoss * Mathf.Lerp(11f, 12f, k) + _side * 17f + Vector3.up * 1.2f;
             look = Vector3.Lerp(ground - _toBoss * 3f + Vector3.up * 4f, head, 0.55f);
             fov = 68f;
+            cut = !_sideShot;
+            _sideShot = true;
         }
         else
         {
@@ -196,15 +211,28 @@ public class BossEntrance : MonoBehaviour
         position = Vector3.Lerp(position, _endPosition, back);
         rotation = Quaternion.Slerp(rotation, _endRotation, back);
 
-        Vector2 jitter = UnityEngine.Random.insideUnitCircle * (_shake * (1f - back));
+        Vector2 jitter = UnityEngine.Random.insideUnitCircle * (shake * (1f - back)) + (_time < SideAt ? Jolt(_time) : Vector2.zero);
         _cam.transform.SetPositionAndRotation(position + rotation * new Vector3(jitter.x, jitter.y, 0f),
             rotation * Quaternion.Euler(0f, 0f, jitter.x * 4f));
         _cam.fieldOfView = Mathf.Lerp(fov, _endFov, back);
     }
 
+    /// <summary>땅이 튄 순간 화면이 홱 밀렸다가 짧게 되돌아옴</summary>
+    static Vector2 Jolt(float time)
+    {
+        Vector2 sum = Vector2.zero;
+        foreach (Vector3 jolt in Jolts)
+        {
+            float t = time - jolt.x;
+            if (t > 0f && t < 0.5f) sum += new Vector2(jolt.y, jolt.z) * (Mathf.Exp(-13f * t) * Mathf.Sin(34f * t));
+        }
+        return sum * JoltSize;
+    }
+
     void Finish(bool skipped)
     {
-        IsPlaying = Brace = false;
+        IsPlaying = false;
+        Clock = -1f;
         if (skipped) Sfx.StopAll();
         _boss.act = null;
         _boss.Stand();
@@ -219,7 +247,8 @@ public class BossEntrance : MonoBehaviour
 
     void OnDestroy()
     {
-        IsPlaying = Brace = false;
+        IsPlaying = false;
+        Clock = -1f;
         if (_boss) _boss.act = null;
     }
 

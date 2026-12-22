@@ -110,7 +110,7 @@ public class SimplePlayerMover : MonoBehaviour
     /// <summary>우클릭으로 조준하는 중인지</summary>
     public bool Aiming => orbitCamera != null && orbitCamera.IsZooming && !inputLocked && !Down;
     /// <summary>두 손 조준 자세를 쓰는 중인지 (조준 중이고 공중 · 급반전 · 슬라이딩이 아님). 몸은 조준하는 쪽을 봄</summary>
-    public bool AimStance => (Aiming || BossEntrance.Brace) && !Airborne && !Sliding && _dodgeTime < 0f;
+    public bool AimStance => Aiming && !Airborne && !Sliding && _dodgeTime < 0f;
     /// <summary>내려는 속도 (m/s). 벽에 막혀 실제로 못 움직여도 값이 있음</summary>
     public float Speed => _speed;
     /// <summary>이동 방향이 아니라 조준 방향을 바라보는 중인지. 우클릭 조준 중에만 참
