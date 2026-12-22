@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// 새 게임에서 총 컷신 다음에 나오는 보스 등장 연출.
@@ -47,6 +48,9 @@ public class BossEntrance : MonoBehaviour
     const float GrowlLead = 1.15f;   // 포효 전에 으르렁거리는 시간 (초, 임시 값)
     const float DropAt = 1.2f;       // 솟은 뒤 머리가 가장 낮게 떨어지는 순간 (WormEntranceAct의 표와 맞춤)
     bool _burst, _dropped, _sideShot, _faceShot, _growled, _roared;
+    RoarBlurScreen _blur;            // 포효의 울림으로 번지는 화면
+    Vector2 _blurAt;
+    float _blurAmount;
     float _skipAt = -1f;
     float _returnFade = -1f;
 
@@ -76,6 +80,7 @@ public class BossEntrance : MonoBehaviour
         _toBoss = _toBoss.sqrMagnitude > 0.01f ? _toBoss.normalized : player.forward;
         _side = Vector3.Cross(Vector3.up, _toBoss);
 
+        _blur = RoarBlurScreen.Create();
         boss.Hide();
         boss.Target.barReveal = 0f;
         UpdateCamera(0f);
@@ -160,7 +165,29 @@ public class BossEntrance : MonoBehaviour
 
     void LateUpdate()
     {
-        if (_returnFade < 0f && _onFinished != null) UpdateCamera(Time.deltaTime);
+        if (_returnFade < 0f && _onFinished != null)
+        {
+            UpdateCamera(Time.deltaTime);
+            UpdateBlur();
+        }
+    }
+
+    // 소리가 터지는 순간 확 번졌다가, 포효하는 동안 목의 울컥임에 맞춰 일렁이고 함께 잦아듦 (임시 값)
+    void UpdateBlur()
+    {
+        float roar = _roared ? _act.Roar : 0f;
+        float since = _time - RoarAt;
+        _blurAmount = roar * (0.55f + 0.12f * Mathf.Sin(since * 16.4f) + 0.6f * Mathf.Exp(-5f * since));
+        Vector3 mouth = _cam.WorldToViewportPoint(_boss.MouthPoint);
+        _blurAt = mouth.z > 0f ? new Vector2(Mathf.Clamp01(mouth.x), Mathf.Clamp01(mouth.y)) : new Vector2(0.5f, 0.5f);
+    }
+
+    void OnEnable() => RenderPipelineManager.beginCameraRendering += OnCamera;
+    void OnDisable() => RenderPipelineManager.beginCameraRendering -= OnCamera;
+
+    void OnCamera(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera == _cam) _blur?.Enqueue(camera, _blurAt, _blurAmount);
     }
 
     void UpdateCamera(float dt)
@@ -233,6 +260,7 @@ public class BossEntrance : MonoBehaviour
     {
         IsPlaying = false;
         Clock = -1f;
+        _blurAmount = 0f;
         if (skipped) Sfx.StopAll();
         _boss.act = null;
         _boss.Stand();
@@ -247,6 +275,7 @@ public class BossEntrance : MonoBehaviour
 
     void OnDestroy()
     {
+        _blur?.Dispose();
         IsPlaying = false;
         Clock = -1f;
         if (_boss) _boss.act = null;
