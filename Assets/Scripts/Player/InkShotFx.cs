@@ -2,37 +2,30 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 총 이펙트 "잉크 컷" (시안 A, 2026-12-22 사용자 선택): 총구 섬광 · 탄 궤적 · 명중 섬광과 조각.
+/// 총 이펙트 "잉크 컷" (시안 A, 2026-12-22 사용자 선택): 총구 섬광 · 탄 궤적. 명중은 BrushHitFx가 그림.
 /// 가는 검은 테두리를 두른 납작한 흰색 · 진홍 도형이 두세 프레임 번쩍이고, 가는 조각 몇 개로 갈라져 빠르게 사라집니다.
 /// 살아 있는 이펙트를 모두 메시 하나에 매 프레임 다시 그립니다 (파티클 · 텍스처 없음, 늘 카메라를 봄).
-/// 게임 시간으로 움직이므로 명중 순간 정지 때는 섬광이 화면에 붙들려 있습니다. 수치는 모두 임시 값입니다.
+/// 게임 시간으로 움직입니다. 수치는 모두 임시 값입니다.
 /// </summary>
 [DefaultExecutionOrder(1000)] // 총과 카메라의 자리가 다 정해진 뒤
 public class InkShotFx : MonoBehaviour
 {
-    const float HitSize = 1.4f;           // 보스를 맞힌 섬광의 반지름 (m, 14 m 앞 기준)
-    const float HeadSize = 1.35f;        // 헤드샷 배율
-    const float StoneSize = 0.75f;       // 바닥 · 벽 배율
-    const float ReferenceDistance = 14f; // 이 거리에서 위 크기 그대로. 가까우면 작게, 멀면 크게 그려 화면을 덮거나 안 보이지 않게
-    const float HitFlash = 0.04f;        // 명중 섬광이 버티는 시간 (초)
     const float MuzzleHold = 0.034f, MuzzleSplit = 0.1f, MuzzleEnd = 0.34f;
 
     static readonly Color Ink = new Color32(0x1b, 0x10, 0x16, 255), White = new Color32(0xff, 0xf8, 0xec, 255),
-        Crimson = new Color32(0xd8, 0x1d, 0x45, 255), Stone = new Color32(0xe9, 0xd3, 0xa4, 255);
+        Crimson = new Color32(0xd8, 0x1d, 0x45, 255);
 
-    enum Kind { Muzzle, Tracer, Hit, Deflect }
+    enum Kind { Muzzle, Tracer }
 
     struct Fx
     {
         public Kind kind;
-        public float start, life, size, width;
+        public float start, life, width;
         public int seed;
         public Vector3 at, to;            // Tracer: 총구 → 맞은 곳
-        public Vector3 normal;            // Hit: 맞은 면. Muzzle: 쏜 방향. Deflect: 튕겨 나가는 방향
+        public Vector3 normal;            // Muzzle: 쏜 방향
         public Transform follow;          // Muzzle: 섬광은 총구를 따라감 (연기는 at에 남음)
         public Color main;
-        public bool surface;
-        public Element? element;
     }
 
     static InkShotFx _instance;
@@ -58,23 +51,6 @@ public class InkShotFx : MonoBehaviour
     /// <param name="width">굵기 배율 (물 속성 관통탄은 굵게)</param>
     public static void Tracer(Vector3 from, Vector3 to, Color? color, float width = 1f) =>
         Add(new Fx { kind = Kind.Tracer, life = 0.075f, at = from, to = to, main = color ?? Ink, width = width });
-
-    public static void Hit(Vector3 point, Vector3 normal, bool onBoss, bool headshot, Element? element) =>
-        Add(new Fx
-        {
-            kind = Kind.Hit, life = 0.6f, at = point, surface = !onBoss, element = element,
-            normal = normal.sqrMagnitude > 0.01f ? normal.normalized : Vector3.up,
-            size = HitSize * (!onBoss ? StoneSize : headshot ? HeadSize : 1f),
-            main = element.HasValue ? ElementalAmmo.ColorOf(element.Value) : onBoss ? Crimson : Stone,
-        });
-
-    /// <summary>체력 피해가 안 들어간 명중: 총알이 살갗에서 튕겨 나감 (붉은 명중 섬광 없음)</summary>
-    public static void Deflect(Vector3 point, Vector3 normal, Vector3 direction, Element? element) =>
-        Add(new Fx
-        {
-            kind = Kind.Deflect, life = 0.34f, at = point, size = HitSize, normal = Vector3.Reflect(direction, normal),
-            main = element.HasValue ? ElementalAmmo.ColorOf(element.Value) : Stone,
-        });
 
     static void Add(Fx fx)
     {
@@ -124,9 +100,7 @@ public class InkShotFx : MonoBehaviour
         {
             float t = now - fx.start;
             if (fx.kind == Kind.Tracer) DrawTracer(fx, t, cam);
-            else if (fx.kind == Kind.Muzzle) DrawMuzzle(fx, t, cam);
-            else if (fx.kind == Kind.Deflect) DrawDeflect(fx, t, cam);
-            else DrawHit(fx, t, cam);
+            else DrawMuzzle(fx, t, cam);
         }
         _mesh.Clear();
         _mesh.SetVertices(_vertices);
@@ -195,125 +169,6 @@ public class InkShotFx : MonoBehaviour
         Ribbon(tail, head, cam, 0.0036f * fade, 0.0014f * fade, White);
     }
 
-    /// <summary>맞은 곳의 종이를 펴고 거리에 맞춘 크기(m)를 돌려줌</summary>
-    float HitPaper(in Fx fx, Transform cam)
-    {
-        float distance = Vector3.Distance(cam.position, fx.at);
-        float size = fx.size * Mathf.Clamp(Mathf.Pow(distance / ReferenceDistance, 0.6f), 0.4f, 2f);
-        // 굽은 몸이나 바닥에 반쯤 묻히지 않게 카메라 쪽으로 당겨 그림 (당긴 만큼 줄여 화면에서의 크기는 그대로)
-        float pull = Mathf.Min(size * 1.6f, distance * 0.4f);
-        Paper(fx.at, cam, pull, (distance - pull) / Mathf.Max(0.01f, distance));
-        return size;
-    }
-
-    void DrawDeflect(in Fx fx, float t, Transform cam)
-    {
-        float size = HitPaper(fx, cam);
-        // 정면으로 맞아 튕기는 방향이 화면 쪽이면 위로 비스듬히 튕김
-        Vector2 away = OnPaper(fx.normal);
-        float axis = away.magnitude > 0.3f ? Mathf.Atan2(away.y, away.x) + (Hash(fx.seed, 0) - 0.5f) * 0.4f
-            : Mathf.PI * 0.5f + (Hash(fx.seed, 0) < 0.5f ? -1f : 1f) * (0.45f + 0.5f * Hash(fx.seed, 1));
-
-        if (t < HitFlash)
-        {
-            // 살갗에 눌린 납작한 섬광
-            float turn = axis - Mathf.PI * 0.5f, line = size * 0.02f;
-            Star(Vector2.zero, 6, size * 0.5f, size * 0.17f, fx.seed, turn, 0.5f, line, Ink, 0.3f);
-            Star(Vector2.zero, 6, size * 0.5f, size * 0.17f, fx.seed, turn, 0.5f, 0f, fx.main, 0.3f);
-            Star(Vector2.zero, 6, size * 0.3f, size * 0.1f, fx.seed, turn, 0.5f, 0f, White, 0.3f);
-        }
-        // 튕겨 나가는 총알: 길고 가는 흰 줄 하나
-        float k = t / 0.24f;
-        if (k < 1f)
-        {
-            float head = size * (0.35f + 2.3f * EaseOut(k));
-            Outlined(Vector2.zero, axis, head - size * 1.15f * (1f - 0.7f * k), head, size * 0.085f * Mathf.Sqrt(1f - k), 0.8f, size * 0.014f, White);
-        }
-        // 짧은 불꽃 몇 개
-        for (int i = 0; i < 5; i++)
-        {
-            float a = Hash(fx.seed, i * 3 + 11), b = Hash(fx.seed, i * 3 + 12), f = t / (0.16f + 0.18f * Hash(fx.seed, i * 3 + 13));
-            if (f >= 1f) continue;
-            float far = size * (0.35f + 0.75f * b) * (0.5f + 0.7f * EaseOut(f)), angle = axis + ((i + a) / 5f - 0.5f) * 2.4f;
-            Outlined(Vector2.down * (0.3f * size * f * f), angle, far * (0.45f + 0.4f * f), far, size * 0.055f * (1f - f), 0.4f, size * 0.011f, fx.main);
-        }
-    }
-
-    void DrawHit(in Fx fx, float t, Transform cam)
-    {
-        float size = HitPaper(fx, cam);
-
-        // 바닥 · 벽은 맞은 면 바깥쪽 부채꼴로, 보스와 정면으로 보이는 벽은 사방으로 튐
-        Vector2 outward = OnPaper(fx.normal);
-        float fan = fx.surface ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.75f, outward.magnitude)) : 0f;
-        float axis = fan > 0f ? Mathf.Atan2(outward.y, outward.x) : Hash(fx.seed, 0) * Mathf.PI * 2f;
-        Shards look = ShardsOf(fx.element);
-
-        if (t < HitFlash)
-        {
-            float grow = size * (t < 0.017f ? 0.85f : 1f), squash = Mathf.Lerp(0.88f, 0.62f, fan), line = size * 0.022f;
-            float turn = fan > 0f ? axis - Mathf.PI * 0.5f : 0f;
-            var c = fan > 0f ? Direction(axis) * (size * 0.09f * fan) : Vector2.zero;
-            Star(c, 9, grow, grow * 0.42f, fx.seed, turn, squash, line, Ink, 0.3f);
-            Star(c, 9, grow * 0.92f, grow * 0.37f, fx.seed, turn, squash, 0f, fx.main, 0.3f);
-            Star(c, 9, grow * 0.58f, grow * 0.25f, fx.seed, turn, squash, 0f, White, 0.3f);
-        }
-        else
-        {
-            float after = t - HitFlash;
-            for (int i = 0; i < look.count; i++)
-            {
-                float a = Hash(fx.seed, i * 4 + 1), b = Hash(fx.seed, i * 4 + 2), c = Hash(fx.seed, i * 4 + 3), d = Hash(fx.seed, i * 4 + 4);
-                float k = after / ((0.24f + 0.18f * d) * look.life);
-                if (k >= 1f) continue;
-                float angle = Around(axis, (i + 0.7f * a) / look.count, fan) + look.swirl * EaseOut(k);
-                float length = (0.55f + 0.75f * b) * (i % 3 == 0 ? 1.35f : 0.85f) * size * look.length;
-                float far = length * (0.55f + 0.75f * EaseOut(k)), near = far - length * 0.62f * Mathf.Pow(1f - k, 1.2f);
-                float width = (0.06f + 0.066f * c) * size * look.width * Mathf.Pow(1f - k, 0.7f);
-                var drop = Vector2.down * (0.3f * size * look.gravity * k * k);
-                if (i % 4 == 1) Wedge(drop, angle, near, far, width, 0.35f, 0f, Ink);
-                else Outlined(drop, angle, near, far, width, 0.35f, size * 0.016f, !fx.surface && i % 2 == 0 ? White : fx.main); // 붉게 번쩍이는 보스 위에서도 보이게 흰 조각을 섞음
-            }
-        }
-
-        // 잔 조각: 튀어 올랐다 떨어짐
-        if (t < 0.03f) return;
-        float fly = t - 0.03f;
-        for (int i = 0; i < look.drops; i++)
-        {
-            float a = Hash(fx.seed, i * 4 + 101), b = Hash(fx.seed, i * 4 + 102), c = Hash(fx.seed, i * 4 + 103), d = Hash(fx.seed, i * 4 + 104);
-            float k = fly / (0.3f + 0.18f * c);
-            if (k >= 1f) continue;
-            float angle = Around(axis, a, fan), z = (0.05f + 0.055f * d) * size * look.dropSize * Mathf.Sqrt(1f - k);
-            var c2 = Direction(angle) * ((1.4f + 2.2f * b) * size * fly) + Vector2.down * (5.5f * size * look.gravity * fly * fly);
-            Color color = i % 2 == 0 ? Ink : fx.main;
-            if (i % 2 != 0) Star(c2, 4, z, z * 0.45f, fx.seed + i, angle, 1f, size * 0.011f, Ink);
-            Star(c2, 4, z, z * 0.45f, fx.seed + i, angle, 1f, 0f, color);
-        }
-    }
-
-    // ───────────────────────── 속성별 조각 ─────────────────────────
-
-    struct Shards
-    {
-        public int count, drops;
-        public float length, width, life, gravity, swirl, dropSize;
-    }
-
-    static Shards ShardsOf(Element? element)
-    {
-        var s = new Shards { count = 8, drops = 5, length = 1f, width = 1f, life = 1f, gravity = 1f, swirl = 0f, dropSize = 1f };
-        switch (element)
-        {
-            case Element.Fire: s.gravity = -1f; s.width = 1.35f; s.life = 1.25f; s.drops = 6; break;           // 불티가 위로
-            case Element.Ice: s.count = 6; s.length = 1.25f; s.width = 0.8f; s.life = 1.4f; break;             // 길고 가는 얼음 가시
-            case Element.Water: s.count = 5; s.length = 0.8f; s.drops = 9; s.dropSize = 1.2f; s.gravity = 1.5f; break; // 물방울이 많이
-            case Element.Wind: s.count = 8; s.width = 0.65f; s.length = 1.15f; s.swirl = 1.1f; s.gravity = 0f; break;  // 휘돌아 나감
-            case Element.Earth: s.count = 6; s.length = 0.85f; s.width = 1.5f; s.drops = 6; s.dropSize = 1.9f; s.gravity = 1.8f; break; // 굵은 흙덩이
-        }
-        return s;
-    }
-
     // ───────────────────────── 도형 ─────────────────────────
 
     void Paper(Vector3 at, Transform cam, float pull, float scale)
@@ -326,9 +181,6 @@ public class InkShotFx : MonoBehaviour
     Vector2 OnPaper(Vector3 world) => new Vector2(Vector3.Dot(world, _right.normalized), Vector3.Dot(world, _up.normalized));
 
     static Vector2 Direction(float angle) => new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-
-    /// <summary>k(0~1)를 방향으로. fan 0이면 한 바퀴, 1이면 axis를 가운데로 한 143도 부채꼴</summary>
-    static float Around(float axis, float k, float fan) => axis + (k - 0.5f) * Mathf.Lerp(Mathf.PI * 2f, 2.5f, fan);
 
     static float EaseOut(float k) => 1f - Mathf.Pow(1f - Mathf.Clamp01(k), 3f);
 
