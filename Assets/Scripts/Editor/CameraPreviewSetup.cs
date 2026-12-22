@@ -3,12 +3,12 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// 메뉴: Tools > 3D Boss Rush > Setup Camera Preview
+/// 메뉴: Tools > RE:VOLVER > Setup Camera Preview
 /// 현재 씬에 바닥, 플레이어, 오빗 카메라를 한 번에 구성합니다.
 /// </summary>
 public static class CameraPreviewSetup
 {
-    [MenuItem("Tools/3D Boss Rush/Setup Camera Preview")]
+    [MenuItem("Tools/RE:VOLVER/Setup Camera Preview")]
     public static void Setup()
     {
         // 바닥
@@ -85,7 +85,7 @@ public static class CameraPreviewSetup
         new BossSpec("Boss_Beast",  new Vector3( 9f, 0f, 10f), 2.4f, new Color(0.95f, 0.6f, 0.15f)),
     };
 
-    [MenuItem("Tools/3D Boss Rush/Create Bosses")]
+    [MenuItem("Tools/RE:VOLVER/Create Bosses")]
     public static void CreateBossesMenu()
     {
         var player = GameObject.Find("Player");

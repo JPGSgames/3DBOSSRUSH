@@ -71,7 +71,7 @@ Project 창의 `Assets/Resources/Scenery/SceneryLook.asset`을 고르고 Inspect
 
 - 6~8번은 풍경 머티리얼에 붙어 월드 표면을 따라가므로 1번(돌 텍스처 · `surface`)이 꺼져 있으면 함께 꺼집니다. 지렁이 같은 `_SCENERY`가 꺼진 머티리얼은 6~8번의 영향이 없습니다.
 - 9 · 10번은 화면 패스(`CrayonScreen`)입니다. 둘 다 끄면 패스를 아예 그리지 않습니다. UI(OnGUI, 체력바)는 이 패스 뒤에 그려져 영향이 없습니다.
-- 안 비교: 메뉴 `Tools > 3D Boss Rush > Crayon Look`의 `Preset Off`(PR 43 모습) / A / B / C. 누르면 에셋 값이 바뀝니다.
+- 안 비교: 메뉴 `Tools > RE:VOLVER > Crayon Look`의 `Preset Off`(PR 43 모습) / A / B / C. 누르면 에셋 값이 바뀝니다.
 - 결 한 칸의 크기(m)는 머티리얼마다 `_CrayonTile`(바닥 5, 벽 14, 기둥 4.5, 장식 8, 천장 12)입니다. 텍스처는 `python Tools/crayon_textures/make.py`로 다시 그립니다.
 
 ### 색감 약화 (2026-12-17)

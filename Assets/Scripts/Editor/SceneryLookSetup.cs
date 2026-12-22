@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
 /// <summary>
-/// 메뉴: Tools > 3D Boss Rush > Apply Scenery Look
+/// 메뉴: Tools > RE:VOLVER > Apply Scenery Look
 /// 신전 맵 머티리얼에 손그림 돌 텍스처(Assets/Arena/Scenery, Tools/scenery_textures/export.py가 만듦)를 연결하고,
 /// SSAO를 켜고, 설정 에셋(Resources/Scenery/SceneryLook.asset)이 없으면 만듭니다. 보스 머티리얼은 건드리지 않습니다.
 /// 몇 번을 다시 실행해도 같은 결과입니다. 수치는 모두 눈으로 맞춘 임시 값입니다.
@@ -14,7 +14,7 @@ public static class SceneryLookSetup
     const string LookFolder = "Assets/Resources/Scenery";
     const string LookPath = LookFolder + "/SceneryLook.asset";
 
-    [MenuItem("Tools/3D Boss Rush/Apply Scenery Look")]
+    [MenuItem("Tools/RE:VOLVER/Apply Scenery Look")]
     public static void Apply()
     {
         Import();

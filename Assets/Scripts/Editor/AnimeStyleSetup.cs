@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 /// <summary>
-/// 메뉴: Tools > 3D Boss Rush > Apply Anime Style
+/// 메뉴: Tools > RE:VOLVER > Apply Anime Style
 /// 맵(Arena 머티리얼)과 지렁이 보스를 캐릭터 C와 같은 그림체(Stylized/AnimeSurface)로 바꾸고,
 /// 해 방향 · 색, 안개, 화면 효과를 그 그림체에 맞춥니다. 몇 번을 다시 실행해도 같은 결과입니다.
 /// 수치는 모두 눈으로 맞춘 임시 값입니다.
@@ -20,7 +20,7 @@ public static class AnimeStyleSetup
     // 맵 전용 그림자색: 따뜻한 맵에서 남색 기운을 줄인 보라 (보스는 위의 Shade 계열 그대로)
     static readonly Color MapShade = new(0.58f, 0.52f, 0.74f);
 
-    [MenuItem("Tools/3D Boss Rush/Apply Anime Style")]
+    [MenuItem("Tools/RE:VOLVER/Apply Anime Style")]
     public static void Apply() => Apply(true);
 
     /// <summary>씬은 건드리지 않고 머티리얼 · 렌더러만 (배치 모드용)</summary>
