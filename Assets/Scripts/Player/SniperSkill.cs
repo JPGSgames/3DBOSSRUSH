@@ -57,7 +57,7 @@ public class SniperSkill : MonoBehaviour
 
     [Header("격발 (임시 값)")]
     [Tooltip("일반 탄 피해(PlayerGun.damage)의 배수")]
-    public float damageScale = 5f;
+    public float damageScale = 4f;
     public float reach = 200f;
     [Tooltip("쏜 뒤 저격총을 들고 있는 시간 (실제 초), 그다음 접힘")]
     public float holdAfterShot = 0.75f;

@@ -50,6 +50,17 @@ public static class Difficulty
         Current == Level.Easy ? easy : Current == Level.Normal ? normal : Current == Level.Hard ? hard : veryHard;
     static float Pick(float easy, float normal, float hard) => Pick(easy, normal, hard, hard);
 
+    /// <summary>보통 이상: 지렁이의 염산 뱉기 · 지진 충격파 패턴이 나옴</summary>
+    public static bool SpecialPatterns => Current >= Level.Normal;
+    /// <summary>돌진 페이크 최대 횟수 (어려움 1번 · 매우 어려움 2번 · 그 아래는 없음)</summary>
+    public static int MaxFeints => VeryHard ? 2 : Hard ? 1 : 0;
+    /// <summary>염산 투사체 · 충격파가 나아가는 속도 배율 (보통 25% 느림 · 어려움 10% 느림)</summary>
+    public static float HazardSpeed => Pick(1f, 0.75f, 0.9f, 1f);
+    /// <summary>염산 투사체 크기 배율 (보통 25% 작음)</summary>
+    public static float AcidSize => Current == Level.Normal ? 0.75f : 1f;
+    /// <summary>충격파 수에서 빼는 개수 (보통은 1개 적음)</summary>
+    public static int QuakeWaveCut => Current == Level.Normal ? 1 : 0;
+
     /// <summary>보스 패턴 · 공격 속도 (쉬움 33% 느림 · 어려움 33% 빠름 · 매우 어려움 40% 빠름)</summary>
     public static float BossSpeed => Pick(0.67f, 1f, 1.33f, 1.49f);
     /// <summary>보스가 플레이어에게 주는 피해 (쉬움 33% 감소 · 어려움 33% 증가)</summary>

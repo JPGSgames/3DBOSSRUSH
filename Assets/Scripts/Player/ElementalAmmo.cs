@@ -39,6 +39,14 @@ public class ElementalAmmo : MonoBehaviour
         while (_queue.Count > maxCount) _queue.RemoveAt(0);
     }
 
+    /// <summary>정한 속성의 탄환을 받음 (시험 키)</summary>
+    public void Grant(Element element)
+    {
+        _grantedAt = Time.time;
+        for (int i = 0; i < grantCount; i++) _queue.Add(element);
+        while (_queue.Count > maxCount) _queue.RemoveAt(0);
+    }
+
     /// <summary>다음 탄환을 꺼냄 (없으면 false)</summary>
     public bool TryTake(out Element element)
     {

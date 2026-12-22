@@ -62,7 +62,7 @@ public class WormChase : MonoBehaviour
     [Tooltip("돌진에 부딪힌 피해 = 평소 피해 × 이 값")]
     public float chargeStrike = 2f;
 
-    [Header("매우 어려움 전용")]
+    [Header("돌진 페이크 (어려움 1번 · 매우 어려움 2번까지) · 매우 어려움 전용 따라오기")]
     [Tooltip("돌진할 때 페이크(앞으로 가는 척)를 섞을 확률")]
     [Range(0f, 1f)] public float feintChance = 0.5f;
     [Tooltip("첫 페이크 뒤 한 번 더 움츠렸다 튀는 척할 확률 (처음 페이크 확률은 feintChance)")]
@@ -88,7 +88,7 @@ public class WormChase : MonoBehaviour
     [Tooltip("따라오다 멈추는 때: 파고들기 이만큼(초) 전부터는 자리가 고정 (피할 여유)")]
     public float emergeGrace = 0.4f;
 
-    [Header("염산 뱉기 (매우 어려움 전용)")]
+    [Header("염산 뱉기 (보통 이상)")]
     [Tooltip("돌진 자리에서 돌진 대신 염산을 뱉을 확률 (나머지는 돌진 · 돌진 페이크)")]
     [Range(0f, 1f)] public float acidChance = 0.35f;
     [Tooltip("한 번에 뱉는 염산 수")]
@@ -125,7 +125,7 @@ public class WormChase : MonoBehaviour
     [Tooltip("예측으로 앞서 보는 거리의 한계 (m)")]
     public float maxLead = 9f;
 
-    [Header("지진 충격파 (매우 어려움 전용)")]
+    [Header("지진 충격파 (보통 이상)")]
     [Tooltip("패턴(땅속으로 들어간 횟수)이 이만큼 지나야 충격파가 나옴. 확률이 1이면 정확히 그 뒤에 한 번 나오고 다시 셈 (번)")]
     public int quakeRest = 8;
     [Tooltip("쉰 뒤에 땅속으로 들어갈 때마다 충격파를 칠 확률")]
@@ -443,7 +443,7 @@ public class WormChase : MonoBehaviour
         _act = Act.Roam;
         _trackLeg = false;
         _leaping = false;
-        if (_under && Difficulty.VeryHard && _sinceQuake >= quakeRest && Random.value < quakeChance)
+        if (_under && Difficulty.SpecialPatterns && _sinceQuake >= quakeRest && Random.value < quakeChance)
         {
             _act = Act.ToQuake;
             _sinceQuake = 0;
@@ -603,8 +603,8 @@ public class WormChase : MonoBehaviour
     void Rear(Vector3 from)
     {
         _act = Act.Rear;
-        _acid = Difficulty.VeryHard && Random.value < acidChance;
-        _feint = !_acid && Difficulty.VeryHard && Random.value < feintChance;
+        _acid = Difficulty.SpecialPatterns && Random.value < acidChance;
+        _feint = !_acid && Difficulty.MaxFeints > 0 && Random.value < feintChance;
         Vector3 toward = Flat(Focus - from);
         _boss.Path.CurveTo(from + Vector3.up * (6.5f * S) + toward * (4.5f * S), toward - Vector3.up * 0.25f, 5f * S, 4f * S);
     }
@@ -686,7 +686,7 @@ public class WormChase : MonoBehaviour
         {
             _boss.headAt = end;
             if (_feintTime < feintPause) return;
-            if (_feintCount < 2 && Random.value < secondFeintChance)
+            if (_feintCount < Difficulty.MaxFeints && Random.value < secondFeintChance)
             {
                 // 한 번 더: 다시 움츠렸다가 튀는 척
                 _feintCount++;
@@ -787,7 +787,7 @@ public class WormChase : MonoBehaviour
         _boss.curl = Mathf.SmoothStep(0f, 1f, (t - 0.8f) / 1.5f);
 
         // 자리를 잡은 뒤 소리를 지르는 동안 충격파
-        int waves = Mathf.Max(1, quakeWaveCount);
+        int waves = Mathf.Max(1, quakeWaveCount - Difficulty.QuakeWaveCut);
         float roarStart = 1.9f;
         float firstWave = roarStart + quakeStart;
         float lastWave = firstWave + (waves - 1) * quakeInterval;
@@ -809,7 +809,7 @@ public class WormChase : MonoBehaviour
         {
             _quakeDone++;
             Debug.Log($"[충격파] {_quakeDone}/{waves}번째 충격파");
-            Shockwave.Spawn(_homePos, quakeSpeed, quakeRadius, quakeWidth, quakeHeight,
+            Shockwave.Spawn(_homePos, quakeSpeed * Difficulty.HazardSpeed, quakeRadius, quakeWidth, quakeHeight,
                 Mathf.Max(1, Mathf.RoundToInt(quakeDamage * Difficulty.BossDamage)), _player);
             CameraEffects.Current?.Slam(1f);
             _hole.Dust(6, 5f * S, 1.5f, 3f, _homePos);
@@ -850,9 +850,9 @@ public class WormChase : MonoBehaviour
         from += (aim - from).normalized * (0.4f * S);
         float damage = Difficulty.BossDamage;
         _boss.Voice("Boss_Spit");
-        AcidShot.Fire(from, aim, acidSpeed, _player,
+        AcidShot.Fire(from, aim, acidSpeed * Difficulty.HazardSpeed, _player,
             Mathf.Max(1, Mathf.RoundToInt(acidDamage * damage)),
-            Mathf.Max(1, Mathf.RoundToInt(acidPoison * damage)), acidPoisonTime, acidSize, acidPuddleTime);
+            Mathf.Max(1, Mathf.RoundToInt(acidPoison * damage)), acidPoisonTime, acidSize * Difficulty.AcidSize, acidPuddleTime);
         _boss.weight.Shock(last ? 0.7f : 0.45f);   // 뱉은 반동이 머리에서 꼬리로 지나감
         CameraEffects.Current?.Slam(last ? 0.35f : 0.2f);
     }
