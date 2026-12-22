@@ -35,6 +35,25 @@ public class BeamSkill : MonoBehaviour
     [Tooltip("끝난 뒤 다시 쓸 수 있을 때까지")]
     public float cooldown = 0.5f;
 
+    // 컷인이 화면을 덮는 동안 보스가 움직여서, 컷인이 끝나자마자 나가는 빔은 맞히기 어려웠음 (플레이 의견)
+    [Header("조준 (임시 값)")]
+    [Tooltip("다 모은 뒤(컷인이 끝나고 원래 화면으로 돌아온 뒤) 쏘기 전에 조준하는 시간 (초). 0이면 예전처럼 바로 쏨")]
+    public float aimTime = 1.2f;
+    [Tooltip("조준하는 동안 왼쪽 클릭하면 기다리지 않고 바로 쏨")]
+    public bool clickToFire = true;
+    [Tooltip("조준하는 동안 총구에서 빔이 닿을 곳까지 점선을 긋고, 닿을 자리에 표시를 둠 (쏠 때가 다가올수록 빨리 깜빡이며 조여듦)")]
+    public bool aimGuide = true;
+    [ColorUsage(true, true)] public Color aimGuideColor = new Color(1.6f, 0.45f, 1.1f, 0.9f);
+    [Tooltip("점선 굵기 (m)")]
+    public float aimGuideWidth = 0.09f;
+    [Tooltip("빔이 뻗는 순간의 흑백 화면과 잔상이 가리는 동안은 조준할 수 없으므로, 그만큼 빔을 더 오래 유지함. 1초당 피해를 그만큼 낮춰 다 맞혔을 때의 피해 · 경직은 그대로")]
+    public bool holdAfterImpact = true;
+    /// <summary>빔이 뻗은 뒤 임팩트 프레임(흑백 화면 + 잔상)이 화면을 가리는 시간</summary>
+    float BlindTime => impactFrames && _impactFrame
+        ? Mathf.Max(0f, impactFrameCount / Mathf.Max(1f, impactFrameRate) + impactAfterimage - extendTime) : 0f;
+    /// <summary>실제로 빔을 유지하는 시간 (가려진 시간만큼 늘어남)</summary>
+    float HoldDuration => holdTime + (holdAfterImpact ? BlindTime : 0f);
+
     [Header("피해 (임시 값)")]
     [Tooltip("빔에 닿은 보스가 1초에 받는 피해")]
     public float damagePerSecond = 23f;
@@ -133,7 +152,7 @@ public class BeamSkill : MonoBehaviour
     [ColorUsage(false, true)] public Color midColor = new Color(2.2f, 1.1f, 1.7f);
     [ColorUsage(false, true)] public Color coreColor = new Color(2.6f, 2.5f, 2.55f);
 
-    enum Phase { Idle, Charge, Extend, Hold, Fade }
+    enum Phase { Idle, Charge, Aim, Extend, Hold, Fade }
 
     public bool Active => _phase != Phase.Idle;
     /// <summary>빛 구슬을 모으는 중 (컷신이 읽음)</summary>
@@ -339,15 +358,93 @@ public class BeamSkill : MonoBehaviour
         if (_phase != Phase.Idle)
         {
             _phaseTime += dt;
-            if (_phase == Phase.Charge && _phaseTime >= ChargeDuration) Next(Phase.Extend);
+            // 다 모으면 컷인이 끝나고 조준 단계로. 조준 시간이 지나거나 왼쪽 클릭하면 쏨
+            if (_phase == Phase.Charge && _phaseTime >= ChargeDuration) Next(aimTime > 0f ? Phase.Aim : Phase.Extend);
+            else if (_phase == Phase.Aim && (_phaseTime >= aimTime || FirePressed())) Next(Phase.Extend);
             else if (_phase == Phase.Extend && _phaseTime >= extendTime) Next(Phase.Hold);
-            else if (_phase == Phase.Hold && _phaseTime >= holdTime) Next(Phase.Fade);
+            else if (_phase == Phase.Hold && _phaseTime >= HoldDuration) Next(Phase.Fade);
             else if (_phase == Phase.Fade && _phaseTime >= fadeTime) Next(Phase.Idle);
         }
         if (_phase != Phase.Idle) UpdateBeam(dt);
         UpdateCamera(dt);
         if (_impactFrameTime >= 0f) UpdateImpactFrame(dt);
         if (_blastTime >= 0f) UpdateBlast(dt);
+    }
+
+    // ───────────────────────── 조준 표시 ─────────────────────────
+
+    LineRenderer _guide, _guideMark;
+
+    /// <summary>조준 단계의 점선(총구 → 닿을 곳)과 닿을 자리의 반짝이는 표시. 빔 파티클과 같은 셰이더(더하기 합성)</summary>
+    void BuildAimGuide(Shader particleShader)
+    {
+        var dash = new Material(particleShader);
+        dash.SetFloat("_Star", 0f);
+        dash.SetFloat("_Core", 0.45f);
+        dash.SetFloat("_Glow", 0.5f);
+        dash.SetFloat("_Intensity", 1.6f);
+        // 줄 방향으로 늘어난 알맹이가 이어져 점선이 됨
+        _guide = NewGuideLine("BeamAimGuide", dash, LineTextureMode.Tile);
+        _guide.textureScale = new Vector2(0.35f, 1f);
+
+        var mark = new Material(particleShader);
+        mark.SetFloat("_Star", 1.2f);
+        mark.SetFloat("_Core", 0.2f);
+        mark.SetFloat("_Intensity", 2.2f);
+        _guideMark = NewGuideLine("BeamAimMark", mark, LineTextureMode.Stretch);
+    }
+
+    LineRenderer NewGuideLine(string name, Material material, LineTextureMode mode)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(_root, false);
+        var line = go.AddComponent<LineRenderer>();
+        line.useWorldSpace = true;
+        line.positionCount = 2;
+        line.sharedMaterial = material;
+        line.textureMode = mode;
+        line.alignment = LineAlignment.View;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        line.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+        line.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        go.SetActive(false);
+        return line;
+    }
+
+    /// <summary>조준 단계에서만: 빔이 나갈 길을 점선으로, 닿을 자리를 표시. 쏠 때가 다가올수록 빨리 깜빡이고 표시가 조여듦</summary>
+    void UpdateAimGuide(Vector3 origin)
+    {
+        bool on = aimGuide && _phase == Phase.Aim && _guide && _guideMark;
+        if (_guide) _guide.gameObject.SetActive(on);
+        if (_guideMark) _guideMark.gameObject.SetActive(on);
+        if (!on) return;
+
+        float k = Mathf.Clamp01(_phaseTime / Mathf.Max(0.01f, aimTime));
+        float blink = 0.7f + 0.3f * Mathf.Sin(_phaseTime * Mathf.Lerp(10f, 30f, k));
+        Color color = aimGuideColor;
+        color.a *= blink;
+        Vector3 end = origin + _dir * _length;
+
+        _guide.SetPosition(0, origin + _dir * Mathf.Min(chargeRadius, _length * 0.5f)); // 빛 구슬 바깥에서 시작
+        _guide.SetPosition(1, end);
+        _guide.widthMultiplier = aimGuideWidth;
+        _guide.startColor = _guide.endColor = color;
+
+        // 닿을 자리: 카메라를 향한 정사각형 하나. 아무것에도 닿지 않으면 작게
+        float size = Mathf.Lerp(2.4f, 1f, k) * (_hasHit ? 1f : 0.5f);
+        Vector3 right = _camera ? _camera.transform.right : transform.right;
+        _guideMark.SetPosition(0, end - right * (size * 0.5f));
+        _guideMark.SetPosition(1, end + right * (size * 0.5f));
+        _guideMark.widthMultiplier = size;
+        _guideMark.startColor = _guideMark.endColor = color;
+    }
+
+    /// <summary>조준하는 동안 왼쪽 클릭: 바로 쏨 (조준 단계에 막 들어온 순간의 클릭은 받지 않음)</summary>
+    bool FirePressed()
+    {
+        var mouse = Mouse.current;
+        return clickToFire && mouse != null && _phaseTime > 0.1f && mouse.leftButton.wasPressedThisFrame;
     }
 
     /// <summary>몸이 빔 방향을 바라보게 (스킬을 쓰는 동안 계속)</summary>
@@ -386,12 +483,13 @@ public class BeamSkill : MonoBehaviour
         float charged = _phase switch
         {
             Phase.Charge => _phaseTime / chargeSpan,
+            Phase.Aim => ChargeDuration / chargeSpan,   // 다 모은 크기 그대로 기다림
             Phase.Extend => (ChargeDuration + _phaseTime) / chargeSpan,
             _ => 1f,
         };
         float grow = _phase switch
         {
-            Phase.Charge => 0f,
+            Phase.Charge or Phase.Aim => 0f,
             Phase.Extend => EaseOut(_phaseTime / extendTime),
             Phase.Hold => 1f,
             _ => 1f - Mathf.Clamp01(_phaseTime / fadeTime),
@@ -400,10 +498,12 @@ public class BeamSkill : MonoBehaviour
         _charged = charged;
 
         float ball = chargeRadius * Mathf.Lerp(0.23f, 1f, EaseOut(charged)) * _flick * (_phase == Phase.Fade ? grow : 1f);
+        if (_phase == Phase.Aim) ball *= 1f + 0.08f * Mathf.Sin(_phaseTime * 18f);   // 기다리는 동안 일렁임
         _charge.localScale = Vector3.one * ball;
         _chargeMat.SetFloat(FadeId, fade);
+        UpdateAimGuide(origin);
 
-        if (_phase != Phase.Charge)
+        if (_phase != Phase.Charge && _phase != Phase.Aim)
         {
             // 뻗을 때는 앞으로 쭉 뻗고, 끝날 때는 길이는 그대로 둔 채 가는 선으로 줄어듦
             float r = coreRadius * (_phase == Phase.Fade ? grow * grow : grow) * _flick;
@@ -438,7 +538,7 @@ public class BeamSkill : MonoBehaviour
             _gather.transform.position = origin;
         }
 
-        _light.intensity = Mathf.Lerp(3f, 20f, _phase == Phase.Charge ? charged : grow) * fade;
+        _light.intensity = Mathf.Lerp(3f, 20f, _phase == Phase.Charge || _phase == Phase.Aim ? charged : grow) * fade;
         UpdateFiringFx(origin, _phase == Phase.Fade ? _length : _length * grow, grow, fade, charged, dt);
     }
 
@@ -478,12 +578,14 @@ public class BeamSkill : MonoBehaviour
         _damageTimer = 0f;
         var boss = _hitCollider ? _hitCollider.GetComponentInParent<BossTarget>() : null;
         if (boss == null || boss.IsDead) return;
-        _damageCarry += damagePerSecond * elapsed;
+        // 유지 시간이 늘어난 만큼 1초당 피해를 낮춤: 끝까지 다 맞혔을 때의 피해는 holdTime 동안 damagePerSecond로 맞힌 것과 같음
+        float hold = Mathf.Max(0.1f, HoldDuration);
+        _damageCarry += damagePerSecond * (holdTime / hold) * elapsed;
         int damage = Mathf.FloorToInt(_damageCarry);
         if (damage <= 0) return;
         _damageCarry -= damage;
         // 빔을 끝까지 다 맞히면 경직 게이지가 난이도 비율만큼 참 (맞은 시간에 비례)
-        boss.TakeHit(damage, _dir, null, false, Difficulty.BeamStunShare * elapsed / Mathf.Max(0.1f, holdTime));
+        boss.TakeHit(damage, _dir, null, false, Difficulty.BeamStunShare * elapsed / hold);
     }
 
     // ───────────────────────── 연출 카메라 ─────────────────────────
@@ -972,6 +1074,7 @@ public class BeamSkill : MonoBehaviour
         BuildImpactFrame();
         BuildBlast(beamShader, chargeMesh, sphereRadius);
         BuildFiringFx();
+        BuildAimGuide(particleShader);
 
         _root.gameObject.SetActive(false);
         return true;
@@ -1226,7 +1329,7 @@ public class BeamSkill : MonoBehaviour
         // 소용돌이: 모으는 동안 커지며 빠르게 돌고, 쏘는 순간 확 퍼지며 사라짐
         if (_wisps != null)
         {
-            bool on = _phase == Phase.Charge || _phase == Phase.Extend;
+            bool on = _phase == Phase.Charge || _phase == Phase.Aim || _phase == Phase.Extend;
             float burst = _phase == Phase.Extend ? EaseOut(_phaseTime / Mathf.Max(0.01f, extendTime)) : 0f;
             for (int i = 0; i < _wisps.Length; i++)
             {
@@ -1244,7 +1347,7 @@ public class BeamSkill : MonoBehaviour
         // 총구 고리: 쏘는 동안 계속 일렁이며 돎
         if (_ring)
         {
-            bool on = muzzleRing && _phase != Phase.Charge;
+            bool on = muzzleRing && _phase != Phase.Charge && _phase != Phase.Aim;
             _ring.gameObject.SetActive(on);
             if (on)
             {
@@ -1278,7 +1381,7 @@ public class BeamSkill : MonoBehaviour
             {
                 float k = (i + 1f) / (_beamLights.Length + 1f);
                 var l = _beamLights[i];
-                l.enabled = _phase != Phase.Charge;
+                l.enabled = _phase != Phase.Charge && _phase != Phase.Aim;
                 l.transform.position = origin + _dir * len * k;
                 l.range = 8f + coreRadius * Widen(len * k) * 6f;
                 l.intensity = _light.intensity * 0.6f;
