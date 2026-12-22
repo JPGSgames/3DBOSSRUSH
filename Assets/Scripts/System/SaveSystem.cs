@@ -67,9 +67,10 @@ public static class SaveSystem
         }
     }
 
-    /// <summary>슬롯이 없던 이전 버전의 save.json을 슬롯 1로 옮깁니다.</summary>
+    /// <summary>예전 게임 이름(3dbossrush)의 저장 폴더를 이어받고, 슬롯이 없던 이전 버전의 save.json을 슬롯 1로 옮깁니다.</summary>
     public static void MigrateOldSave()
     {
+        CopyFromOldName();
         try
         {
             string old = Path.Combine(Application.persistentDataPath, "save.json");
@@ -78,6 +79,23 @@ public static class SaveSystem
         catch (Exception e)
         {
             Debug.LogWarning($"이전 저장 파일을 옮기지 못했습니다: {e.Message}");
+        }
+    }
+
+    /// <summary>저장 폴더는 게임 이름을 따라가므로, 새 폴더에 저장이 없으면 예전 이름 폴더의 저장을 복사합니다(원본은 그대로 둠).</summary>
+    static void CopyFromOldName()
+    {
+        try
+        {
+            if (HasAny) return;
+            string oldDir = Path.Combine(Path.GetDirectoryName(Application.persistentDataPath), "3dbossrush");
+            if (!Directory.Exists(oldDir)) return;
+            foreach (string file in Directory.GetFiles(oldDir, "save*.json"))
+                File.Copy(file, Path.Combine(Application.persistentDataPath, Path.GetFileName(file)), false);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"예전 이름의 저장 파일을 가져오지 못했습니다: {e.Message}");
         }
     }
 

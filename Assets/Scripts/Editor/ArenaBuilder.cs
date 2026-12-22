@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// 메뉴: Tools > 3D Boss Rush > Build Arena
+/// 메뉴: Tools > RE:VOLVER > Build Arena
 /// 어두운 회색 타일 바닥, 파츠로 조립한 벽, 닫힌 천장을 만들고 조명을 조금 낮춥니다.
 /// 다시 실행하면 기존 Arena를 지우고 새로 만듭니다.
 /// </summary>
@@ -19,7 +19,7 @@ public static class ArenaBuilder
     const float SunIntensity = 1.1f;   // 기존 2.0
     static readonly Color Ambient = new Color(0.42f, 0.43f, 0.48f);
 
-    [MenuItem("Tools/3D Boss Rush/Build Arena")]
+    [MenuItem("Tools/RE:VOLVER/Build Arena")]
     public static void Build()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)

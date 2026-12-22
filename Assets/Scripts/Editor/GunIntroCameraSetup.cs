@@ -3,13 +3,13 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// 메뉴: Tools > 3D Boss Rush > 컷신 카메라 만들기
+/// 메뉴: Tools > RE:VOLVER > 컷신 카메라 만들기
 /// Player 아래에 컷신용 시작/끝 카메라(GunIntroCamera)를 지금의 기본 연출 위치로 만들어 줍니다.
 /// 만든 뒤에는 Start / End 카메라를 씬 뷰에서 옮겨 화면을 조정하세요.
 /// </summary>
 public static class GunIntroCameraSetup
 {
-    [MenuItem("Tools/3D Boss Rush/컷신 카메라 만들기")]
+    [MenuItem("Tools/RE:VOLVER/컷신 카메라 만들기")]
     public static void Create()
     {
         var existing = Object.FindFirstObjectByType<GunIntroCameraShot>();

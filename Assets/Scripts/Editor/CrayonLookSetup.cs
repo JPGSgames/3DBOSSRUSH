@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// 크레파스 룩 (docs/intent/crayon-look.md) 설정 도구.
-/// - Tools > 3D Boss Rush > Crayon Look > Setup: 결 텍스처(Tools/crayon_textures/make.py가 그림)의 임포트 설정을 맞추고 맵 머티리얼에 연결
+/// - Tools > RE:VOLVER > Crayon Look > Setup: 결 텍스처(Tools/crayon_textures/make.py가 그림)의 임포트 설정을 맞추고 맵 머티리얼에 연결
 /// - 같은 메뉴의 안 A / B / C / Off: SceneryLook 에셋 값을 안 하나로 채움 (에셋이 바뀌므로 마음에 안 들면 Off 또는 되돌리기)
 /// 수치는 모두 눈으로 맞춘 임시 값입니다.
 /// </summary>
@@ -13,7 +13,7 @@ public static class CrayonLookSetup
     const string LookPath = "Assets/Resources/Scenery/SceneryLook.asset";
     static readonly string[] Materials = { "FloorTile", "WallStone", "Pillar", "Trim", "Ceiling" };
 
-    [MenuItem("Tools/3D Boss Rush/Crayon Look/Setup textures and materials")]
+    [MenuItem("Tools/RE:VOLVER/Crayon Look/Setup textures and materials")]
     public static void Setup()
     {
         foreach (var name in new[] { "Crayon", "Paper" })
@@ -48,10 +48,10 @@ public static class CrayonLookSetup
         Debug.Log("Crayon Look: 텍스처 임포트와 머티리얼 연결을 맞췄습니다.");
     }
 
-    [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset Off (PR 43 look)")] static void Off() => Preset("Off");
-    [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset A thin grain, colour wobble")] static void A() => Preset("A");
-    [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset B layered wax strokes")] static void B() => Preset("B");
-    [MenuItem("Tools/3D Boss Rush/Crayon Look/Preset C sunset warm apocalypse")] static void C() => Preset("C");
+    [MenuItem("Tools/RE:VOLVER/Crayon Look/Preset Off (PR 43 look)")] static void Off() => Preset("Off");
+    [MenuItem("Tools/RE:VOLVER/Crayon Look/Preset A thin grain, colour wobble")] static void A() => Preset("A");
+    [MenuItem("Tools/RE:VOLVER/Crayon Look/Preset B layered wax strokes")] static void B() => Preset("B");
+    [MenuItem("Tools/RE:VOLVER/Crayon Look/Preset C sunset warm apocalypse")] static void C() => Preset("C");
 
     /// <summary>배치 모드용: 설정 에셋을 확정안 C로 채워 저장 (-executeMethod CrayonLookSetup.ApplyDefault)</summary>
     public static void ApplyDefault() => Preset("C");
