@@ -197,7 +197,7 @@ public class SimplePlayerMover : MonoBehaviour
     float _dodgeReadyAt;
     float _standHeight;
     Vector3 _standCenter;
-    readonly Collider[] _overhead = new Collider[8];
+    readonly Collider[] _overhead = new Collider[32]; // 보스 마디가 여럿 겹쳐도 진짜 천장을 놓치지 않게 넉넉히
 
     void Awake()
     {
@@ -508,6 +508,7 @@ public class SimplePlayerMover : MonoBehaviour
     // 서 있는 높이로 돌아갈 자리가 비어 있는지.
     // 지금 몸이 차지한 부분은 빼고, 그 위로 늘어나는 머리 위 부분만 살핌. 몸 옆의 벽 · 보스 · 바닥은 막힌 것으로 치지 않음
     // (전에는 몸 전체 높이를 살펴서, 벽에 눌려 붙어 있기만 해도 영영 못 일어서고 슬라이딩이 끝나지 않았음).
+    // 보스 몸은 막지 않고 밀어내기만 하므로 머리 위에 있어도 일어섬 (보스 밑으로 미끄러지면 슬라이딩이 끝나지 않던 문제).
     bool HasHeadroom()
     {
         Vector3 up = transform.up;
@@ -532,7 +533,12 @@ public class SimplePlayerMover : MonoBehaviour
 
         int count = Physics.OverlapCapsuleNonAlloc(low, high, radius, _overhead, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
-            if (!_overhead[i].transform.IsChildOf(transform)) return false;
+        {
+            Collider c = _overhead[i];
+            if (c.transform.IsChildOf(transform)) continue;
+            if (Physics.GetIgnoreCollision(c, _cc)) continue; // 보스 몸처럼 플레이어를 막지 않는 것은 천장이 아님
+            return false;
+        }
         return true;
     }
 
