@@ -38,7 +38,7 @@ public class QSkillReveal : MonoBehaviour
     // 휠 칸. 늘 같은 차례
     static readonly Result[] WheelOrder =
     {
-        Result.Beam, Result.AmmoUp, Result.BossHeal, Result.Decoy, Result.AmmoDown, Result.PlayerHeal, Result.Elemental, Result.Sniper, Result.TimeStop,
+        Result.Beam, Result.BossHeal, Result.Decoy, Result.AmmoDown, Result.PlayerHeal, Result.Elemental, Result.Sniper, Result.TimeStop,
     };
 
     const float SpinFrom = 0.08f;          // 휠이 내려온 뒤 돌기 시작하는 때

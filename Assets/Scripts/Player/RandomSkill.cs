@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 ///  - 회복: 70%는 보스 회복(보스 몸에서 초록 빛이 피어오르며 체력을 되찾음, 불리한 결과), 30%는 플레이어 체력 소량 회복
 ///  - 속성 탄환: 속성(불 · 얼음 · 물 · 바람 · 땅)이 무작위로 정해진 탄환 2발을 받음 (ElementalAmmo)
 ///  - 환영 분신: 제자리에 가만히 선 분신을 세움. 보스는 분신을 먼저 노리고, 분신이 닿으면 터져 보스에게 피해 (PhantomDecoy)
-///  - 저격총: 리볼버가 저격총으로 변해 한 발을 쏨 (SniperSkill). F9로도 바로 꺼냄
+///  - 저격총: 리볼버가 저격총으로 변해 한 발을 쏨 (SniperSkill). F6으로도 바로 꺼냄
 /// 무엇이 나왔는지는 룰렛 휠(QSkillReveal)이 보여 주고, 쓸 수 없으면 Q 카드가 흔들립니다. 플레이가 시작되면 플레이어에 자동으로 붙어 씬은 고치지 않습니다.
 /// 확률과 회복량은 모두 임시 값입니다. 룰렛 기획(발동 조건 · 결과 종류)이 정해지면 그에 맞춰 바꿔야 합니다.
 /// </summary>
@@ -34,7 +34,9 @@ public class RandomSkill : MonoBehaviour
     [Tooltip("저격총 (SniperSkill). 탄환 값을 치른 뒤 재장전 중이면(탄창이 비면) 이번 뽑기에서는 빠짐")]
     public float sniperWeight = 10f;
     [Tooltip("Q를 돌리지 않고 저격총을 바로 꺼내는 키 (마나 · 쿨타임 · 탄환 없이) (임시)")]
-    public Key sniperKey = Key.F9;
+    public Key sniperKey = Key.F6;
+    [Tooltip("물 속성 탄환 2발을 바로 받는 시험 키 (임시)")]
+    public Key waterKey = Key.F5;
     [Tooltip("Q를 돌리지 않고 빔을 바로 쏘는 시험 키 (마나 · 쿨타임 없이) (임시)")]
     public Key beamKey = Key.F8;
     [Tooltip("보스 회복이 끝난 뒤 다시 쓸 수 있을 때까지 (초)")]
@@ -134,6 +136,12 @@ public class RandomSkill : MonoBehaviour
             if (!SniperSkill.Busy && !_healing && !(_mover && _mover.Down) && !(_vitals && _vitals.IsDead)) StartBeam();
             return;
         }
+        // 저격총을 든 채로도 받을 수 있음 (T로 켜서 저격총에 실음)
+        if (kb != null && kb[waterKey].wasPressedThisFrame)
+        {
+            if (!(_vitals && _vitals.IsDead)) ElementalAmmo.Of(gameObject).Grant(Element.Water);
+            return;
+        }
         if (kb != null && kb[sniperKey].wasPressedThisFrame)
         {
             if (!SniperSkill.Busy && !_healing && !(_mover && _mover.Down) && !BeamSkill.AnyActive) StartSniper();
@@ -214,13 +222,13 @@ public class RandomSkill : MonoBehaviour
         {
             bool very = Difficulty.VeryHard;
             if (beam > 0f) beam = 10f;
-            if (bossHeal > 0f) bossHeal = 3f;
+            if (bossHeal > 0f) bossHeal = very ? 1f : 3f;
             if (playerHeal > 0f) playerHeal = very ? 12f : 10f;
             if (decoy > 0f) decoy = 15f;
             if (elemental > 0f) elemental = 20f;
             if (stop > 0f) stop = 10f;
             if (sniper > 0f) sniper = 10f;
-            if (ammo > 0f) ammo = very ? 20f : 22f;
+            if (ammo > 0f) ammo = 22f;
         }
         float pick = Random.value * (beam + bossHeal + playerHeal + decoy + elemental + stop + sniper + ammo);
         // 무엇이 나오든 실린더를 돌리는 소리로 시작 (탄환 스킬은 그 소리에 실린더가 들어 있음)
@@ -281,8 +289,12 @@ public class RandomSkill : MonoBehaviour
 
     // ───────────────────────── 탄환 증가 · 감소 ─────────────────────────
 
-    // -6 ~ +6, 0은 나오지 않음 (13개 중 0을 뺀 12가지가 같은 확률). 연출에 보여 주려고 미리 뽑음
-    static int RollAmmo() => Random.Range(1, 7) * (Random.value < 0.5f ? 1 : -1);
+    // 모든 난이도에서 줄어들기만 함: 1발 25% · 2발 25% · 3발 20% · 4발 15% · 5발 10% · 6발 5% (임시 값). 연출에 보여 주려고 미리 뽑음
+    static int RollAmmo()
+    {
+        float r = Random.value * 100f;
+        return -(r < 25f ? 1 : r < 50f ? 2 : r < 70f ? 3 : r < 85f ? 4 : r < 95f ? 5 : 6);
+    }
 
     void StartAmmo(int amount)
     {

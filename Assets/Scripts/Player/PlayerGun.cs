@@ -53,6 +53,12 @@ public class PlayerGun : MonoBehaviour
     [Header("헤드샷 (임시 값)")]
     [Tooltip("머리에 맞았을 때 피해 배수")]
     public float headshotMultiplier = 2f;
+    [Tooltip("저격총의 헤드샷 배수 (위 값 대신). 땅에서 몸 32 · 머리 40이 되게 맞춘 값: 32 × 3.125 × 지상 배율 0.4 = 40 (임시 값)")]
+    public float sniperHeadshotMultiplier = 3.125f;
+    [Tooltip("저격총으로 쏜 속성 탄환(물 제외)의 피해 배수. 일반 총은 elementalDamageMultiplier (임시 값)")]
+    public float sniperElementalMultiplier = 1.25f;
+    [Tooltip("저격총으로 쏜 물 속성의 피해 배수. 일반 총은 waterDamageMultiplier (임시 값)")]
+    public float sniperWaterMultiplier = 2f;
     [Tooltip("물 말고 다른 속성 탄환이 맞았을 때 기본 공격보다 세지는 배율")]
     public float elementalDamageMultiplier = 1.5f;
     [Tooltip("조준선이 빨갛게 표시되는 시간 (초)")]
@@ -104,7 +110,7 @@ public class PlayerGun : MonoBehaviour
     public float CurrentSpread => _spread * Mathf.Lerp(1f, zoomSpreadScale, _cam ? _cam.ZoomAmount : 0f);
 
     ElementalAmmo _elemental;
-    readonly RaycastHit[] _pierceHits = new RaycastHit[32];
+    readonly RaycastHit[] _pierceHits = new RaycastHit[64];
     readonly HashSet<BossTarget> _pierced = new HashSet<BossTarget>();
     AudioSource _audio;
     float _reloadStartedAt;
@@ -521,7 +527,8 @@ public class PlayerGun : MonoBehaviour
 
     /// <summary>
     /// 저격총 스킬(SniperSkill)의 한 발: 퍼짐 없이 origin에서 aimPoint 쪽으로, 탄창의 탄은 쓰지 않음.
-    /// 맞은 곳의 처리(헤드샷 · 머리만 피해 규칙 · 마나 · 명중률)는 일반 탄과 같고 피해만 damageScale배.
+    /// 맞은 곳의 처리(헤드샷 · 마나 · 명중률)는 일반 탄과 같고 피해만 damageScale배. 물 속성처럼 몸통을 맞혀도 피해가 들어감.
+    /// 속성 탄환을 켜 두었으면(T) 한 발을 써서 그 속성의 피해 배수 · 효과를 실음.
     /// 무언가에 맞았으면 true와 그 자리를 돌려줌. 총구 섬광 · 소리 · 궤적은 SniperSkill이 그림
     /// </summary>
     public bool FireSniper(Vector3 origin, Vector3 aimPoint, float damageScale, float reach, out RaycastHit hit, out bool hitBoss)
@@ -532,17 +539,46 @@ public class PlayerGun : MonoBehaviour
         RunStats.Shot();
         StepCylinder();
         hitBoss = false;
-        if (!TryHit(origin, direction, reach, out hit)) return false;
+        Element? special = null;
+        if (_elemental != null && _elemental.Armed && _elemental.TryTake(out Element taken)) special = taken;
+        if (!SniperTrace(origin, direction, reach, out hit)) return false;
         var boss = hit.collider.GetComponentInParent<BossTarget>();
         hitBoss = boss != null && !boss.IsDead;
         _damageScale = Mathf.Max(0f, damageScale);
         _sniperShot = true;
         if (boss) boss.tintOnHit = false;   // 저격은 불꽃의 빛이 몸을 물들이므로 한 색으로 덮지 않음
-        HitAt(hit, direction, null);
+        HitAt(hit, direction, special);
         if (boss) boss.tintOnHit = true;
         _sniperShot = false;
         _damageScale = 1f;
         return true;
+    }
+
+    /// <summary>
+    /// 저격탄은 보스의 몸을 뚫고 지나감: 벽 앞까지의 길에 머리(눈) 판정이 있으면 몸에 먼저 닿았어도 헤드샷, 없으면 처음 닿은 곳.
+    /// 피해는 한 발에 한 번. 보스보다 벽 · 돌 · 표적이 먼저면 거기서 멈춤
+    /// </summary>
+    bool SniperTrace(Vector3 origin, Vector3 direction, float reach, out RaycastHit result)
+    {
+        int count = Physics.RaycastNonAlloc(origin, direction, _pierceHits, reach, ~0, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(_pierceHits, 0, count, Comparer<RaycastHit>.Create((x, y) => x.distance.CompareTo(y.distance)));
+        result = default;
+        BossTarget first = null;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = _pierceHits[i];
+            if (hit.transform.IsChildOf(transform)) continue;
+            var boss = hit.collider.GetComponentInParent<BossTarget>();
+            if (boss == null)
+            {
+                if (first == null) { result = hit; return true; }
+                break;
+            }
+            if (boss.IsDead) continue;
+            if (first == null) { first = boss; result = hit; }
+            if (boss == first && boss.IsHeadHit(hit, direction)) { result = hit; break; }
+        }
+        return first != null;
     }
 
     float _damageScale = 1f;   // FireSniper 동안만 1이 아님
@@ -653,8 +689,8 @@ public class PlayerGun : MonoBehaviour
         bool deflected = hitBoss && element != Element.Water && !_sniperShot && boss.bulletImmune != null && boss.bulletImmune();   // 체력 피해가 안 들어감: 총알이 튕김
         if (deflected) hitBoss = false;
         bool headshot = hitBoss && boss.IsHeadHit(hit, direction);
-        // 머리만 피해 모드: 물 속성(관통탄)만 몸통에도 피해가 들어감
-        bool noDamage = headshotOnly && !headshot && element != Element.Water;
+        // 머리만 피해 모드: 물 속성(관통탄)과 저격총만 몸통에도 피해가 들어감
+        bool noDamage = headshotOnly && !headshot && element != Element.Water && !_sniperShot;
         if (hitBoss && noDamage)
         {
             deflected = true;
@@ -669,12 +705,14 @@ public class PlayerGun : MonoBehaviour
         else if (hitBoss)
         {
             float amount = damage * _damageScale;
-            if (element == Element.Water) amount *= waterDamageMultiplier;
-            else if (element.HasValue) amount *= elementalDamageMultiplier;
-            if (headshot) amount *= headshotMultiplier;
+            if (element == Element.Water) amount *= _sniperShot ? sniperWaterMultiplier : waterDamageMultiplier;
+            else if (element.HasValue) amount *= _sniperShot ? sniperElementalMultiplier : elementalDamageMultiplier;
+            if (headshot) amount *= _sniperShot ? sniperHeadshotMultiplier : headshotMultiplier;
             // 막힌 공격(지렁이 몸 등)은 보스를 맞힌 것으로 치지 않음: 피격 효과 · 헤드샷 표시 · 속성 효과 없이 불꽃만
             if (!boss.TakeHit(Mathf.RoundToInt(amount), direction, hit.collider, headshot)) { hitBoss = headshot = false; deflected = true; }
-            else if (element.HasValue && element != Element.Water) BossStatus.Of(boss).Apply(element.Value);
+            else if (element.HasValue && element != Element.Water
+                     && (headshot || Difficulty.BodyShotDot || (element != Element.Fire && element != Element.Wind)))
+                BossStatus.Of(boss).Apply(element.Value);
             if (headshot)
             {
                 _headshotUntil = Time.time + headshotMarkTime;
