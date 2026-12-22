@@ -103,6 +103,8 @@ public class WormBoss : MonoBehaviour
     [System.NonSerialized] public float stare;
     /// <summary>몸에 닿았을 때 피해의 배수</summary>
     [System.NonSerialized] public float strike = 1f;
+    /// <summary>싸움을 시작하고 첫 마커로 뛰어내리는 동안(WormChase). 이때는 몸이 밀어내기만 하고 피해를 주지 않음</summary>
+    [System.NonSerialized] public bool openingLeap;
 
     const float EruptTime = 0.9f;   // 땅에서 솟아난 직후로 치는 시간 (초)
     const float EruptRadius = 3.5f; // 솟아난 자리에서 이 안에 있으면 솟는 몸에 맞은 것 (m)
@@ -1147,7 +1149,8 @@ public class WormBoss : MonoBehaviour
         _mover.Shove(Vector3.ClampMagnitude(shove, pushSpeed * Time.deltaTime));
         // 가만히 서 있을 때(싸움 시작 직후)는 닿아도 아프지 않음
         // 기절해 누워 있으면 밀어내기만
-        if (Path == null || Stunned || !_vitals) return;
+        // 싸움 시작 직후 첫 뛰어내리기: 조작을 막 시작한 플레이어 위로 몸이 지나가도 밀어내기만
+        if (Path == null || Stunned || !_vitals || openingLeap) return;
         // 큰 공격: 돌진, 또는 땅에서 솟아나는 몸. 나머지 스침은 작은 공격
         Vector3 fromHole = _player.position - _eruptAt;
         fromHole.y = 0f;

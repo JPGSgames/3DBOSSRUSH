@@ -255,7 +255,7 @@ public class WormChase : MonoBehaviour
         _waited = 0f;
         _speed = 0f;
         _crossings.Clear();
-        if (_boss) { _boss.keepStun = false; _boss.roar = 0f; }
+        if (_boss) { _boss.keepStun = false; _boss.roar = 0f; _boss.openingLeap = false; }
     }
 
     // WormBoss.LateUpdate가 몸을 놓기 전에 머리를 움직임
@@ -333,7 +333,8 @@ public class WormChase : MonoBehaviour
         _crossings.Clear();
         _crossings.Add(new Crossing { at = groundAt, point = transform.position, ring = _hole.Home, open = true });
 
-        // 서 있던 높이에서 첫 마커로 내리꽂음
+        // 서 있던 높이에서 첫 마커로 내리꽂음. 이 첫 뛰어내리기는 아프지 않음(마커는 플레이어 근처라 막 시작한 플레이어 위를 지나감)
+        _boss.openingLeap = true;
         _under = false;
         _legSpeed = leapSpeed;
         Marker = PickMarker(_boss.HeadPosition, true);
@@ -344,6 +345,7 @@ public class WormChase : MonoBehaviour
     void ReachMarker()
     {
         MarkersReached++;
+        _boss.openingLeap = false;
         Vector3 from = Marker;
         _under = !_under;
         _boss.strike = 1f;
