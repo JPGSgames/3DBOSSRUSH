@@ -3,30 +3,33 @@ using UnityEngine;
 
 /// <summary>
 /// 지렁이가 땅에서 솟아오를 때 사방으로 튀어 올랐다가 떨어지는 큼지막한 돌덩이. 누구를 겨냥하지 않고 피해도 없음.
-/// 총으로 맞히면 부서지고, 바닥에 닿으면 3초 뒤 사라짐. 수치는 모두 임시 값입니다.
+/// 총으로 맞히면 부서지고, 바닥에 떨어져 두어 번 튕긴 뒤 3초가 지나면 가라앉음. 모양과 먼지는 EruptionFx. 수치는 모두 임시 값입니다.
 /// </summary>
 public class BossRock : MonoBehaviour
 {
     const float Gravity = 20f;
     const float Rest = 3f;       // 바닥에 닿은 뒤 남아 있는 시간 (초)
-    const float FadeTime = 0.5f; // 사라지기 전에 쪼그라드는 시간
+    const float SinkTime = 0.9f; // 사라지기 전에 바닥으로 가라앉는 시간
+    const float Beside = 3.2f;   // 플레이어 쪽으로 가는 돌이 비켜 떨어지는 거리 (바로 위에 떨어지면 플레이어를 가림)
     static readonly List<BossRock> All = new List<BossRock>();
     static readonly RaycastHit[] Hits = new RaycastHit[8];
 
     Vector3 _velocity, _spin;
     float _landedFor, _size;
     bool _landed;
+    int _hits;
     WormHole _hole;
-    Vector3 _baseScale;
+    Vector3 _restAt;
 
     /// <summary>center(솟아오르는 구멍)에서 count개를 사방으로 쏘아 올림. scale = 지렁이 몸 크기 배율</summary>
     public static void Burst(Vector3 center, int count, float scale, WormHole hole)
     {
-        if (!hole || !hole.Rock) return;
+        if (!hole) return;
         CharacterController player = null;
         var mover = Object.FindFirstObjectByType<SimplePlayerMover>();
         if (mover) player = mover.GetComponent<CharacterController>();
-        // 플레이어 방향과 가장 가까운 각도로 나가는 돌덩이 하나는 플레이어 쪽으로 날아감
+        EruptionFx.Erupt(center, scale, mover ? mover.transform : null);
+        // 플레이어 방향과 가장 가까운 각도로 나가는 돌덩이 하나는 플레이어 바로 옆으로 날아감
         float toPlayer = 0f;
         int aimed = -1;
         if (mover)
@@ -39,15 +42,11 @@ public class BossRock : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             var go = new GameObject("BossRock", typeof(MeshFilter), typeof(MeshRenderer));
-            go.GetComponent<MeshFilter>().sharedMesh = hole.Rock;
-            var r = go.GetComponent<MeshRenderer>();
-            r.sharedMaterial = hole.RockMaterial;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            EruptionFx.Dress(go.GetComponent<MeshFilter>(), go.GetComponent<MeshRenderer>(), i);
             var rock = go.AddComponent<BossRock>();
             rock._hole = hole;
             rock._size = Random.Range(0.5f, 0.85f) * scale;
-            rock._baseScale = new Vector3(rock._size * Random.Range(0.85f, 1.15f), rock._size * Random.Range(0.7f, 1f), rock._size * Random.Range(0.85f, 1.15f));
-            go.transform.localScale = rock._baseScale;
+            go.transform.localScale = Vector3.one * rock._size;
             go.transform.rotation = Random.rotation;
             // 사방으로 (360도 고르게) 솟았다가 떨어짐
             float angle = (i + Random.value * 0.8f) / count * Mathf.PI * 2f;
@@ -57,8 +56,9 @@ public class BossRock : MonoBehaviour
             rock._velocity = new Vector3(Mathf.Cos(angle) * horizontal, up, Mathf.Sin(angle) * horizontal);
             if (i == aimed)
             {
-                // 플레이어가 서 있는 자리에 떨어지도록 속도를 맞춤
-                Vector3 target = mover.transform.position;
+                // 플레이어가 서 있는 자리의 옆에 떨어지도록 속도를 맞춤
+                Vector3 target = mover.transform.position, side = Vector3.Cross(Vector3.up, target - center).normalized;
+                target += side * (Random.value < 0.5f ? -Beside : Beside);
                 float t = (up + Mathf.Sqrt(up * up + 2f * Gravity * Mathf.Max(0f, start.y - target.y))) / Gravity;
                 Vector3 flat = new Vector3(target.x - start.x, 0f, target.z - start.z) / Mathf.Max(0.1f, t);
                 rock._velocity = new Vector3(flat.x, up, flat.z);
@@ -77,6 +77,7 @@ public class BossRock : MonoBehaviour
     {
         for (int i = All.Count - 1; i >= 0; i--) if (All[i]) Destroy(All[i].gameObject);
         All.Clear();
+        EruptionFx.Clear();
     }
 
     /// <summary>총에 맞아 부서짐</summary>
@@ -103,13 +104,14 @@ public class BossRock : MonoBehaviour
             _landedFor += dt;
             float left = Rest - _landedFor;
             if (left <= 0f) { Destroy(gameObject); return; }
-            transform.localScale = _baseScale * Mathf.Clamp01(left / FadeTime);   // 사라지기 직전에 쪼그라듦
+            transform.position = _restAt + Vector3.down * (_size * Mathf.SmoothStep(1f, 0f, left / SinkTime));
             return;
         }
 
         Vector3 from = transform.position;
         _velocity += Vector3.down * (Gravity * dt);
         Vector3 to = from + _velocity * dt;
+        EruptionFx.Trail(from, _velocity, _size, _hits > 0 ? dt * 0.3f : dt);
         transform.rotation = Quaternion.Euler(_spin * dt) * transform.rotation;
 
         // 떨어지는 중에만 바닥을 찾음 (올라가는 동안은 통과)
@@ -130,11 +132,13 @@ public class BossRock : MonoBehaviour
             }
             if (found)
             {
-                transform.position = ground.point + Vector3.up * (_size * 0.3f);
-                _landed = true;
-                _landedFor = 0f;
-                Sfx.At("Boss_RockLand", ground.point);
-                if (_hole) _hole.Dust(2, 3f, 0.6f, 1.2f, ground.point);
+                transform.position = _restAt = ground.point + Vector3.up * (_size * 0.3f);
+                if (_hits == 0) Sfx.At("Boss_RockLand", ground.point);
+                EruptionFx.Land(ground.point, _size, _hits == 0);
+                _landed = _velocity.y > -4f || ++_hits > 3;
+                // 튕김
+                _velocity = new Vector3(_velocity.x * 0.5f, _velocity.y * -0.24f, _velocity.z * 0.5f);
+                _spin *= 0.4f;
                 return;
             }
         }

@@ -59,6 +59,7 @@ public class Shockwave : MonoBehaviour
         All.Clear();
         ShockwaveFx.Clear();
         ChargeFx.Clear();
+        CrawlFx.Clear();
     }
 
     /// <summary>반지름 radius에서 벽이 솟은 정도 (0~1). 판정과 그림이 같이 씀</summary>

@@ -38,7 +38,6 @@ public class ChargeFx : MonoBehaviour
     Mesh _mesh;
     MeshRenderer _renderer;
     WormBoss _boss;
-    Transform _player;
     Vector3 _lastHead;
     float _now, _begun, _along, _lastAt;
     int _seed;
@@ -53,7 +52,7 @@ public class ChargeFx : MonoBehaviour
     {
         var fx = Current;
         fx._boss = boss;
-        fx._player = player;
+        ShockwaveFx.KeepVisible = player;
         fx._marks.Clear();
         fx._landed = false;
         fx._following = true;
@@ -72,16 +71,6 @@ public class ChargeFx : MonoBehaviour
         _current._following = false;
     }
 
-    /// <summary>C가 가려지지 않게: 카메라와 C 사이의 먼지는 옅게 (0~1)</summary>
-    internal static float Aside(Vector3 at, Vector3 eye)
-    {
-        if (!_current || !_current._player) return 1f;
-        Vector3 to = _current._player.position - eye;
-        float t = Mathf.Clamp01(Vector3.Dot(at - eye, to) / Mathf.Max(0.01f, to.sqrMagnitude));
-        if (t >= 0.97f) return 1f; // C보다 뒤
-        return Mathf.Lerp(0.3f, 1f, Mathf.InverseLerp(1f, 3f, (at - eye - to * t).magnitude));
-    }
-
     // ───────────────────────── 먼지가 이는 순간 ─────────────────────────
 
     void Launch()
@@ -92,7 +81,7 @@ public class ChargeFx : MonoBehaviour
             at = _boss.Path.Position(_boss.headAt - along);
             if (at.y < _boss.Ground + 1f) break; // 몸이 땅에서 나온 자리
         }
-        at.y = FloorAt(at, _boss.Ground);
+        at.y = ShockwaveFx.FloorAt(at, _boss.Ground);
         for (int i = 0; i < 26; i++)
         {
             Vector3 outward = Around(Rand(0f, 360f));
@@ -121,7 +110,7 @@ public class ChargeFx : MonoBehaviour
     {
         Vector3 head = _boss.HeadPosition, before = _lastHead;
         _lastHead = head;
-        float floor = FloorAt(head, _boss.Ground), over = head.y - floor;
+        float floor = ShockwaveFx.FloorAt(head, _boss.Ground), over = head.y - floor;
         if (_landed && over < -1.5f || _boss.Stunned || _now - _begun > FollowTime || !_boss.Target || _boss.Target.IsDead)
         {
             _following = false; // 파고들었거나 돌진이 끊김
@@ -145,9 +134,9 @@ public class ChargeFx : MonoBehaviour
         for (int i = 1; i <= steps; i++)
         {
             Vector3 at = last + go * (Step * i);
-            at.y = FloorAt(at, floor);
+            at.y = ShockwaveFx.FloorAt(at, floor);
             _along += Step;
-            var mark = new Mark { at = at, forward = go, side = side, head = _boss.headAt, along = _along, born = _now, left = FloorAt(at - side * SideReach, at.y), right = FloorAt(at + side * SideReach, at.y) };
+            var mark = new Mark { at = at, forward = go, side = side, head = _boss.headAt, along = _along, born = _now, left = ShockwaveFx.FloorAt(at - side * SideReach, at.y), right = ShockwaveFx.FloorAt(at + side * SideReach, at.y) };
             _marks.Add(mark);
             for (int way = -1; way <= 1; way += 2)
             {
@@ -174,8 +163,6 @@ public class ChargeFx : MonoBehaviour
                 ShockwaveFx.Pebble(Beside(mark, way * 3f), mark.side * (way * Rand(2f, 6f)) + mark.forward * Rand(1f, 5f) + Vector3.up * Rand(2f, 6f), PebbleSize());
         }
     }
-
-    static float FloorAt(Vector3 at, float otherwise) => ShockwaveFx.LowestFloor(new Vector3(at.x, otherwise + 25f, at.z), out float y) ? y : otherwise;
 
     static Vector3 Around(float degrees) => Quaternion.Euler(0f, degrees, 0f) * Vector3.forward;
 
@@ -275,7 +262,7 @@ public class ChargeFx : MonoBehaviour
             float offset = 3.8f + 8.5f * (1f - Mathf.Exp(-2.4f * age)) - layer * 1.3f;
             float height = (layer == 0 ? 3f : 4f) * Mathf.Lerp(0.25f, 1f, ends) * Mathf.SmoothStep(0.15f, 1f, age / 0.16f) * (1f - 0.25f * k);
             Vector3 at = Beside(mark, way * offset), lean = mark.side * (way * height * 0.45f), middle = at + Vector3.up;
-            float alpha = ends * (1f - k * k) * (layer == 0 ? 1f : 0.8f) * Mathf.InverseLerp(2f, 5.5f, Vector3.Distance(eye, middle)) * Aside(middle, eye);
+            float alpha = ends * (1f - k * k) * (layer == 0 ? 1f : 0.8f) * Mathf.InverseLerp(2f, 5.5f, Vector3.Distance(eye, middle)) * ShockwaveFx.Unhide(middle, eye);
             for (int j = 0; j < 2; j++)
                 Point(at + (Vector3.up * (height * top) + lean) * j, mark.along + layer * 7f, j * top, ShockwaveFx.Kind.Parted, _seed + layer * 11 + way + 1, alpha, k, age);
         }

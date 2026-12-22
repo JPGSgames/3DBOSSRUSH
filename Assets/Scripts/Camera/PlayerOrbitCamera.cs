@@ -282,7 +282,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             var hit = _hits[i];
-            if (hit.transform.IsChildOf(target) || hit.collider.GetComponentInParent<BossTarget>()) continue;
+            if (hit.transform.IsChildOf(target) || hit.collider.GetComponentInParent<BossTarget>() || hit.collider.GetComponentInParent<BossRock>()) continue;
             if (hit.point.y > best && hit.point.y <= _pivot.y) best = hit.point.y;
         }
         return best > float.NegativeInfinity ? best : fallback;
@@ -481,7 +481,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         {
             var h = _hits[i];
             if (h.distance <= 0f || h.normal.y < groundNormalY || h.transform.IsChildOf(target)
-                || h.collider.GetComponentInParent<BossTarget>()) continue; // 보스의 등은 바닥이 아님
+                || h.collider.GetComponentInParent<BossTarget>() || h.collider.GetComponentInParent<BossRock>()) continue; // 보스의 등과 튀는 돌은 바닥이 아님
             nearest = Mathf.Min(nearest, Mathf.Max(h.distance, 0.1f));
         }
         return nearest;
