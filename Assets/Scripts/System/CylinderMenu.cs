@@ -122,6 +122,7 @@ public class CylinderMenu : MonoBehaviour
         Showing = false;
         PanelShare = 0f;
         _hits.Clear();
+        _canvas?.Release();
     }
 
     /// <summary>판을 닫고 탄을 다시 빼냄. 확인 카드에서는 취소</summary>

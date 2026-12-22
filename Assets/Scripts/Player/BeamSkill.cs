@@ -668,9 +668,7 @@ public class BeamSkill : MonoBehaviour
         var shader = Resources.Load<Shader>("ImpactFrame");
         if (shader == null || _camera == null) return;
 
-        // 셰이더가 불투명 물체가 그려진 화면을 읽으므로, 이 카메라는 그 화면을 늘 만들어 두게 함
-        if (_camera.TryGetComponent(out UniversalAdditionalCameraData data))
-            data.requiresColorOption = CameraOverrideOption.On;
+        CopyScene(false);
 
         var mesh = new Mesh { name = "ImpactFrameQuad" };
         mesh.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) };
@@ -695,6 +693,7 @@ public class BeamSkill : MonoBehaviour
     /// </summary>
     void BeginImpactFrame()
     {
+        CopyScene(true);
         _impactFrameTime = 0f;
         // 실루엣으로 그릴 캐릭터 렌더러 (총 · 의상 포함, 지금 켜져 있는 것만)
         _silRenderers.Clear();
@@ -755,8 +754,16 @@ public class BeamSkill : MonoBehaviour
         if (impactSilhouette) DrawSilhouette(ink);
     }
 
+    /// <summary>임팩트 프레임 셰이더는 불투명 물체가 그려진 화면을 읽음. 화면 전체를 복사하는 일이라 그동안에만 켬</summary>
+    void CopyScene(bool on)
+    {
+        if (_camera && _camera.TryGetComponent(out UniversalAdditionalCameraData data))
+            data.requiresColorOption = on ? CameraOverrideOption.On : CameraOverrideOption.Off;
+    }
+
     void EndImpactFrame()
     {
+        if (_impactFrame) CopyScene(false);
         _impactFrameTime = -1f;
         if (_impactFrame) _impactFrame.SetActive(false);
         if (_coreMat) SetBeamSilhouette(false, Color.black);

@@ -99,7 +99,13 @@ public class GameMenu : MonoBehaviour
         };
         SetScreen(Screen_.Main);
         _cylinder.Locked = true; // 로딩 화면 뒤에서 미리 그려 두되 입력은 받지 않음
-        _loading.Run(true, _loading.Warm(), () => _cylinder.Locked = false);
+        RenderBudget.HideWorld(MainCamera, false);
+        // 로딩 화면이 덮은 동안에는 뒤에서 신전을 한 번 그려 둠 (첫 전투 화면에서 셰이더를 준비하느라 멈칫하지 않게)
+        _loading.Run(true, _loading.Warm(_player.gameObject), () =>
+        {
+            _cylinder.Locked = false;
+            if (_screen == Screen_.Main) RenderBudget.HideWorld(MainCamera, true);
+        });
     }
 
     Camera MainCamera => _camera ? _camera.GetComponent<Camera>() : Camera.main;
@@ -118,6 +124,7 @@ public class GameMenu : MonoBehaviour
         _mainSettings = false;
         _slotMode = SlotMode.None;
         _overwriteSlot = -1;
+        RenderBudget.HideWorld(MainCamera, screen == Screen_.Main);
         if (screen == Screen_.Main) _cylinder.Show();
         else if (screen == Screen_.Playing) _cylinder.Hide(); // 컷신으로 넘어갈 때는 발사 연출이 위에 남아 있다가 스스로 꺼짐
         UpdateCursor();
@@ -717,6 +724,7 @@ public class GameMenu : MonoBehaviour
         Header("화면");
         GameSettings.Fullscreen = Toggle("전체 화면", GameSettings.Fullscreen);
         GameSettings.VSync = Toggle("수직 동기화", GameSettings.VSync);
+        GameSettings.AutoResolution = Toggle("해상도 자동 조절", GameSettings.AutoResolution);
         GUILayout.Space(S(6f));
         Header("조작");
         GameSettings.MouseSensitivity = Slider("마우스 감도", GameSettings.MouseSensitivity, 0.02f, 0.5f,

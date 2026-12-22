@@ -78,6 +78,15 @@ public sealed partial class PaperCanvas
         _ink = null;
     }
 
+    /// <summary>화면만 한 그림(계단 현상 제거용으로 네 배)을 내려놓음. 다시 그리면 새로 만듦</summary>
+    public void Release()
+    {
+        if (!_target) return;
+        _target.Release();
+        Object.Destroy(_target);
+        _target = null;
+    }
+
     void OnFontRebuilt(Font font) => _fontMoved = true;
 
     // ───────────────────────── 한 프레임 ─────────────────────────

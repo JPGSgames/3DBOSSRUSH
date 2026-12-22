@@ -257,6 +257,9 @@ public class SniperSkill : MonoBehaviour
 
     // ───────────────────────── 모델 ─────────────────────────
 
+    /// <summary>로딩 화면 동안 모델 · 연출을 미리 만들어 둠. 전투 중에 처음 꺼낼 때 만들면 화면이 1초쯤 멈춤</summary>
+    public void Warm() => Prepare();
+
     bool Prepare()
     {
         if (_rig) return true;
@@ -278,6 +281,8 @@ public class SniperSkill : MonoBehaviour
         Transform cog = cylinder.parent;
         _rig = Instantiate(prefab);
         _rig.name = "SniperParts";
+        // 빌드에서는 Animator가 있어야 SampleAnimation이 됨 (에디터는 없어도 됨). 없으면 총이 펼쳐지지 않고 매 프레임 오류를 기록해 느려짐
+        if (!_rig.TryGetComponent<Animator>(out _)) _rig.AddComponent<Animator>();
         Transform rigCog = FindDeep(_rig.transform, "COG");
         if (rigCog == null)
         {

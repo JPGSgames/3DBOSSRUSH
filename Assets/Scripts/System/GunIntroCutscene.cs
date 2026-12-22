@@ -91,6 +91,8 @@ public class GunIntroCutscene : MonoBehaviour
         var playerModel = FindModelRoot(player);
         _rig = Instantiate(prefab, playerModel.parent);
         _rig.name = "GunIntro_Rig";
+        // 빌드에서는 Animator가 있어야 SampleAnimation이 됨 (에디터는 없어도 됨). 아래에서 꺼 두고 직접 샘플링함
+        if (!_rig.TryGetComponent<Animator>(out _)) _rig.AddComponent<Animator>();
         _rig.transform.SetLocalPositionAndRotation(playerModel.localPosition, playerModel.localRotation);
         _rig.transform.localScale = playerModel.localScale;
         _rig.transform.SetParent(null, true); // 플레이어가 움직여도 영향 없도록 분리
