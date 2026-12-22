@@ -196,6 +196,8 @@ public class WormBoss : MonoBehaviour
     readonly bool[] _stunLanded = new bool[MaxJoints];
     readonly Vector3[] _stunHoles = new Vector3[MaxJoints]; // 몸이 땅을 드나드는 구멍 (둘레 바닥이 움푹함)
     int _stunHoleCount;
+    /// <summary>기절 · 깨어남으로 등의 방향이 바뀌는 중 (이번 프레임에 몸이 제자리에서 구름)</summary>
+    public bool Rolling { get; private set; }
     float _lie;                 // 0 = 길을 따라 움직이는 방향, 1 = 누운 몸 방향 (기절 · 깨어남 때 뼈가 한 번에 돌지 않게 섞음)
     const float StunSettleTime = 2.2f;  // 이때부터 깨어나기 직전까지 몸이 멈춤 (초, 임시 값)
     const float StunFloorGrip = 0.002f; // 바닥에 닿은 마디가 1초 뒤에도 남기는 수평 속도의 비율 (작을수록 빨리 멈춤)
@@ -825,7 +827,9 @@ public class WormBoss : MonoBehaviour
         // 맞으면 휘청였다 돌아오는 스프링
         _recoilVelocity += (-60f * _recoil - 9f * _recoilVelocity) * dt;
         _recoil = Mathf.Clamp(_recoil + _recoilVelocity * dt, -25f, 25f);
+        float lay = _lie;
         _lie = Mathf.MoveTowards(_lie, Stunned ? 1f : 0f, dt / 0.4f);
+        Rolling = _lie != lay;
         UpdateStruck();
         Pose();
         UpdateStars(dt);
