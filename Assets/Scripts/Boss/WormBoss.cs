@@ -68,6 +68,8 @@ public class WormBoss : MonoBehaviour
     [System.NonSerialized] public bool keepStun;
     // 매우 어려움: 기절에서 깨어난 뒤 다시 땅속으로 들어갈 때까지 경직 게이지가 오르지 않음
     bool _stunImmune;
+    /// <summary>기절하려면 머리가 평소보다 이만큼(m) 더 높이 나와야 함. 땅속에서 곧장 솟아 쓰러질 때 WormChase가 정함</summary>
+    [System.NonSerialized] public float stunRise;
     /// <summary>기절 게이지 (0~1). 기절 중에는 남은 기절 시간</summary>
     /// <summary>경직 게이지가 가득 찼는지 (충격파 패턴이 끊기고 쓰러질 때)</summary>
     public bool StunFull => _stunGauge >= StunThreshold - 0.01f;
@@ -434,7 +436,7 @@ public class WormBoss : MonoBehaviour
         }
         // 게이지가 차도 머리가 땅 위에 나와 있어야 쓰러짐 (땅속이면 나올 때까지 기다림)
         // 게이지는 줄지 않고 쌓이기만 함 (기절하면 비워짐)
-        else if (_stunGauge >= StunThreshold && _points[0].y > Ground + bodyRadius) Stun(dt);
+        else if (_stunGauge >= StunThreshold && _points[0].y > Ground + bodyRadius + stunRise) Stun(dt);
         Target.stunShare = StunShare;
         Target.stunned = Stunned;
     }
@@ -443,6 +445,7 @@ public class WormBoss : MonoBehaviour
     void Stun(float dt)
     {
         Stunned = true;
+        stunRise = 0f;
         _stunLeft = stunTime;
         _stunGauge = 0f;
         _flop = -1f;
@@ -868,6 +871,7 @@ public class WormBoss : MonoBehaviour
         _stunGauge = _stunLeft = 0f;
         Stunned = false;
         _stunImmune = false;
+        stunRise = 0f;
         _recoil = _recoilVelocity = 0f;
         Sfx.Stop("Boss_Death");
         Hush(); // 지르던 소리가 다시 시작한 뒤까지 이어지지 않게

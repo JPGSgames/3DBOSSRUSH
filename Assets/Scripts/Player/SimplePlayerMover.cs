@@ -3,9 +3,9 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 카메라 프리뷰 테스트용 간단한 플레이어 이동 (WASD, 카메라 기준 방향).
-/// 락온 중에는 이동 기준이 보스 방향이 되지만, 몸은 평소처럼 이동 방향을 따라 돌고 멈추면 마지막 방향을 유지합니다.
+/// 몸은 이동 방향을 따라 돌고 멈추면 마지막 방향을 유지합니다.
 /// 쏠 때도 몸은 돌지 않습니다: 몸통과 다리는 이동 방향(서 있으면 서 있던 방향) 그대로이고, 조준은 머리 · 허리 위 · 오른팔(GunFirePose)이 맡습니다.
-/// 우클릭으로 조준하는 동안만 다릅니다: 몸은 조준하는 쪽(락온이면 보스)을 보고, 누른 방향으로 옆 · 뒤로도 걷습니다.
+/// 우클릭으로 조준하는 동안만 다릅니다: 몸은 조준하는 쪽을 보고, 누른 방향으로 옆 · 뒤로도 걷습니다.
 /// 출발할 때 가속하고 키를 떼면 감속합니다.
 /// 방향을 틀면 몸이 빠르게 따라 돌고, 달리다 반대쪽으로 꺾으면 급반전합니다:
 /// 가던 쪽으로 미끄러져 선 뒤, 새 방향으로 돌아 박차고 나갑니다.
@@ -274,8 +274,7 @@ public class SimplePlayerMover : MonoBehaviour
         Vector3 wanted = fwd * input.y + right * input.x;
 
         Pushing = wanted.sqrMagnitude > 0.001f;
-        // 락온 중에도 몸은 이동 방향을 따라 돌고, 멈추면 마지막 방향을 유지함. 공격(조준)해도 그대로
-        // (락온 기준 이동 방향은 PlayerOrbitCamera.PlanarForward가 줌)
+        // 몸은 이동 방향을 따라 돌고, 멈추면 마지막 방향을 유지함. 공격(조준)해도 그대로
 
         bool grounded = _cc.isGrounded && _verticalVelocity <= 0f;
         if (grounded) _groundedAt = Time.time;
@@ -429,7 +428,7 @@ public class SimplePlayerMover : MonoBehaviour
         if (_vitals) _vitals.GrantSafe(slideInvincible);
         Sliding = _launching = false;
         _turnVelocity = 0f;
-        Vector3 dir = Pushing ? wanted.normalized : transform.forward; // 안 누르면 몸이 보는 쪽 (락온 중에도)
+        Vector3 dir = Pushing ? wanted.normalized : transform.forward; // 안 누르면 몸이 보는 쪽
         _dodgeFrom = Mathf.Clamp(Vector3.Dot(_moveDir, dir) * _speed, 0f, slideSpeed);
         _moveDir = dir;
         _speed = _dodgeFrom;
@@ -601,7 +600,7 @@ public class SimplePlayerMover : MonoBehaviour
         ChangeSpeed(Pushing ? (Sprinting ? sprintSpeed : moveSpeed) * SpeedScale * Mathf.Min(1f, wanted.magnitude) : 0f);
     }
 
-    /// <summary>조준 중: 몸은 조준하는 쪽(락온이면 보스, 아니면 카메라가 보는 쪽)으로 돌고, 누른 방향으로 움직임</summary>
+    /// <summary>조준 중: 몸은 조준하는 쪽(카메라가 보는 쪽)으로 돌고, 누른 방향으로 움직임</summary>
     void Strafe(Vector3 wanted)
     {
         Vector3 aim = orbitCamera.PlanarForward;
