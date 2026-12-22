@@ -6,7 +6,8 @@ using static PaperCanvas;
 
 /// <summary>
 /// 메인메뉴 첫 화면: 화면을 가득 채운 큰 실린더와, 메뉴 이름이 적힌 탄 네 발.
-/// 고른 탄이 약실에 꽂히고, 새 게임만 실린더가 닫혀 돌다가 발사되고, 총알이 뚫은 큰 A♠ 카드의 스페이드 구멍을 지나 컷신으로 이어집니다.
+/// 불러오기 · 설정은 고른 탄이 약실에 꽂히고 판이 나옵니다. 새 게임은 네 발이 한꺼번에 꽂혀 저마다 난이도가 되고, 실린더가 왼쪽으로 굴러가 약실 네 개만 보입니다.
+/// 난이도를 고르면 실린더가 돌며 돌아와 발사되고, 총알이 뚫은 큰 A 카드의 구멍(고른 탄의 무늬)을 지나 컷신으로 이어집니다.
 /// 무엇을 할지는 GameMenu가 아래 콜백으로 정하고, 여기서는 그림 · 움직임 · 소리만 맡습니다.
 /// 시간이 멈춘 메뉴에서 움직이므로 모두 unscaledDeltaTime으로 계산합니다. 시간 · 크기 값은 모두 임시 값입니다.
 /// </summary>
@@ -14,7 +15,7 @@ public class CylinderMenu : MonoBehaviour
 {
     public const int NewGame = 0, Load = 1, Settings = 2, Quit = 3;
 
-    enum Phase { Idle, New, Confirm, Quick, Panel, Back, Cancel, Quit }
+    enum Phase { Idle, Choose, Cancel, New, Quick, Panel, Back, Quit }
 
     /// <summary>발사되는 순간 (섬광에 가려져 있을 때) 새 게임을 시작</summary>
     public Action onNewGame;
@@ -23,7 +24,8 @@ public class CylinderMenu : MonoBehaviour
     /// <summary>탄이 다 빠져나와 첫 화면으로 돌아왔을 때</summary>
     public Action onClosed;
     public Action onQuit;
-    public Func<bool> needsConfirm;
+    /// <summary>새 게임이 자동 저장 기록을 덮어쓰는지. 그러면 난이도를 고를 때 알림</summary>
+    public Func<bool> overwritesSave;
 
     /// <summary>불러오기 · 설정 판이 들어온 정도. 0 = 화면 밖, 1 = 제자리</summary>
     public float PanelShare { get; private set; }
@@ -33,11 +35,16 @@ public class CylinderMenu : MonoBehaviour
     public bool Showing { get; private set; }
 
     // ───────────────────────── 시간 ─────────────────────────
-    const float SeatAt = 0.17f, CloseAt = 0.22f, SpinAt = 0.31f, StopAt = 0.98f, FireAt = 1.14f; // 새 게임
+    // 난이도 고르기: 네 발이 함께 꽂힘 · 왼쪽으로 굴러감 · 이름이 나옴 · 고를 수 있음
+    const float LoadAt = 0.19f, RollFrom = 0.27f, RollEnd = 0.8f, NamesAt = 0.56f, ReadyAt = 0.6f, ChooseEnd = 0.9f;
+    // 취소: 이름이 접히며 실린더가 굴러 돌아오고, 다 멈추기 전에 탄이 위에서부터 차례로 빠져나옴
+    const float CancelRoll = 0.5f, EjectAt = 0.2f, EjectStep = 0.035f, EjectTime = 0.3f, CancelEnd = 0.64f;
+    // 난이도를 고른 뒤: 돌면서 제자리로 · 멈춤 · 발사
+    const float SpinFrom = 0.1f, StopAt = 0.76f, FireAt = 0.92f;
     const float QuickSeatAt = 0.13f, QuickEnd = 0.42f;  // 불러오기 · 설정
-    const float BackEnd = 0.44f, CancelEnd = 0.24f, QuitEnd = 0.62f;
+    const float BackEnd = 0.52f, QuitEnd = 0.62f;
     const float FlashEnd = 0.068f;                      // 발사 뒤 강조 화면 두 장이 끝나고 카드가 나올 때
-    const float DiveFrom = 0.16f, FireEnd = 0.48f;      // 카드 구멍 속으로 들어가기 시작할 때 · 다 지나 컷신만 남을 때
+    const float FireEnd = 0.42f;                        // 카드 구멍을 다 지나 컷신만 남을 때
 
     static readonly Shell[] Rounds =
     {
@@ -47,28 +54,30 @@ public class CylinderMenu : MonoBehaviour
         new Shell { name = "나가기", suit = Suit.Diamond, red = true },
     };
     static readonly Difficulty.Level[] Levels = { Difficulty.Level.Easy, Difficulty.Level.Normal, Difficulty.Level.Hard, Difficulty.Level.VeryHard };
-    static readonly float[] LevelWidths = { 1f, 1f, 1f, 1.45f };
 
-    static readonly Color32[] WhitePink = { White, Pink }, WhiteHotPink = { White, Hot, Pink };
-    static readonly Color32[] WhiteInkPink = { White, Ink, Pink }, WhitePinkWhite = { White, Pink, White };
-    static readonly Color32[] SparkColors = { White, White, Pink, Hot }, SpinColors = { Pink, White, Hot, Crimson };
-    static readonly Color32[] FlightColors = { White, Pink, Ink, White, Wine }, RollColors = { White, Wine, Ink };
-    static readonly Color32 DimText = new Color32(255, 227, 235, 255), CardMute = new Color32(227, 213, 218, 255), CardSub = new Color32(122, 102, 109, 255);
+    // ───────────────────────── 자리 ─────────────────────────
+    const float RestX = 896f, RestY = 386f, RestRadius = 444.5f;    // 첫 화면의 실린더
+    const float SideX = 122f, SideY = 360f, SideRadius = 430f;      // 난이도를 고를 때. x는 화면 왼쪽 끝에서부터
+    const float FireX = 878f, FireY = 372f, FireRadius = 478f;      // 발사할 때
+    const float NameSize = 112f;
+    static readonly Vector2[] NameAt = { new Vector2(520f, 115f), new Vector2(580f, 237f), new Vector2(580f, 483f), new Vector2(520f, 605f) };
 
-    struct Hit { public Rect area; public Action click; public int round; }
+    struct Hit { public Rect area; public Action click; public int round, level; }
 
     /// <summary>지금 순간의 움직임 값</summary>
     struct Pose
     {
-        public float fly, pull, seat, close, spin, spinSpeed, fire, slide, panel, drop, confirm, step, away, zoom, kick;
+        public float fly, pull, seat, slide, panel, drop, step, away, kick;
         public bool loaded; // 고른 탄이 약실에 들어가 있음
     }
 
     Phase _phase;
-    float _t, _clock, _trauma, _flashHold;
-    int _picked, _hover = -1, _event;
-    bool _asked, _skipRequested, _canLoad;
-    readonly float[] _pop = new float[4], _popSpeed = new float[4], _raise = new float[4];
+    float _t, _clock, _trauma, _cancelFrom;
+    int _picked, _hover = -1, _focus = -1, _event;
+    bool _skipRequested, _canLoad, _overwrites;
+    readonly float[] _pop = new float[4], _popSpeed = new float[4];
+    readonly float[] _lit = new float[4]; // 난이도 이름이 커진 정도
+    float _point; // 가운데 별의 무늬가 가리키는 쪽
     float _angle, _angleSpeed, _angleTo;
     readonly List<Hit> _hits = new List<Hit>();
     Vector2 _mouse;
@@ -80,7 +89,7 @@ public class CylinderMenu : MonoBehaviour
     Texture2D _logo; // RE:VOLVER 로고. 총알이 가른 글자, 진홍 배경용 색
 
     AudioClip _start, _bullet, _end, _shot, _pierce, _dive;
-    readonly AudioSource[] _voices = new AudioSource[5];
+    readonly AudioSource[] _voices = new AudioSource[6];
     int _voice;
 
     // ───────────────────────── 켜고 끄기 ─────────────────────────
@@ -112,11 +121,7 @@ public class CylinderMenu : MonoBehaviour
         _clock = _trauma = 0f;
         _hover = -1;
         _canLoad = SaveSystem.HasAny;
-        for (int i = 0; i < 4; i++)
-        {
-            _pop[i] = _popSpeed[i] = 0f;
-            _raise[i] = Difficulty.Current == Levels[i] ? 1f : 0f;
-        }
+        for (int i = 0; i < 4; i++) _pop[i] = _popSpeed[i] = _lit[i] = 0f;
         Go(Phase.Idle);
     }
 
@@ -129,11 +134,15 @@ public class CylinderMenu : MonoBehaviour
         _canvas?.Release();
     }
 
-    /// <summary>판을 닫고 탄을 다시 빼냄. 확인 카드에서는 취소</summary>
+    /// <summary>판을 닫고 탄을 다시 빼냄. 난이도를 고르는 중이면 네 발을 모두 되돌림</summary>
     public void Close()
     {
         if (_phase == Phase.Panel) Go(Phase.Back);
-        else if (_phase == Phase.Confirm) Go(Phase.Cancel);
+        else if (_phase == Phase.Choose && _t > 0.3f)
+        {
+            _cancelFrom = Mathf.Min(_t, ChooseEnd);
+            Go(Phase.Cancel);
+        }
     }
 
     void OnDestroy() => _canvas?.Dispose();
@@ -149,7 +158,6 @@ public class CylinderMenu : MonoBehaviour
         _phase = phase;
         _t = 0f;
         _event = 0;
-        if (phase == Phase.Idle) _asked = false;
     }
 
     // ───────────────────────── 매 프레임 ─────────────────────────
@@ -180,7 +188,7 @@ public class CylinderMenu : MonoBehaviour
     {
         if (_phase == Phase.New)
         {
-            if (_t > CloseAt && _t < FireAt) _skipRequested = true; // 회전을 건너뛰고 바로 발사
+            if (_t > 0.15f && _t < FireAt) _skipRequested = true; // 회전을 건너뛰고 바로 발사
             return;
         }
         if (_phase == Phase.Quick) { _t = QuickEnd; return; }
@@ -197,7 +205,12 @@ public class CylinderMenu : MonoBehaviour
             return;
         }
         _picked = i;
-        if (i == NewGame) Go(Phase.New);
+        if (i == NewGame)
+        {
+            _overwrites = overwritesSave != null && overwritesSave();
+            _focus = -1;
+            Go(Phase.Choose);
+        }
         else if (i == Quit) Go(Phase.Quit);
         else
         {
@@ -209,19 +222,12 @@ public class CylinderMenu : MonoBehaviour
     void Step(float dt)
     {
         _clock += dt;
-        float before = _t;
         _t += dt;
         if (_skipRequested)
         {
             _skipRequested = false;
             _t = FireAt;
-            _event = Mathf.Max(_event, 4);
-        }
-        if (_phase == Phase.New && !_asked && before < CloseAt && _t >= CloseAt && needsConfirm != null && needsConfirm())
-        {
-            RunEvents(); // 탄이 꽂히는 소리는 카드가 뜨기 전에
-            Go(Phase.Confirm);
-            _asked = true;
+            _event = Mathf.Max(_event, 3);
         }
         RunEvents();
 
@@ -249,6 +255,7 @@ public class CylinderMenu : MonoBehaviour
             }
             _hover = hover;
         }
+        StepLevels(dt);
 
         int steps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.004f));
         float q = dt / steps;
@@ -256,10 +263,9 @@ public class CylinderMenu : MonoBehaviour
         {
             for (int i = 0; i < 4; i++)
             {
-                bool up = hover == i || (_picked == i && (_phase == Phase.New || _phase == Phase.Quick || _phase == Phase.Confirm));
+                bool up = hover == i || (_picked == i && _phase == Phase.Quick);
                 _popSpeed[i] += (((up ? 1f : 0f) - _pop[i]) * 620f - _popSpeed[i] * 26f) * q;
                 _pop[i] += _popSpeed[i] * q;
-                _raise[i] += ((Difficulty.Current == Levels[i] ? 1f : 0f) - _raise[i]) * Mathf.Min(1f, q * 18f);
             }
             _angleSpeed += ((_angleTo - _angle) * 700f - _angleSpeed * 30f) * q;
             _angle += _angleSpeed * q;
@@ -267,40 +273,73 @@ public class CylinderMenu : MonoBehaviour
         _trauma = Mathf.Max(0f, _trauma - dt * 2.4f);
     }
 
+    /// <summary>난이도 고르기: 마우스가 놓인 난이도(없으면 지난번에 고른 것)의 이름을 키움</summary>
+    void StepLevels(float dt)
+    {
+        int focus = -1;
+        if (_phase == Phase.Choose)
+        {
+            foreach (var hit in _hits)
+                if (hit.level >= 0 && hit.area.Contains(_mouse)) { focus = hit.level; break; }
+            if (focus != _focus && focus >= 0) Play(_start, 0.03f, 0.5f, 1.1f + 0.1f * focus, 0.09f);
+            _focus = focus;
+        }
+        bool on = _phase == Phase.New || (_phase == Phase.Choose && _t > ReadyAt - 0.06f);
+        int main = focus >= 0 ? focus : (int)Difficulty.Current;
+        float ease = 1f - Mathf.Exp(-dt * 22f);
+        for (int i = 0; i < 4; i++)
+        {
+            float to = !on || i != main ? 0f : focus >= 0 || _phase == Phase.New ? 1f : 0.62f;
+            _lit[i] += (to - _lit[i]) * ease;
+        }
+        _point += Mathf.DeltaAngle(_point, main * 60f) * ease;
+    }
+
     // 소리와 흔들림. 소리마다 앞부분을 건너뛰어 "딸깍"이 닿는 순간에 맞음
     void RunEvents()
     {
         switch (_phase)
         {
+            case Phase.Choose:
+                if (Due(0, LoadAt)) // 네 발이 한 번에 꽂히는 묵직한 딸깍
+                {
+                    Shake(0.6f);
+                    Play(_bullet, 0.17f);
+                    Play(_bullet, 0.165f, 0.7f, 0.93f);
+                    Play(_bullet, 0.155f, 0.55f, 1.08f);
+                    Play(_end, 0.535f, 0.45f, 0.9f);
+                }
+                if (Due(1, 0.3f)) Play(_start, 0.03f, 0.5f, 0.8f);
+                if (Due(2, 0.66f)) Play(_end, 0.535f, 0.7f);
+                break;
             case Phase.New:
-                if (Due(0, SeatAt)) { Shake(0.55f); Play(_bullet, 0.17f); }
-                if (Due(1, CloseAt)) Play(_end, 0.535f, 0.8f);
-                if (Due(2, CloseAt + 0.1f)) Shake(0.4f);
-                if (Due(3, StopAt)) { Shake(0.3f); Play(_start, 0.2f, 0.9f); }
-                if (Due(4, FireAt))
+                if (Due(0, 0f)) Play(_start, 0.2f, 0.9f);
+                if (Due(1, SpinFrom)) Play(_end, 0.535f, 0.7f);
+                if (Due(2, StopAt)) Play(_start, 0.2f, 0.9f);
+                if (Due(3, FireAt))
                 {
                     Shake(1f);
                     foreach (var voice in _voices) voice.Stop();
                     Play(_shot, 0.02f);
                 }
                 // 섬광이 화면을 덮은 다음 프레임에 장면을 바꿈
-                if (Due(5, FireAt + 0.016f)) onNewGame?.Invoke();
-                if (Due(6, FireAt + FlashEnd)) Play(_pierce, 0f, 0.9f);          // 총알이 카드를 뚫음
-                if (Due(7, FireAt + DiveFrom)) Play(_dive, 0f, 0.9f);       // 구멍 속으로 빨려 들어가는 바람. 구멍 테두리가 화면을 벗어날 때 가장 셈
+                if (Due(4, FireAt + 0.016f)) onNewGame?.Invoke();
+                if (Due(5, FireAt + FlashEnd)) Play(_pierce, 0f, 0.9f);          // 총알이 카드를 뚫음
+                if (Due(6, FireAt + FlashEnd)) Play(_dive, 0f, 0.9f);       // 구멍 속으로 빨려 들어가는 바람. 구멍 테두리가 화면을 벗어날 때 가장 셈
                 break;
             case Phase.Quick:
                 if (Due(0, QuickSeatAt)) { Shake(0.5f); Play(_bullet, 0.17f); }
                 if (Due(1, QuickSeatAt + 0.05f)) Play(_start, 0.15f);
-                if (Due(2, 0.24f)) Shake(0.3f);
                 break;
             case Phase.Back:
                 if (Due(0, 0.2f)) Play(_start, 0.19f, 0.7f);
                 break;
             case Phase.Cancel:
-                if (Due(0, 0.02f)) Play(_start, 0.19f, 0.7f);
+                if (Due(0, 0f)) Play(_start, 0.03f, 0.5f, 0.8f);         // 구르기 시작
+                if (Due(1, EjectAt + 0.04f)) Play(_start, 0.19f, 0.7f); // 탄이 빠짐
                 break;
             case Phase.Quit:
-                if (Due(0, 0.31f)) { Shake(0.25f); Play(_bullet, 0.17f, 0.5f); }
+                if (Due(0, 0.31f)) Play(_bullet, 0.17f, 0.5f);
                 if (Due(1, QuitEnd)) onQuit?.Invoke();
                 break;
         }
@@ -332,29 +371,10 @@ public class CylinderMenu : MonoBehaviour
 
     Pose Now()
     {
-        var o = new Pose { seat = -1f, fire = -1f, drop = -1f };
+        var o = new Pose { seat = -1f, drop = -1f };
         float t = _t;
         switch (_phase)
         {
-            case Phase.New:
-            case Phase.Confirm:
-            {
-                bool confirm = _phase == Phase.Confirm;
-                float tt = confirm ? CloseAt : t;
-                o.pull = Mathf.Sin(Mathf.PI * Seg(tt, 0f, 0.12f));
-                o.fly = InCubic(Seg(tt, 0.05f, SeatAt));
-                o.seat = confirm ? t + 0.05f : tt - SeatAt;
-                o.close = tt <= CloseAt ? 0f : OutBack(Seg(tt, CloseAt, CloseAt + 0.14f), 1.4f);
-                float s = Seg(tt, SpinAt, StopAt), w = tt - StopAt;
-                o.spin = OutCubic(s);
-                o.spinSpeed = tt > SpinAt && tt < StopAt ? Mathf.Pow(1f - s, 1.3f) : 0f;
-                if (w > 0f) o.step = -5f * Mathf.Exp(-w * 26f) * Mathf.Cos(w * 60f);
-                o.fire = tt - FireAt;
-                o.away = _asked ? (confirm ? OutCubic(Seg(t, 0f, 0.2f)) : 1f) : InCubic(Seg(tt, CloseAt, CloseAt + 0.25f));
-                o.zoom = Mathf.Pow(Seg(tt, StopAt, FireAt), 2f);
-                if (confirm) o.confirm = OutBack(Mathf.Clamp01(t / 0.16f), 1.5f);
-                break;
-            }
             case Phase.Quick:
             case Phase.Panel:
             {
@@ -362,20 +382,16 @@ public class CylinderMenu : MonoBehaviour
                 o.pull = Mathf.Sin(Mathf.PI * Seg(tt, 0f, 0.07f)) * 0.6f;
                 o.fly = InCubic(Seg(tt, 0.03f, QuickSeatAt));
                 o.seat = tt - QuickSeatAt;
-                o.step = tt < QuickSeatAt + 0.03f ? 0f : 60f * OutBack(Seg(tt, QuickSeatAt + 0.03f, 0.26f), 2.4f);
+                o.step = tt < QuickSeatAt + 0.03f ? 0f : 60f * OutCubic(Seg(tt, QuickSeatAt + 0.03f, 0.3f));
                 o.slide = o.away = InCubic(Seg(tt, 0.24f, QuickEnd));
                 o.panel = OutQuart(Seg(tt, 0.27f, QuickEnd));
                 break;
             }
             case Phase.Back:
                 o.panel = 1f - InCubic(Seg(t, 0f, 0.14f));
-                o.slide = o.away = 1f - OutCubic(Seg(t, 0.06f, 0.22f));
-                o.fly = 1f - OutBack(Seg(t, 0.2f, 0.42f), 1.6f);
-                o.step = 60f * (1f - OutCubic(Seg(t, 0.1f, 0.24f)));
-                break;
-            case Phase.Cancel:
-                o.fly = 1f - OutBack(Seg(t, 0f, 0.22f), 1.6f);
-                o.away = 1f - OutCubic(Seg(t, 0f, 0.22f));
+                o.slide = o.away = 1f - OutCubic(Seg(t, 0.05f, 0.32f));
+                o.fly = 1f - Return(Seg(t, 0.2f, 0.5f));
+                o.step = 60f * (1f - OutCubic(Seg(t, 0.05f, 0.32f)));
                 break;
             case Phase.Quit:
                 o.drop = t;
@@ -385,6 +401,27 @@ public class CylinderMenu : MonoBehaviour
         o.loaded = _phase != Phase.Idle && o.fly >= 1f;
         return o;
     }
+
+    // CSS의 cubic-bezier와 같은 움직임 곡선
+    static float Bezier(float t, float x1, float y1, float x2, float y2)
+    {
+        if (t <= 0f) return 0f;
+        if (t >= 1f) return 1f;
+        static float At(float u, float a, float b) => 3f * (1f - u) * (1f - u) * u * a + 3f * (1f - u) * u * u * b + u * u * u;
+        float low = 0f, high = 1f;
+        for (int i = 0; i < 18; i++)
+        {
+            float middle = (low + high) * 0.5f;
+            if (At(middle, x1, x2) < t) low = middle; else high = middle;
+        }
+        return At((low + high) * 0.5f, y1, y2);
+    }
+
+    static float Whip(float t) => Bezier(t, 0.5f, 0f, 0.1f, 1f);    // 휙 가서 끈끈하게 멈춤
+    static float Glide(float t) => Bezier(t, 0.6f, 0f, 0.2f, 1f);
+    static float Land(float t) => Bezier(t, 0.1f, 0.9f, 0.2f, 1f);  // 튀어나와 바로 자리 잡음
+
+    static float Return(float t) => Bezier(t, 0.4f, 0f, 0.15f, 1f); // 부드럽게 출발해 길게 멈춤
 
     // ───────────────────────── 그림 ─────────────────────────
 
@@ -410,144 +447,247 @@ public class CylinderMenu : MonoBehaviour
 
     void DrawCylinderScene(PaperCanvas g, in Pose o)
     {
-        if (o.fire >= FlashEnd)
+        if (_phase == Phase.Choose || _phase == Phase.Cancel || _phase == Phase.New)
         {
-            DrawCardHole(g, o.fire);
+            DrawLevels(g);
             return;
         }
-        float fire = o.fire, enter = OutBack(Seg(_clock, 0f, 0.5f), 1.1f), roll = o.slide * 140f, spin = o.spin * 1080f;
-        float off = 1f - o.close, cx = 878f + 18f * off + o.slide * 1250f + o.kick * 16f, cy = 372f + 14f * off;
-        float radius = 478f * (0.93f + 0.07f * Mathf.Min(o.close, 1.1f)) * (1f - o.kick * 0.02f), bore = radius * Chamber;
-        float angle = _angle + 30f + o.step + spin + roll - (1f - enter) * 120f;
-        var loaded = HoleAt(cx, cy, radius, 270f + o.step + spin + roll);
+        float enter = OutBack(Seg(_clock, 0f, 0.5f), 1.1f), roll = o.slide * 140f;
+        float cx = RestX + o.slide * 1250f + o.kick * 16f, cy = RestY, radius = RestRadius * (1f - o.kick * 0.02f), bore = radius * Chamber;
+        float angle = _angle + 30f + o.step + roll - (1f - enter) * 120f;
+        var loaded = HoleAt(cx, cy, radius, 270f + o.step + roll);
+        g.Cover(Crimson);
+        DrawCylinder(g, cx, cy, radius, angle, angle, 0);
+        if (o.loaded) g.CaseHead(loaded.x, loaded.y, bore * (1.04f + o.kick * 0.16f), 1f, Rounds[_picked]);
 
-        float zoom = 1f + 0.035f * o.zoom;
-        g.Save();
-        g.Translate(loaded.x, loaded.y);
-        g.Scale(zoom, zoom);
-        g.Translate(-loaded.x, -loaded.y);
-        DrawCylinder(g, o, cx, cy, radius, angle, loaded);
-        g.Restore();
-        int flash = Flash(fire);
-        if (flash > 0) g.Focus(loaded.x, loaded.y, bore * (flash == 1 ? 1.9f : 2.6f), 46, 1f, flash == 1 ? Ink : White, flash * 13);
-        if (fire >= 0f) return;
-
-        DrawLeftSide(g, o);
+        DrawLogo(g, o.away);
         for (int i = 0; i < 4; i++) DrawRound(g, o, i, cx, cy, radius);
-        if (_phase == Phase.Idle)
-            for (int i = 0; i < 4; i++)
-                if (_pop[i] > 0.25f) // 튀어나온 탄 끝의 짧은 선
-                {
-                    float x = 64f + 24f * _pop[i] + 286f * 1.04f + 14f, y = 264f + i * 80f;
-                    for (int j = -1; j < 2; j++)
-                    {
-                        float a = j * 0.42f + (Rnd(Boil + j + i * 5) - 0.5f) * 0.08f, l = (j != 0 ? 17f : 25f) * _pop[i];
-                        g.Line(x + Mathf.Cos(a) * 6f, y + j * 15f, x + Mathf.Cos(a) * (6f + l), y + j * 15f + Mathf.Sin(a) * (6f + l), 7f, White, Boil + j);
-                    }
-                }
-        DrawSeatEffects(g, o, cx, cy, radius, bore * 2f);
+        DrawPopMarks(g);
+    }
 
-        if (o.slide > 0f && o.slide < 1f && _phase == Phase.Quick)
-            for (int i = 0; i < 9; i++) // 옆으로 굴러 나가며 남기는 줄
+    /// <summary>튀어나온 탄 끝의 짧은 선. 탄을 고르면 바로 끊기지 않고 줄어듦</summary>
+    void DrawPopMarks(PaperCanvas g)
+    {
+        float keep = _phase == Phase.Idle ? 1f : _phase == Phase.Choose || _phase == Phase.Quick || _phase == Phase.Quit ? 1f - Seg(_t, 0f, 0.07f) : 0f;
+        for (int i = 0; i < 4; i++)
+        {
+            float pop = _pop[i] * keep;
+            if (pop <= 0.25f) continue;
+            float x = 64f + 24f * _pop[i] + 286f * 1.04f + 14f, y = 264f + i * 80f;
+            for (int j = -1; j < 2; j++)
             {
-                float y = 40f + i * 80f + 30f * Rnd(i), x = cx - radius * 0.8f;
-                g.Line(x - 620f * o.slide * (0.5f + Rnd(i + 3)), y, x, y, 8f + 16f * Rnd(i + 7), RollColors[i % 3], i);
+                float a = j * 0.42f + (Rnd(Boil + j + i * 5) - 0.5f) * 0.08f, l = (j != 0 ? 17f : 25f) * pop;
+                g.Line(x + Mathf.Cos(a) * 6f, y + j * 15f, x + Mathf.Cos(a) * (6f + l), y + j * 15f + Mathf.Sin(a) * (6f + l), 7f * keep, White, Boil + j);
             }
-        DrawConfirm(g, o.confirm);
-        if (o.drop >= 0f) DrawDropMarks(g, o.drop);
+        }
     }
 
     /// <summary>발사 직후의 강조 화면: 1 = 흰 바탕에 검정, 2 = 검은 바탕에 빨강. 각각 두 프레임쯤</summary>
     static int Flash(float fire) => fire < 0f ? 0 : fire < 0.034f ? 1 : fire < FlashEnd ? 2 : 0;
 
-    void DrawCylinder(PaperCanvas g, in Pose o, float cx, float cy, float radius, float angle, Vector2 loaded)
+    /// <summary>실린더와 빈 약실. point는 가운데 무늬가 가리키는 쪽</summary>
+    static void DrawCylinder(PaperCanvas g, float cx, float cy, float radius, float angle, float point, int flash)
     {
-        float fire = o.fire, bore = radius * Chamber;
-        int flash = Flash(fire);
-        Color32 back = flash == 1 ? White : flash == 2 ? Ink : Crimson, shadow = flash == 1 ? White : flash == 2 ? Ink : Wine;
-        Color32 body = flash == 2 ? Red : Ink, inside = flash != 0 ? back : Hollow, wall = flash != 0 ? back : Deep, lip = flash != 0 ? Ink : Pink;
-
-        g.Cover(back);
-        if (flash == 0 && fire < 0f) g.Focus(loaded.x, loaded.y, radius * 0.62f, 44, o.zoom, Deep, Boil * 7);
+        Color32 back = flash == 1 ? White : flash == 2 ? Ink : Crimson, shadow = flash == 0 ? Wine : back, body = flash == 2 ? Red : Ink;
+        Color32 inside = flash != 0 ? back : Hollow, wall = flash != 0 ? back : Deep, lip = flash != 0 ? Ink : Pink;
         g.CylinderDisc(cx - 16f, cy + 18f, radius, angle, shadow);
         g.CylinderDisc(cx, cy, radius, angle, body);
-        if (fire >= 0f) g.Cracks(loaded.x, loaded.y, bore, radius * 1.05f, OutCubic(Mathf.Clamp01(fire / 0.07f)), flash != 0 ? back : Hot, 5f);
+        float bore = radius * Chamber, edge = (W - g.View.x) * 0.5f;
         for (int i = 0; i < 6; i++)
         {
             var hole = HoleAt(cx, cy, radius, angle + i * 60f);
-            g.Bore(hole.x, hole.y, bore, inside, wall, lip);
+            // 화면 왼쪽 밖으로 거의 나간 약실은 닫힘. 난이도를 고를 때 가장자리에 조각이 남지 않고 네 개만 보이게
+            float open = flash != 0 ? 1f : OutQuart(Seg(hole.x + bore - edge, 34f, 110f));
+            if (open > 0.02f) g.Bore(hole.x, hole.y, bore * open, inside, wall, lip);
         }
-        g.Ratchet(cx, cy, radius, angle, flash == 1 ? White : flash == 2 ? Ink : Crimson, flash != 0 ? body : White);
-
-        if (o.spinSpeed > 0.03f)
-            for (int i = 0; i < 13; i++) // 도는 쪽으로 끌리는 붓 자국
-            {
-                float a = angle * (1f + 0.06f * Rnd(i)) * Mathf.Deg2Rad + Rnd(i + 9) * Mathf.PI * 2f, l = (0.35f + 1.15f * Rnd(i + 20)) * o.spinSpeed;
-                g.ArcLine(cx, cy, radius * (0.31f + 0.66f * Rnd(i + 3)), a - l, a, radius * (0.014f + 0.034f * Rnd(i + 31)) * (0.35f + 0.65f * o.spinSpeed), SpinColors[i % 4], i + Boil);
-            }
-        if (o.loaded && fire < 0f) g.CaseHead(loaded.x, loaded.y, bore * (1.04f + o.kick * 0.16f), 1f, Rounds[_picked]);
-        if (_phase == Phase.New) g.Ticks(loaded.x, loaded.y, bore * 1.15f, bore * 1.75f, 12, Seg(_t - StopAt, 0f, 0.2f), 11f, WhitePink, 31f);
-
-        if (fire < 0.034f) return;
-        // 총구 화염 (강조 화면 둘째 장에서만): 불꽃 혀 → 충격 고리 → 불티
-        float grow = OutCubic(Mathf.Clamp01((fire - 0.02f) / 0.09f));
-        g.Tongues(loaded.x, loaded.y, bore * 3.1f * grow, 15, 1.1f, 3f, White);
-        g.Tongues(loaded.x, loaded.y, bore * 2.4f * grow, 13, 1f, 9f, Red);
-        g.Tongues(loaded.x, loaded.y, bore * 1.75f * grow, 11, 0.95f, 17f, White);
-        g.Shock(loaded.x, loaded.y, bore * 1.2f, radius * 1.25f, Seg(fire, 0.04f, 0.34f), 46f, WhitePinkWhite, 7f);
-        g.Sparks(loaded.x, loaded.y, fire - 0.03f, 30, 11f, 2500f, 0.34f, SparkColors, 300f);
+        g.Ratchet(cx, cy, radius, angle, back, flash != 0 ? body : White, point);
     }
 
-    /// <summary>총알이 뚫은 큰 A♠ 카드. 스페이드 구멍으로 이미 시작된 컷신이 보이고, 카메라가 그 속으로 들어감</summary>
-    static void DrawCardHole(PaperCanvas g, float fire)
+    /// <summary>발사 전 빠르게 돌 때 탄마다 뒤로 끌리는 잔상 하나</summary>
+    static void DrawSpin(PaperCanvas g, float cx, float cy, float radius, float turn, float speed)
+    {
+        if (speed <= 0.03f) return;
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = 2; j < 22; j++) // 끝으로 갈수록 작고 촘촘한 원을 이어 매끈한 꼬리로
+            {
+                float u = j * j / 441f, size = radius * Chamber * 0.92f * u * Mathf.Sqrt(speed);
+                var at = HoleAt(cx, cy, radius, 360f - i * 60f + turn - 85f * speed * (1f - u));
+                g.Disc(at.x, at.y, size, size, Pink);
+            }
+        }
+    }
+
+    // ───────────────────────── 난이도 고르기와 발사 ─────────────────────────
+
+    /// <summary>난이도(위에서부터 0~3)가 된 탄. 실린더가 반 바퀴 구르므로 메뉴와 위아래가 뒤집힘</summary>
+    static ref readonly Shell RoundOf(int level) => ref Rounds[3 - level];
+
+    /// <summary>
+    /// 새 게임: 네 발이 함께 꽂히고 실린더가 왼쪽으로 굴러가, 보이는 약실 네 개 옆에 난이도 이름과 그 탄의 무늬가 나옴.
+    /// 취소하면 굴러 돌아오며 네 발을 메뉴 줄에 돌려놓음.
+    /// 고르면 그 탄이 발사 자리에 오도록 돌며 돌아와 발사
+    /// </summary>
+    void DrawLevels(PaperCanvas g)
+    {
+        bool firing = _phase == Phase.New, cancel = _phase == Phase.Cancel;
+        int pick = (int)Difficulty.Current;
+        float t = firing ? 9f : cancel ? _cancelFrom : _t, back = cancel ? _t : 0f, p = firing ? _t : -1f, fire = p - FireAt;
+        if (fire >= FlashEnd)
+        {
+            DrawCardHole(g, fire, RoundOf(pick).suit);
+            return;
+        }
+        int flash = Flash(fire);
+        float left = (W - g.View.x) * 0.5f, roll = Whip(Seg(t, RollFrom, RollEnd)), turn = -180f * roll, speed = 0f, zoom = 1f, kick = _phase == Phase.Choose && t >= LoadAt ? Mathf.Exp(-(t - LoadAt) * 17f) : 0f;
+        if (cancel)
+        {
+            // 첫 화면의 약실 자리(반 칸 어긋난 -30도)까지 한 방향으로만 구름
+            float home = Return(Seg(back, 0f, CancelRoll));
+            turn = Mathf.Lerp(turn, -30f, home);
+            roll *= 1f - home;
+        }
+        float cx = Mathf.Lerp(RestX, left + SideX, roll) + kick * 18f * (1f - roll), cy = Mathf.Lerp(RestY, SideY, roll);
+        float radius = Mathf.Lerp(RestRadius, SideRadius, roll) * (1f - kick * 0.02f);
+        if (firing)
+        {
+            float go = Glide(Seg(p, 0.08f, StopAt - 0.02f)), s = Seg(p, SpinFrom, StopAt), after = p - StopAt;
+            cx = Mathf.Lerp(cx, FireX, go);
+            cy = Mathf.Lerp(cy, FireY, go);
+            radius = Mathf.Lerp(radius, FireRadius, go);
+            turn += Mathf.Repeat(270f - pick * 60f, 360f) * OutCubic(s) + 720f * OutCubic(s) - 14f * Mathf.Sin(Mathf.PI * Seg(p, 0f, 0.18f));
+            if (after > 0f) turn -= 4f * Mathf.Exp(-after * 26f) * Mathf.Sin(after * 60f);
+            if (s > 0f && s < 1f) speed = Mathf.Pow(1f - s, 1.3f) * Seg(p, SpinFrom, SpinFrom + 0.05f);
+            zoom += 0.035f * Mathf.Pow(Seg(p, StopAt, FireAt), 2f);
+        }
+        float angle = _angle + 30f + 30f * OutCubic(Seg(t, 0f, 0.12f)) + turn, bore = radius * Chamber;
+        var loaded = HoleAt(cx, cy, radius, 180f + pick * 60f + turn);
+
+        g.Cover(flash == 1 ? White : flash == 2 ? Ink : Crimson);
+        if (_phase == Phase.Choose) DrawPopMarks(g);
+        DrawLogo(g, cancel ? 1f - Land(Seg(back, 0.24f, 0.6f)) : InCubic(Seg(t, 0.02f, 0.2f)));
+        if (roll > 0.5f || cancel) DrawLevelNames(g, t, p, left);
+
+        g.Save();
+        g.Translate(loaded.x, loaded.y);
+        g.Scale(zoom, zoom);
+        g.Translate(-loaded.x, -loaded.y);
+        float point = angle + Mathf.DeltaAngle(angle, _point) * Seg(t, 0.7f, 0.9f) * (1f - Seg(firing ? p : back, 0f, firing ? 0.12f : 0.2f));
+        DrawCylinder(g, cx, cy, radius, angle, point, flash);
+        DrawSpin(g, cx, cy, radius, turn, speed);
+        if (fire < 0f) DrawLevelRounds(g, t, cx, cy, radius, turn, kick, roll);
+        if (flash == 2) DrawMuzzle(g, loaded, bore, fire);
+        g.Restore();
+
+        DrawCancel(g, Land(Seg(t, 0.6f, 0.85f)) * (1f - Seg(firing ? p : back, 0f, 0.1f)), left);
+    }
+
+    /// <summary>메뉴 줄에서 날아와 약실에 꽂히는 네 발. 꽂힌 뒤에는 뒤통수만</summary>
+    void DrawLevelRounds(PaperCanvas g, float t, float cx, float cy, float radius, float turn, float kick, float roll)
+    {
+        float bore = radius * Chamber, pull = Mathf.Sin(Mathf.PI * Seg(t, 0f, 0.09f));
+        bool cancel = _phase == Phase.Cancel;
+        for (int i = 3; i >= 0; i--)
+        {
+            int level = 3 - i;
+            var hole = HoleAt(cx, cy, radius, 360f - i * 60f + turn);
+            // 1 = 약실 속, 0 = 메뉴 줄
+            float fly = cancel ? 1f - Return(Seg(_t, EjectAt + i * EjectStep, EjectAt + i * EjectStep + EjectTime)) : InCubic(Seg(t, 0.06f, LoadAt));
+            if (fly < 1f)
+            {
+                bool spent = i == Load && !_canLoad;
+                float x = 64f - (cancel ? 0f : pull * 26f) + _pop[i] * 24f, y = 264f + i * 80f, size = 1f + _pop[i] * 0.04f;
+                g.Alpha = spent ? Mathf.Lerp(0.6f, 1f, fly) : 1f;
+                // 그림자는 탄이 줄에서 뜨면 오므라들고 내려앉으면 벌어짐
+                float lift = cancel ? 1f - fly / 0.02f : 1f - Seg(t, 0f, 0.06f);
+                if (!spent && lift > 0f) g.Bullet(x + 7f * lift, y + 9f * lift, 64f * size, 286f * size, 0f, 0f, Rounds[i], false, Wine);
+                if (fly <= 0f) g.Bullet(x, y, 64f * size, 286f * size, 0f, 0f, Rounds[i], spent);
+                else DrawFlight(g, fly, x, y, hole, bore * (cancel ? 2.08f / 1.18f : 2f), Rounds[i], spent); // 빠질 때는 꽂혀 있던 크기에서 시작
+                g.Alpha = 1f;
+                continue;
+            }
+            float lit = _lit[level] * (_phase == Phase.New ? 1f - Seg(_t, 0f, 0.12f) : 1f);
+            float ring = lit * Seg(roll, 0.6f, 0.95f);
+            if (ring > 0.02f) g.Ring(hole.x, hole.y, bore + 7f, 11f * ring, White);
+            g.CaseHead(hole.x, hole.y, bore * (1.04f + kick * 0.16f) * (1f + 0.07f * lit), 1f, Rounds[i]);
+            if (_phase == Phase.Choose && t >= ReadyAt) AddHit(new Rect(hole.x - bore, hole.y - bore * 0.6f, bore * 2f, bore * 1.2f), () => StartNew(Levels[level]), -1, level);
+        }
+    }
+
+    /// <summary>실린더 뒤에서 미끄러져 나오는 난이도 이름. 어려울수록 옆의 무늬가 많고, 무늬는 그 약실의 탄과 같음</summary>
+    void DrawLevelNames(PaperCanvas g, float t, float p, float left)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            float e = Land(Seg(t, NamesAt + i * 0.045f, NamesAt + 0.3f + i * 0.045f)) * (1f - InCubic(_phase == Phase.Cancel ? Seg(_t, i * 0.02f, 0.14f + i * 0.02f) : Seg(p, 0f, 0.13f)));
+            if (e <= 0f) continue;
+            float lit = _lit[i], scale = Mathf.Lerp(0.5f, 1f, lit), x = left + NameAt[i].x, y = NameAt[i].y, from = x - (1f - e) * 430f;
+            string name = Difficulty.Name(Levels[i]);
+            var color = Color32.Lerp(Ink, White, lit * 1.6f);
+            g.Save(); // 글자 크기가 매 프레임 달라지므로 한 크기로 만들어 두고 줄여 그림
+            g.Translate(from, y);
+            g.Scale(scale, scale);
+            g.Text(name, 0f, 0f, NameSize, color);
+            g.Restore();
+            float next = from + g.TextWidth(name, NameSize) * scale + Mathf.Lerp(26f, 40f, lit);
+            for (int j = 0; j <= i; j++) g.DrawSuit(RoundOf(i).suit, next + j * Mathf.Lerp(24f, 42f, lit), y + 2f, Mathf.Lerp(26f, 46f, lit), color);
+            if (_phase != Phase.Choose || t < ReadyAt) continue;
+            var level = Levels[i];
+            float half = i == 1 || i == 2 ? 70f : 58f;
+            AddHit(new Rect(x - 60f, y - half, 660f, half * 2f), () => StartNew(level), -1, i);
+        }
+    }
+
+    void DrawCancel(PaperCanvas g, float e, float left)
+    {
+        if (e <= 0f) return;
+        const float w = 104f, h = 44f;
+        float x = W - left - 136f, y = 26f - (1f - e) * 90f;
+        var area = new Rect(x, y, w, h);
+        bool over = _phase == Phase.Choose && area.Contains(_mouse);
+        g.Round(x + 4f, y + 5f, w, h, 9f, Ink);
+        g.Round(x, y, w, h, 9f, over ? Ink : White);
+        g.Text("취소", x + w * 0.5f, y + h * 0.5f, 18f, over ? White : Ink, 0);
+        if (_overwrites) g.Text("새 게임을 진행하면 자동 저장 기록을 덮어씁니다.", x - 20f, y + h * 0.5f, 15f, White, 1, false);
+        if (_phase == Phase.Choose) AddHit(area, Close);
+    }
+
+    /// <summary>총구 화염 (강조 화면 둘째 장에서만): 불꽃 혀</summary>
+    static void DrawMuzzle(PaperCanvas g, Vector2 at, float bore, float fire)
+    {
+        float grow = OutCubic(Mathf.Clamp01((fire - 0.02f) / 0.09f));
+        g.Tongues(at.x, at.y, bore * 3.1f * grow, 15, 1.1f, 3f, White);
+        g.Tongues(at.x, at.y, bore * 2.4f * grow, 13, 1f, 9f, Red);
+        g.Tongues(at.x, at.y, bore * 1.75f * grow, 11, 0.95f, 17f, White);
+    }
+
+    void StartNew(Difficulty.Level level)
+    {
+        Difficulty.Current = level;
+        Go(Phase.New);
+    }
+
+    /// <summary>총알이 뚫은 큰 A 카드. 고른 탄의 무늬로 뚫린 구멍으로 이미 시작된 컷신이 보이고, 카메라가 그 속으로 들어감</summary>
+    static void DrawCardHole(PaperCanvas g, float fire, Suit suit)
     {
         const float cx = W * 0.5f, cy = H * 0.5f;
-        float hit = fire - FlashEnd, p = Seg(fire, DiveFrom, FireEnd);
+        float hit = fire - FlashEnd, p = Seg(fire, FlashEnd, FireEnd);
+        // 멈춰 있지 않고 나오자마자 다가옴. 화면보다 조금 크게 시작해 빈 둘레가 금방 채워짐
+        float zoom = 1.3f * Mathf.Pow(24f / 1.3f, p * p * 0.65f + p * 0.35f);
         g.Cover(Crimson);
-        g.Focus(cx, cy, 330f, 46, 1f - Seg(fire, 0.2f, 0.4f), Deep, 7f);
-        g.AceHole(cx, cy, -0.05f, Mathf.Pow(24f, p * p * 0.75f + p * 0.25f));
-        if (hit < 0.05f)
-        {
-            g.Burst(cx, cy, 250f + 1500f * hit, 14, 3f, Hot, 0.55f);
-            g.Burst(cx, cy, 170f + 1200f * hit, 12, 8f, White, 0.55f);
-        }
-        g.Chips(cx, cy, hit, 26, 3f, WhiteInkPink, 1500f);
+        g.AceHole(suit, cx, cy, -0.05f, zoom);
+        if (hit < 0.02f) g.Burst(cx, cy, 170f * zoom, 12, 8f, White, 0.55f);
     }
 
-    void DrawLeftSide(PaperCanvas g, in Pose o)
+    void DrawLogo(PaperCanvas g, float away)
     {
         g.Save();
-        g.Translate(-o.away * 700f, 0f);
+        g.Translate(-away * 900f, 0f);
         if (_logo) g.Image(_logo, 28f, 76f, LogoWidth, LogoWidth * _logo.height / _logo.width, White);
-        g.Text("난이도", 52f, 612f, 14f, White);
-
-        const float y = 634f, h = 38f, gap = 8f;
-        float unit = (330f - gap * 3f) / 4.45f, x = 52f;
-        for (int i = 0; i < Levels.Length; i++)
-        {
-            float w = unit * LevelWidths[i];
-            bool on = Difficulty.Current == Levels[i];
-            g.Save();
-            g.Translate(x + w * 0.5f, y - _raise[i] * 7f + h * 0.5f);
-            g.Rotate(_raise[i] * -2.2f * Mathf.Deg2Rad);
-            g.Round(-w * 0.5f, -h * 0.5f, w, h, 6f, on ? White : Wine);
-            g.Text(Difficulty.Name(Levels[i]), 0f, 0f, 15f, on ? Ink : DimText, 0);
-            g.Restore();
-            if (_phase == Phase.Idle)
-            {
-                var level = Levels[i];
-                AddHit(new Rect(x, y - 8f, w, h + 12f), () =>
-                {
-                    Difficulty.Current = level;
-                    Play(_start, 0.03f, 0.5f, 1.3f, 0.08f);
-                });
-            }
-            x += w + gap;
-        }
         g.Restore();
     }
 
-    void AddHit(Rect area, Action click, int round = -1) => _hits.Add(new Hit { area = area, click = click, round = round });
+    void AddHit(Rect area, Action click, int round = -1, int level = -1) => _hits.Add(new Hit { area = area, click = click, round = round, level = level });
 
     /// <summary>i번째 탄: 자기 줄에 놓여 있거나, 약실로 날아가거나, 탄피처럼 떨어짐</summary>
     void DrawRound(PaperCanvas g, in Pose o, int i, float cx, float cy, float radius)
@@ -574,17 +714,22 @@ public class CylinderMenu : MonoBehaviour
                 y = floor - Mathf.Max(0f, 300f * q - 1300f * q * q);
                 turn = 1.15f + Mathf.Min(q, 0.23f) * 2f;
             }
-            g.Bullet(x + Mathf.Min(t, 0.54f) * 230f, y, h, length, turn, 0f, Rounds[i]);
+            float drift = x + Mathf.Min(t, 0.54f) * 230f, near = 1f - Seg(t, 0f, 0.08f);
+            if (near > 0f) g.Bullet(drift + 7f * near, y + 9f * near, h, length, turn, 0f, Rounds[i], false, Wine);
+            g.Bullet(drift, y, h * Mathf.Lerp(1f, size, near), length * Mathf.Lerp(1f, size, near), turn, 0f, Rounds[i]);
             return;
         }
 
         float fly = mine ? o.fly : 0f;
-        if (fly != 0f)
+        // 그림자는 탄이 줄에서 뜨면 오므라들고 내려앉으면 벌어짐
+        float lift = !mine ? 1f : _phase == Phase.Back ? 1f - fly / 0.02f : 1f - Seg(_t, 0f, 0.05f);
+        if (!spent && lift > 0f) g.Bullet(x + 7f * lift, rowY + 9f * lift, h * size, length * size, 0f, 0f, Rounds[i], false, Wine);
+        if (fly > 0f)
         {
-            DrawFlight(g, fly, x, rowY, HoleAt(cx, cy, radius, 270f), radius * Chamber * 2f, Rounds[i]);
+            // 빠질 때는 꽂혀 있던 크기와 자리에서 시작
+            DrawFlight(g, fly, x, rowY, HoleAt(cx, cy, radius, 270f + (_phase == Phase.Back ? o.step : 0f)), radius * Chamber * (_phase == Phase.Back ? 2.08f / 1.18f : 2f), Rounds[i]);
             return;
         }
-        if (_phase == Phase.Idle && !spent) g.Bullet(x + 7f, rowY + 9f, h * size, length * size, 0f, 0f, Rounds[i], false, Wine);
         g.Alpha = spent ? 0.6f : 1f;
         g.Bullet(x, rowY, h * size, length * size, 0f, 0f, Rounds[i], spent);
         g.Alpha = 1f;
@@ -592,84 +737,13 @@ public class CylinderMenu : MonoBehaviour
     }
 
     /// <summary>둥글게 날아가며 점점 뒤통수만 보이게 돌아감</summary>
-    static void DrawFlight(PaperCanvas g, float f, float x, float y, Vector2 target, float hole, in Shell round)
+    static void DrawFlight(PaperCanvas g, float f, float x, float y, Vector2 target, float hole, in Shell round, bool spent = false)
     {
         float arc = Mathf.Sin(Mathf.Clamp01(f) * Mathf.PI), h = Mathf.LerpUnclamped(64f, hole * 1.18f, f);
         Vector2 At(float u) => new Vector2(Mathf.LerpUnclamped(x, target.x, u), Mathf.LerpUnclamped(y, target.y, u) - Mathf.Sin(Mathf.Clamp01(u) * Mathf.PI) * 46f);
         var now = At(f);
-        if (f > 0.05f)
-            for (int j = 0; j < 7; j++)
-            {
-                float w = h * 0.42f * (j - 3) / 3f;
-                var tail = At(Mathf.Max(0f, f - 0.35f - 0.45f * Rnd(j + 5)));
-                g.Line(tail.x, tail.y + w * 0.55f, now.x, now.y + w, 5f + 13f * Rnd(j + 12), FlightColors[j % 5], j);
-            }
         float turn = Mathf.Clamp01(f);
-        g.Bullet(now.x, now.y, h, 286f * (1f + 0.35f * arc), (target.y - y) / 900f * arc, turn * turn, round);
-    }
-
-    /// <summary>탄이 꽂히는 순간: 별 섬광, 끊어진 고리, 튀는 선과 종이 조각, 실린더 테두리의 떨림선</summary>
-    void DrawSeatEffects(PaperCanvas g, in Pose o, float cx, float cy, float radius, float hole)
-    {
-        float t = o.slide < 0.3f ? o.seat : -1f;
-        if (t < 0f || t >= 0.5f) return;
-        var at = HoleAt(cx, cy, radius, 270f);
-        if (t < 0.05f) g.Burst(at.x, at.y, hole * (0.85f + t * 5f), 9, 4f, White, 0.5f);
-        g.Shock(at.x, at.y, hole * 0.5f, hole * 1.5f, Seg(t, 0.01f, 0.24f), 26f, WhitePink, 3f);
-        g.Ticks(at.x, at.y, hole * 0.62f, hole * 1.35f, 16, Seg(t, 0f, 0.2f), 15f, WhiteHotPink, 8f);
-        g.Chips(at.x, at.y, t, 16, 3f, WhiteHotPink, 860f);
-        float p = Seg(t, 0.02f, 0.2f);
-        if (p <= 0f || p >= 1f) return;
-        for (int j = 0; j < 3; j++)
-            for (int s = -1; s <= 1; s += 2)
-                g.ArcLine(cx, cy, radius * (1.035f + 0.035f * j + 0.03f * p), Mathf.PI + s * (0.16f + 0.05f * j), Mathf.PI + s * (0.42f - 0.04f * j), 9f * (1f - p), White, j);
-    }
-
-    /// <summary>새 게임 확인 카드. 탄은 이미 약실에 들어 있고 이 카드가 방아쇠</summary>
-    void DrawConfirm(PaperCanvas g, float p)
-    {
-        if (p <= 0f) return;
-        const float x = 290f, y = 420f, w = 400f, h = 184f;
-        g.Save();
-        g.Translate(x, y);
-        g.Rotate((1f - p) * 0.3f);
-        g.Scale(p, p);
-        g.Round(-w * 0.5f + 10f, -h * 0.5f + 12f, w, h, 16f, Ink);
-        g.Round(-w * 0.5f, -h * 0.5f, w, h, 16f, White);
-        g.DrawSuit(Suit.Spade, -w * 0.5f + 34f, -h * 0.5f + 38f, 30f, Ink);
-        g.Text("새 게임을 진행하면", -w * 0.5f + 62f, -h * 0.5f + 38f, 19f, Ink);
-        g.Text("자동 저장 기록을 덮어씁니다.", -w * 0.5f + 62f, -h * 0.5f + 66f, 19f, Ink);
-        ConfirmButton(g, "취소", -w * 0.5f + 24f, 112f, false, Close);
-        ConfirmButton(g, "새 게임 시작", -w * 0.5f + 148f, 228f, true, () =>
-        {
-            Go(Phase.New);
-            _t = CloseAt;
-            _event = 1; // 탄은 이미 꽂혔으니 닫히는 것부터
-        });
-        g.Restore();
-
-        void ConfirmButton(PaperCanvas canvas, string text, float left, float width, bool main, Action click)
-        {
-            const float top = h * 0.5f - 68f, height = 48f;
-            var area = new Rect(x + left, y + top, width, height);
-            bool over = area.Contains(_mouse);
-            canvas.Round(left, top, width, height, 8f, main ? (over ? Red : Hot) : over ? CardSub : CardMute);
-            canvas.Text(text, left + width * 0.5f, top + height * 0.5f, 19f, main || over ? White : Ink, 0);
-            if (_phase == Phase.Confirm) AddHit(area, click);
-        }
-    }
-
-    /// <summary>나가기: 떨어지는 탄의 줄과 바닥에 닿을 때의 튐</summary>
-    static void DrawDropMarks(PaperCanvas g, float t)
-    {
-        const float fall = 0.31f;
-        if (t < fall)
-            for (int j = 0; j < 3; j++)
-            {
-                float y = Mathf.Lerp(504f, H - 30f, t / fall * (t / fall));
-                g.Line(96f + j * 70f + t * 160f, y - 150f * t / fall - 40f * j * t, 96f + j * 70f + t * 200f, y - 30f, 9f, White, j);
-            }
-        g.Ticks(140f, H - 18f, 20f, 150f, 9, Seg(t, fall, 0.5f), 14f, WhitePink, 5f, Mathf.PI, Mathf.PI);
+        g.Bullet(now.x, now.y, h, 286f * (1f + 0.35f * arc), (target.y - y) / 900f * arc, turn * turn, round, spent);
     }
 
     /// <summary>나가기: 약실이 닫히듯 화면이 동그랗게 좁아지며 꺼짐</summary>

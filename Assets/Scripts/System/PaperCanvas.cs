@@ -403,6 +403,19 @@ public sealed partial class PaperCanvas
     public void Text(string text, float x, float y, float size, Color32 color, int align = -1, bool heavy = true) =>
         Text(text, x, y, size, color, align, heavy ? UiTheme.Face.Black : UiTheme.Face.Bold);
 
+    /// <summary>굵은 한 줄 글자의 폭</summary>
+    public float TextWidth(string text, float size)
+    {
+        var font = UiTheme.FontOf(UiTheme.Face.Black);
+        if (!font || string.IsNullOrEmpty(text)) return 0f;
+        int px = Mathf.Clamp(Mathf.RoundToInt(size * Unit), 6, 160);
+        font.RequestCharactersInTexture(text, px);
+        float width = 0f;
+        foreach (char ch in text)
+            if (font.GetCharacterInfo(ch, out var info, px)) width += info.advance * size / px;
+        return width;
+    }
+
     /// <summary>글꼴을 골라 쓰는 한 줄 글자 (숫자는 UiTheme.Face.Display)</summary>
     public void Text(string text, float x, float y, float size, Color32 color, int align, UiTheme.Face face)
     {
