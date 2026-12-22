@@ -21,6 +21,8 @@ public class OccludedSilhouette : MonoBehaviour
     public float wallFeather = 3f;
     [Tooltip("나타나고 사라지는 데 걸리는 시간 (초)")]
     public float fadeTime = 0.1f;
+    [Tooltip("카메라가 보스 몸에 붙었을 때(벽 밖은 아님) 화면을 덮는 진하기. 1이면 벽 밖처럼 새까맣게. 낮을수록 주변이 비쳐 보임 (임시 값)")]
+    [Range(0f, 1f)] public float insideBossDim = 0.55f;
 
     // 그리는 순서: 벽 검정 → 캐릭터 표시 → 캐릭터 흰색. 불투명한 것 다음, 다른 투명 이펙트(총구 빛 · 빔 등)보다 먼저
     const int WallQueue = (int)RenderQueue.Transparent - 10;
@@ -116,14 +118,15 @@ public class OccludedSilhouette : MonoBehaviour
     {
         if (_shader == null || !_orbit || !_orbit.target) return;
         foreach (var spot in _spots) spot.seen = false;
-        bool outside = false;
+        bool outside = false, bossOnly = false;
         // 조준경을 든 동안은 C의 눈으로 보므로 가려질 캐릭터가 없고, 쏜 직후 어깨 옆에서는 맞는 것이 보여야 함
         // (평소 카메라 자리가 보스 몸에 닿아 있으면 렌즈 안과 명중 화면까지 검게 덮이던 문제)
-        bool hidden = _orbit.seeThroughWalls && !SniperSkill.OwnView && IsHidden(out outside);
+        bool hidden = _orbit.seeThroughWalls && !SniperSkill.OwnView && IsHidden(out outside, out bossOnly);
         if (hidden && _alpha <= 0f) Build();
         float step = Time.unscaledDeltaTime / Mathf.Max(0.01f, fadeTime);
         _alpha = Mathf.MoveTowards(_alpha, hidden ? 1f : 0f, step);
-        _outside = Mathf.MoveTowards(_outside, outside ? 1f : 0f, step);
+        // 보스 몸에 붙은 것뿐이면 덜 진하게 (지렁이 몸 사이에 끼었을 때 화면이 너무 까매지던 문제)
+        _outside = Mathf.MoveTowards(_outside, !outside ? 0f : bossOnly ? insideBossDim : 1f, step);
         Shader.SetGlobalFloat(AlphaId, _alpha);
         DrawWalls();
         DrawScreen();
@@ -132,7 +135,7 @@ public class OccludedSilhouette : MonoBehaviour
 
     /// <summary>카메라에서 캐릭터의 머리 · 몸 · 다리 · 양옆으로 선을 그어, 하나라도 벽에 막히면 가려진 것으로 봄.
     /// 실제로 어느 픽셀이 가려졌는지는 셰이더가 깊이로 가리므로 넉넉하게 잡아도 됨</summary>
-    bool IsHidden(out bool outside)
+    bool IsHidden(out bool outside, out bool bossOnly)
     {
         Transform target = _orbit.target;
         Vector3 body = target.position, side = transform.right * 0.5f;
@@ -146,7 +149,8 @@ public class OccludedSilhouette : MonoBehaviour
         hidden |= Blocked(body + Vector3.down * 0.7f, target, ground, ref outside);
         hidden |= Blocked(body + side, target, ground, ref outside);
         hidden |= Blocked(body - side, target, ground, ref outside);
-        // 카메라가 보스 몸속(또는 바로 앞): 기둥 속에 들어간 것과 같음
+        // 카메라가 보스 몸속(또는 바로 앞): 기둥 속에 들어간 것과 같음. 벽 때문에 이미 밖이면 그대로 새까맣게
+        bossOnly = _orbit.InsideBoss && !outside;
         if (_orbit.InsideBoss) hidden = outside = true;
         return hidden;
     }

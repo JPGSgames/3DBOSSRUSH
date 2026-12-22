@@ -143,6 +143,10 @@ public class PlayerOrbitCamera : MonoBehaviour
     [Range(0f, 1f)] public float groundNormalY = 0.6f;
     [Tooltip("보스 몸이 카메라에서 이 거리 안으로 들어오면 기둥 속에 들어갔을 때처럼 화면을 검게 덮고 캐릭터만 실루엣으로 그림 (OccludedSilhouette) (임시 값)")]
     public float bossClearance = 0.5f;
+    [Tooltip("자유 시점에서 카메라와 플레이어 사이에 보스 몸이 들어오면 몸 앞으로 당겨짐 (끄면 예전처럼 몸을 뚫고 지나가 화면이 검게 덮임)")]
+    public bool stopBeforeBoss = true;
+    [Tooltip("보스 몸 앞에서 멈출 때 더 떨어지는 거리 (m). bossClearance 안으로 붙어 화면이 덮이지 않을 만큼 (임시 값)")]
+    public float bossStandOff = 0.4f;
 
     public BossTarget LockTarget { get; private set; }
     /// <summary>카메라가 보스 몸속에 들어갔거나 bossClearance 안으로 붙음 (OccludedSilhouette가 화면을 검게 덮고 캐릭터만 그림)</summary>
@@ -726,17 +730,42 @@ public class PlayerOrbitCamera : MonoBehaviour
             return desired;
         }
 
-        // 벽은 뚫고 나가 그대로 두고(가려진 캐릭터는 OccludedSilhouette가 실루엣으로), 바닥에만 막혀 땅속으로 들어가지 않게 함
+        // 기둥처럼 카메라가 완전히 뚫고 지나가는 벽은 그대로 두고(가려진 캐릭터는 OccludedSilhouette가 실루엣으로),
+        // 바닥과, 카메라가 그 뒤로 빠져나가 버리는 벽(안쪽 면만 있는 신전 외벽, 카메라가 벽 속에 묻힘)에는 막혀 앞으로 당겨짐.
+        // 전에는 외벽 밖까지 나가 화면 전체가 검게 덮여, 벽 쪽에서는 주변이 안 보였음
         int count = Physics.SphereCastNonAlloc(_pivot, collisionRadius, dir, _hits, desired, obstacleMask, QueryTriggerInteraction.Ignore);
         float nearest = desired;
+        Vector3 end = _pivot + dir * desired;
         for (int i = 0; i < count; i++)
         {
             var h = _hits[i];
-            if (h.distance <= 0f || h.normal.y < groundNormalY || h.transform.IsChildOf(target)
-                || h.collider.GetComponentInParent<BossTarget>()) continue; // 보스의 등은 바닥이 아님
-            nearest = Mathf.Min(nearest, Mathf.Max(h.distance, 0.1f));
+            if (h.distance <= 0f || h.transform.IsChildOf(target)) continue;
+            float stop;
+            if (h.collider.GetComponentInParent<BossTarget>())
+            {
+                // 보스의 등은 바닥이 아님. 대신 몸 앞에서 멈춰 몸속으로 들어가지 않게 (몸 사이에 끼면 화면이 검게 덮이던 문제)
+                if (!stopBeforeBoss) continue;
+                stop = h.distance - bossStandOff;
+            }
+            else if (h.normal.y >= groundNormalY || !PassesThrough(h.collider, end, desired)) stop = h.distance;
+            else continue;
+            nearest = Mathf.Min(nearest, Mathf.Max(stop, 0.1f));
         }
         return nearest;
+    }
+
+    readonly RaycastHit[] _backHits = new RaycastHit[16];
+
+    /// <summary>카메라 자리(end)에서 회전 중심 쪽으로 되짚어 봤을 때 그 벽의 겉면이 보이는지 = 카메라가 벽을 다 지나 반대편에 있음.
+    /// 안쪽 면만 있는 외벽(밖에서는 뒷면)이나, 카메라가 벽 · 기둥 속에 묻힌 경우는 아님</summary>
+    bool PassesThrough(Collider wall, Vector3 end, float length)
+    {
+        Vector3 back = _pivot - end;
+        if (back.sqrMagnitude < 0.0001f) return false;
+        int count = Physics.RaycastNonAlloc(end, back.normalized, _backHits, length, obstacleMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+            if (_backHits[i].collider == wall) return true;
+        return false;
     }
 
     Quaternion Rotation => Quaternion.Euler(_currentPitch, _currentYaw, 0f);
