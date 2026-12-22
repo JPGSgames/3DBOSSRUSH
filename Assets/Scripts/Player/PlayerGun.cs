@@ -123,6 +123,7 @@ public class PlayerGun : MonoBehaviour
     float _nextFireTime;
     float _poseUntil;      // 마지막 격발 요청 뒤 코드 자세의 팔을 들고 있는 시각
     float _queuedUntil;    // 팔이 올라가기 전에 뗀 짧은 클릭도 한 발은 나가게 기억해 둠
+    bool _waitRelease;     // 메뉴 · 결과 화면 버튼을 누른 클릭이 아직 눌려 있음. 뗄 때까지 사격으로 치지 않음
     int _ammo;
     int _pendingAmmo;   // 재장전 중에 받은 탄환 증감 (재장전이 끝나면 적용)
     float _reloadEndTime = -1f;   // 재장전이 끝나는 시각 (-1이면 재장전 중이 아님)
@@ -211,7 +212,7 @@ public class PlayerGun : MonoBehaviour
         bool wasRaised = ArmRaised;
         ArmRaised = false;
         var mouse = Mouse.current;
-        if (mouse == null || GameMenu.IsOpen || Time.timeScale <= 0f) return;
+        if (mouse == null || GameMenu.IsOpen || Time.timeScale <= 0f) { _waitRelease = true; return; }
         // 빔(BeamSkill)을 쓰는 동안과 쓰러졌을 때는 쏘지 않음. 쏘던 자세도 풂
         if (BeamSkill.AnyActive || (_mover && _mover.Down))
         {
@@ -244,14 +245,18 @@ public class PlayerGun : MonoBehaviour
         if (Cursor.lockState != CursorLockMode.Locked)
         {
             if (_pose != null) _pose.Aiming = _pose.holdAim = false;
+            _waitRelease = true;
             return;
         }
+        // 화면 버튼(결과 화면의 다시 하기 등)을 누른 클릭은 게임이 시작돼도 한 발로 치지 않음
+        if (_waitRelease && !mouse.leftButton.isPressed) _waitRelease = false;
+        bool held = mouse.leftButton.isPressed && !_waitRelease;
 
         // 누르고 있으면 최소 간격마다 한 발. 재장전 중에는 발사하지 않음
         // (서 있을 때는 클립이 시작해 격발 프레임에 총이 나가므로, 클립은 발사 간격보다 그만큼 먼저 시작함)
-        if (mouse.leftButton.wasPressedThisFrame) _queuedUntil = Time.time + QueueTime;
+        if (held && mouse.leftButton.wasPressedThisFrame) _queuedUntil = Time.time + QueueTime;
         // 저격총을 든 동안(SniperSkill)은 그쪽이 좌클릭을 받음. 팔 자세(우클릭 조준)는 그대로
-        bool wants = (mouse.leftButton.isPressed || Time.time < _queuedUntil) && !IsReloading && _ammo > 0 && !SniperSkill.Holding;
+        bool wants = (held || Time.time < _queuedUntil) && !IsReloading && _ammo > 0 && !SniperSkill.Holding;
         bool busy = _mover != null && (_mover.Airborne || _mover.Dodging || _mover.Rising || _mover.Sliding);
         bool shoot;
         if (clinging)
@@ -388,6 +393,7 @@ public class PlayerGun : MonoBehaviour
         _reloadEndTime = -1f;
         _bulletsPlayed = _spentRounds = 0;
         _queuedUntil = 0f;
+        _waitRelease = true;   // 다시 하기 · 불러오기를 누른 클릭이 첫 발로 나가지 않게
         _nextFireTime = 0f;
         _spread = maxSpread;
         if (_elemental != null) _elemental.Clear();
