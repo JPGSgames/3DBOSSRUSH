@@ -38,4 +38,4 @@
 
 ## 참고
 
-맵 색은 `Assets/Arena/*.mat`(`Stylized/AnimeSurface`)에 있고, `Assets/Scripts/Editor/AnimeStyleSetup.cs`가 같은 값을 다시 씁니다(메뉴 `Tools > 3D Boss Rush > Apply Anime Style`). 해 색 · 안개 · 하늘도 화면 색에 영향을 줍니다.
+맵 색은 `Assets/Arena/*.mat`(`Stylized/AnimeSurface`)에 있고, `Assets/Scripts/Editor/AnimeStyleSetup.cs`가 같은 값을 다시 씁니다(메뉴 `Tools > RE:VOLVER > Apply Anime Style`). 해 색 · 안개 · 하늘도 화면 색에 영향을 줍니다.
