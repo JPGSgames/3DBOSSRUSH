@@ -6,7 +6,7 @@ using UnityEngine.Rendering.Universal;
 /// Project 창에서 고르면 Inspector에서 효과 다섯 가지를 하나씩 끄고 켤 수 있습니다(플레이 중에도 바로 반영).
 /// 수치는 모두 눈으로 맞춘 임시 값입니다.
 /// </summary>
-[CreateAssetMenu(menuName = "3D Boss Rush/Scenery Look")]
+[CreateAssetMenu(menuName = "RE:VOLVER/Scenery Look")]
 public class SceneryLook : ScriptableObject
 {
     [Header("1. 돌 텍스처 · 붓 자국 · 닳은 모서리")]
@@ -53,7 +53,7 @@ public class SceneryLook : ScriptableObject
     [Range(0.5f, 2f)] public float bloomThreshold = 1.0f;
 
     // ---------------- 크레파스 룩 (docs/intent/crayon-look.md) ----------------
-    // 기본값은 확정안 C(노을빛 따뜻한 종말, 사용자가 시안 중 고름). 다른 안은 메뉴 Tools > 3D Boss Rush > Crayon Look 에서 눌러 봅니다(Off = PR 43 모습).
+    // 기본값은 확정안 C(노을빛 따뜻한 종말, 사용자가 시안 중 고름). 다른 안은 메뉴 Tools > RE:VOLVER > Crayon Look 에서 눌러 봅니다(Off = PR 43 모습).
     // 효과를 하나씩 끄는 곳: 이 에셋의 6~10번 체크박스 (docs/intent/crayon-look.md).
     // 1~3은 풍경 머티리얼(AnimeSurface _SCENERY)에 붙어 월드 표면을 따라가므로 1번(돌 텍스처)이 켜져 있어야 보입니다.
 
