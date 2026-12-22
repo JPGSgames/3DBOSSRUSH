@@ -39,7 +39,7 @@ public class PlayerVitals : MonoBehaviour
     [Range(0f, 1f)] public float lowShare = 0.4f;
     [Tooltip("막대 오른쪽에 체력 · 스태미나 · 마나를 숫자로 보여 줌 (\"72 / 100\")")]
     public bool showNumbers = true;
-    [Tooltip("맞으면 머리 위에 \"HIT -15\"처럼 받은 피해를 띄움. 보스가 받은 피해는 BossTarget.showDamage")]
+    [Tooltip("맞으면 캐릭터 옆에 빨간 \"피격 -15\"처럼 받은 피해를 띄움. 보스가 받은 피해는 BossTarget.showDamage")]
     public bool showDamage = true;
 
     public int Health => maxHealth - _damageTaken;

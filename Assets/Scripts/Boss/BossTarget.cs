@@ -69,10 +69,12 @@ public class BossTarget : MonoBehaviour
     [System.NonSerialized] public System.Func<float> headStunScale;
     /// <summary>총알이 막히던 몸통에도 피해가 들어가는 배율 (지렁이: 기절해 누워 있을 때만). 총의 헤드샷 피해에 곱함. 없거나 0이면 몸통은 막힘</summary>
     [System.NonSerialized] public System.Func<float> openBody;
-    /// <summary>기절 게이지 (0~1, 이름과 같은 줄의 가는 막대). 음수면 그리지 않음</summary>
+    /// <summary>기절 게이지 (0~1, 체력바 아래의 노란 막대). 음수면 그리지 않음</summary>
     [System.NonSerialized] public float stunShare = -1f;
     /// <summary>기절 중 (게이지가 남은 기절 시간을 보여 줌)</summary>
     [System.NonSerialized] public bool stunned;
+    /// <summary>기절에서 깨어나기까지 남은 시간 (초, 기절 중에만 씀)</summary>
+    [System.NonSerialized] public float stunLeft;
     /// <summary>체력바를 카드 막대 대신 지렁이 몸통 그림(WormBar)으로 그림 (WormBoss가 켬)</summary>
     [System.NonSerialized] public bool wormBar;
     float _blockedAt = -100f;   // 체력 피해 없이 막힌 마지막 시각
@@ -434,7 +436,7 @@ public class BossTarget : MonoBehaviour
         else DrawPlate(width, scale, look);
     }
 
-    // 지렁이 몸통이 그대로 막대. 그 위에 이름(왼쪽)과 기절 게이지(오른쪽)
+    // 지렁이 몸통이 그대로 막대. 그 위에 이름과 남은 체력, 아래에 기절 게이지
     void DrawWorm(float width, float scale, HealthBar.Look look)
     {
         var worm = new Rect((Screen.width - width) / 2f, 35f * scale, width, WormBar.HeightFor(width));
@@ -442,7 +444,7 @@ public class BossTarget : MonoBehaviour
         var nameStyle = UiTheme.Style(UiTheme.Face.Black, 18f * scale, TextAnchor.MiddleLeft);
         UiTheme.InkLabel(new Rect(worm.x + 4f * scale, 7f * scale, width, 26f * scale), bossName, nameStyle, UiTheme.Fade(UiTheme.Text, look.alpha), 1.5f * scale);
         DrawHealthNumber(worm.x + 4f * scale + UiTheme.Width(bossName, nameStyle) + 12f * scale, 21f * scale, scale, look);
-        DrawStun(new Rect(worm.xMax - 167f * scale, 18f * scale, 158f * scale, 6f * scale), scale, look.alpha, true);
+        DrawStun(worm.yMax + 12f * scale, scale, look.alpha);
     }
 
     // 이름 오른쪽의 남은 체력 "350 / 500". 등장 연출에서 막대가 차오르는 동안은 숫자도 같이 0부터 올라감
@@ -454,7 +456,7 @@ public class BossTarget : MonoBehaviour
         UiTheme.BarNumber(left, centreY, shown, maxHealth, 22f, scale, UiTheme.Fade(color, look.alpha));
     }
 
-    // 옆으로 긴 검은 스페이드 카드. 윗줄에 이름과 기절 게이지, 아랫줄에 체력
+    // 옆으로 긴 검은 스페이드 카드. 윗줄에 이름과 남은 체력, 아랫줄에 체력 막대. 카드 아래에 기절 게이지
     void DrawPlate(float width, float scale, HealthBar.Look look)
     {
         float alpha = look.alpha;
@@ -468,37 +470,47 @@ public class BossTarget : MonoBehaviour
         DrawHealthNumber(plate.x + 44f * scale + UiTheme.Width(bossName, nameStyle) + 12f * scale, plate.y + 20f * scale, scale, look);
         // 플레이어 막대와 같은 그림(붉은 막대 + 눈금)
         HealthBar.DrawHealth(new Rect(plate.x + 18f * scale, plate.y + 36f * scale, plate.width - 60f * scale, 10f * scale), scale, look, true);
-        DrawStun(new Rect(plate.xMax - 200f * scale, plate.y + 17f * scale, 158f * scale, 6f * scale), scale, alpha, false);
+        DrawStun(plate.yMax + 20f * scale, scale, alpha);
     }
 
-    // 이름과 같은 줄 오른쪽의 가는 분홍 기절 게이지 (slab = 화면 위에 바로 놓일 때 먹색 판을 깖). 왼쪽의 별이 표시이고, 몸을 맞혀 게이지가 차면 같이 번쩍임.
-    // 기절하면 남은 시간이 줄어들며 별이 커져서 돌고 깜빡임
-    void DrawStun(Rect rect, float scale, float alpha, bool slab)
+    // 체력바 바로 아래 가운데의 노란 기절 게이지: ★ 기절 [막대] 45%. 몸을 맞혀 게이지가 차면 번쩍임.
+    // 기절하면 이름이 "기절!"로, 수치가 깨어나기까지 남은 시간(초)으로 바뀌고 별이 커져서 돎. 크기는 임시 값
+    void DrawStun(float centreY, float scale, float alpha)
     {
         if (stunShare < 0f || IsDead) return;
-        float pulse = stunned ? 0.7f + 0.3f * Mathf.Sin(Time.time * 12f) : 1f;
-        Color color = Color.Lerp(UiTheme.Accent, Color.white, stunned ? 1f - pulse : _stunFlash);
-        if (_stunFlash > 0f) UiTheme.Card(UiTheme.Grow(rect, 3f * scale * _stunFlash), UiTheme.Fade(UiTheme.Accent, alpha * _stunFlash), 4f * scale);
+        float pulse = stunned ? 0.5f + 0.5f * Mathf.Sin(Time.time * 12f) : _stunFlash;
+        Color color = Color.Lerp(UiTheme.Gold, Color.white, pulse * 0.7f);
+        float width = 260f * scale, height = 11f * scale;
+        var rect = new Rect((Screen.width - width) / 2f, centreY - height / 2f, width, height);
+        if (pulse > 0f) UiTheme.Card(UiTheme.Grow(rect, (3f + 3f * pulse) * scale), UiTheme.Fade(UiTheme.Gold, alpha * pulse), 7f * scale);
         UiTheme.Bar(rect, scale, new UiTheme.BarLook
         {
             fill = Mathf.Clamp01(stunShare),
             fillTop = color,
             fillBottom = color,
-            slab = slab ? 3f : 0f,
+            slab = 3f,
             alpha = alpha,
         });
-        float size = (stunned ? 24f : 14f + 7f * _stunFlash) * scale;
-        var star = new Vector2(rect.x - 14f * scale, rect.center.y);
+
+        // 왼쪽: 별과 이름
+        var nameStyle = UiTheme.Style(UiTheme.Face.Black, 16f * scale, TextAnchor.MiddleRight);
+        string label = stunned ? "기절!" : "기절";
+        float labelWidth = UiTheme.Width(label, nameStyle), line = 26f * scale;
+        var name = new Rect(rect.x - 12f * scale - labelWidth, centreY - line / 2f, labelWidth, line);
+        UiTheme.InkLabel(name, label, nameStyle, UiTheme.Fade(color, alpha), 1.4f * scale);
+        float size = (stunned ? 24f : 17f + 5f * _stunFlash) * scale, edge = size + 7f * scale;
+        var star = new Vector2(name.x - 15f * scale, centreY);
         var old = GUI.matrix;
         if (stunned) GUIUtility.RotateAroundPivot(Time.time * 140f % 360f, star);
-        if (slab)
-        {
-            float edge = size + 7f * scale;
-            UiTheme.Draw(new Rect(star.x - edge * 0.5f, star.y - edge * 0.5f, edge, edge), UiTheme.Star, UiTheme.Fade(UiTheme.Ink, alpha));
-        }
-        UiTheme.Draw(new Rect(star.x - size * 0.5f, star.y - size * 0.5f, size, size), UiTheme.Star,
-            UiTheme.Fade(stunned ? color : Color.Lerp(UiTheme.Muted, Color.white, _stunFlash), alpha));
+        UiTheme.Draw(new Rect(star.x - edge * 0.5f, star.y - edge * 0.5f, edge, edge), UiTheme.Star, UiTheme.Fade(UiTheme.Ink, alpha));
+        UiTheme.Draw(new Rect(star.x - size * 0.5f, star.y - size * 0.5f, size, size), UiTheme.Star, UiTheme.Fade(color, alpha));
         GUI.matrix = old;
+
+        // 오른쪽: 찬 정도(내림. 100%는 정말 가득 찼을 때만) 또는 남은 시간
+        if (!showNumbers) return;
+        var numberStyle = UiTheme.Style(UiTheme.Face.Display, 18f * scale);
+        string number = stunned ? stunLeft.ToString("0.0") + "초" : Mathf.FloorToInt(Mathf.Clamp01(stunShare) * 100f + 0.01f) + "%";
+        UiTheme.InkLabel(new Rect(rect.xMax + 12f * scale, centreY - line / 2f, 80f * scale, line), number, numberStyle, UiTheme.Fade(color, alpha), 1.4f * scale);
     }
 
     void OnDrawGizmos()
