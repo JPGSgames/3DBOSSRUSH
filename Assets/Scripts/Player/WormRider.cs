@@ -11,7 +11,8 @@ using UnityEngine.InputSystem;
 /// - 타고 있으면 지렁이가 가끔 몸부림침: 그동안은 스태미나가 빨리 줄어듦
 /// - 머리 위(머리 뼈에서 headZone 안)에서 머리를 쏘면 피해가 들어감. 그 밖의 공격은 지렁이에게 들어가지 않음 (WormBoss.damageGate)
 /// - 지렁이가 땅속으로 파고들어 매달린 자리가 땅에 닿으면 튕겨 나옴
-/// - 머리 위에서 F: 머리에 총구를 대고 남은 탄을 모두 쏨 (한 발씩 큰 피해, 다 쏘면 재장전하며 반동으로 바로 튕겨 떨어짐)
+/// - 머리 위에서 F: 머리에 총구를 대고 남은 탄을 모두 쏨. 탄이 없으면(재장전 중) 총을 댄 채 장전을 기다렸다가 쏨 (한 발씩 큰 피해, 다 쏘면 재장전하며 반동으로 바로 튕겨 떨어짐). 장전을 기다리거나 쏘는 도중에는 스태미나가 다 떨어져도 놓치지 않음
+/// - 몸에서 떨어지면 착지하고 dropSafe초 뒤까지 피해를 받지 않음
 /// - 지렁이가 기절해 누워 있으면(WormBoss.Stunned) 몸부림치지 않아 올라타기 쉬움
 /// 플레이가 시작되면 플레이어에 자동으로 붙습니다(씬은 고치지 않음). 수치는 모두 임시 값입니다.
 /// </summary>
@@ -49,6 +50,8 @@ public class WormRider : MonoBehaviour
     public float thrashTime = 1.5f;
     [Tooltip("뛰어내릴 때 몸에서 멀어지는 속도 · 위로 뜨는 속도 (m/s)")]
     public float jumpOut = 5f, jumpUp = 6f;
+    [Tooltip("몸에서 떨어진 뒤 착지할 때까지, 그리고 착지하고 이만큼(초) 더 피해를 받지 않음. 매달린 자리가 몸에 닿는 거리 안이라, 없으면 손을 놓자마자 몸에 스친 것으로 맞음")]
+    public float dropSafe = 0.5f;
 
     [Header("머리에 총구 대고 쏘기 (F, 임시 값)")]
     [Tooltip("한 발의 피해 (머리 배율 rideHeadDamage가 곱해짐)")]
@@ -92,6 +95,8 @@ public class WormRider : MonoBehaviour
     Vector3 _upLocal;              // 매달린 몸의 위쪽 (등뼈 방향 기준)
     bool _nearStunned;
     float _blast = -1f;   // 총구를 댄 뒤 지난 시간 (음수면 안 함)
+    bool _blastLoading;   // 총구를 댄 채 장전이 끝나기를 기다리는 중
+    const float LoadedLead = 0.1f;   // 장전이 끝난 뒤 첫 발까지 (초, 임시 값). 총구는 이미 대고 있음
     int _blastShots;
     WormBoss[] _worms;
     WormBoss _worm, _near;
@@ -99,6 +104,9 @@ public class WormRider : MonoBehaviour
     float _nearAlong, _nearAngle;
     float _thrashIn, _thrashFor;
     float _fellAt = -10f;
+    bool _dropping;                // 몸에서 떨어져 아직 착지하지 않음
+    const float DropSafeMax = 3f;  // 공중에 오래 있어도 이보다 길게는 봐주지 않음 (초, 임시 값)
+    Quaternion _lastFrame;         // 지난 프레임에 매달린 자리의 등뼈 방향
 
     float FeetOffset => -_cc.center.y + 0.5f * _cc.height;
 
@@ -131,6 +139,7 @@ public class WormRider : MonoBehaviour
         if (!Riding)
         {
             if (Leaving != Leave.None) LeavingFor += Time.deltaTime;
+            KeepDropSafe();
             _near = null;
             if (kb == null || Blocked || _mover.Dodging || Time.time - _fellAt < 0.4f) return;
             FindGrab();
@@ -148,6 +157,14 @@ public class WormRider : MonoBehaviour
         }
         // 시간 정지 중에는 지렁이가 몸을 놓지 않아(Posed 없음) 기어간 만큼 여기서 직접 옮김
         if (Frozen) Place();
+    }
+
+    /// <summary>떨어지는 동안 지렁이 몸에 스쳐도 다치지 않게 함</summary>
+    void KeepDropSafe()
+    {
+        if (!_dropping) return;
+        if (_mover.Airborne && Time.time - _fellAt < DropSafeMax) _vitals.GrantSafe(dropSafe);
+        else _dropping = false;
     }
 
     /// <summary>시간 정지로 지렁이가 멈춰 있음</summary>
@@ -190,11 +207,18 @@ public class WormRider : MonoBehaviour
             return;
         }
         if (_gun) { _gun.holstered = false; _gun.clinging = true; }
+        if (_blastLoading && kb != null && (kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame))
+        {
+            StartLeaving(Leave.Jump);   // 장전을 기다리는 동안에는 그만두고 뛰어내릴 수 있음
+            return;
+        }
         if (Blasting) { Blast(dt); return; }
         if (kb != null && kb.fKey.wasPressedThisFrame && CanBlast)
         {
             _blast = 0f;
             _blastShots = 0;
+            _blastLoading = _gun.IsReloading || _gun.Ammo <= 0;
+            if (_blastLoading) _gun.AddAmmo(0);   // 빈 탄창인데 장전 중이 아니면 장전을 시작함
             _gun.pressing = true;
             _gun.pressPoint = PressPoint();
             return;
@@ -217,6 +241,20 @@ public class WormRider : MonoBehaviour
         Vector3 moved = Surface(_along, _angle) - before;
         _crawled += new Vector2(Vector3.Dot(moved, transform.right), Vector3.Dot(moved, transform.up));
 
+        Struggle(dt);
+
+        // 매달리는 힘 = 스태미나
+        if (!_vitals.DrainStamina(GripCost * dt))
+        {
+            StartLeaving(Leave.Fall);
+            return;
+        }
+        _worm.riderOnHead = OnHead;
+    }
+
+    /// <summary>지렁이의 몸부림을 진행함. F로 쏘는 동안에도 불러야 몸부림이 제때 끝남</summary>
+    void Struggle(float dt)
+    {
         // 몸부림: 가끔 크게 흔들어 떨어뜨리려 함 (기절해 있으면 안 함)
         if (Frozen) { } // 멈춘 동안은 몸부림도 그대로 멈춤
         else if (_worm.Stunned)
@@ -242,24 +280,30 @@ public class WormRider : MonoBehaviour
                 _thrashIn = Random.Range(thrashEvery.x, thrashEvery.y);
             }
         }
-
-        // 매달리는 힘 = 스태미나
-        if (!_vitals.DrainStamina(GripCost * dt))
-        {
-            StartLeaving(Leave.Fall);
-            return;
-        }
-        _worm.riderOnHead = OnHead;
     }
 
     /// <summary>머리 위에서 F를 쓸 수 있음</summary>
-    bool CanBlast => OnHead && _gun && !_gun.IsReloading && _gun.Ammo > 0 && !BeamSkill.AnyActive;
+    bool CanBlast => OnHead && _gun && !BeamSkill.AnyActive;
 
-    /// <summary>머리에 총구를 대고 남은 탄을 쏨. 그동안은 기어가지 않음. 몸부림 · 스태미나는 그대로</summary>
+    /// <summary>머리에 총구를 대고 남은 탄을 쏨. 그동안은 기어가지 않음.
+    /// 장전 중이면 끝날 때까지 기다렸다가 쏨. 스태미나는 줄지만, 다 떨어져도 다 쏠 때까지는 놓치지 않음</summary>
     void Blast(float dt)
     {
-        _blast += dt;
+        Struggle(dt);
         _gun.pressPoint = PressPoint();
+        if (_blastLoading && !_gun.IsReloading)
+        {
+            _blastLoading = false;
+            _blast = Mathf.Max(0f, blastWindup - LoadedLead);
+        }
+        if (_blastLoading)
+        {
+            if (!OnHead) EndBlast();
+            else _vitals.DrainStamina(GripCost * dt);
+            _worm.riderOnHead = OnHead;
+            return;
+        }
+        _blast += dt;
         bool spent = _gun.Ammo <= 0 || _gun.IsReloading;
         if (!spent && _blast >= blastWindup + _blastShots * blastInterval)
         {
@@ -275,11 +319,8 @@ public class WormRider : MonoBehaviour
             return;
         }
         if (!OnHead) EndBlast();
-        else
-        {
-            if (!_vitals.DrainStamina(GripCost * dt)) StartLeaving(Leave.Fall);
-        }
-        if (Riding) _worm.riderOnHead = OnHead;
+        else _vitals.DrainStamina(GripCost * dt);
+        _worm.riderOnHead = OnHead;
     }
 
     void StartLeaving(Leave how)
@@ -303,6 +344,7 @@ public class WormRider : MonoBehaviour
     void EndBlast()
     {
         _blast = -1f;
+        _blastLoading = false;
         if (_gun) _gun.pressing = false;
     }
 
@@ -378,6 +420,8 @@ public class WormRider : MonoBehaviour
         _fromPos = transform.position;
         _fromRot = transform.rotation;
         _upLocal = Vector3.zero;
+        _lastFrame = worm.SpineFrame(along);
+        _dropping = false;
         worm.ridden = true;
         worm.Posed += Place;
         _mover.riding = true;
@@ -390,6 +434,7 @@ public class WormRider : MonoBehaviour
     public void LetGo(Quaternion facing)
     {
         Leaving = Leave.None;
+        _dropping = false;
         if (!Riding) return;
         Detach(Vector3.zero, false);
         LeaveRotation = facing;
@@ -420,6 +465,8 @@ public class WormRider : MonoBehaviour
         _cc.enabled = true;
         _mover.riding = false;
         if (!launch) return;
+        _dropping = true;
+        _vitals.GrantSafe(dropSafe);
         if (Leaving == Leave.Jump) Sfx.Play("Player_Jump");
         _mover.Launch(velocity, Leaving != Leave.None ? 0.3f : 0f);   // 지렁이를 본 채 뒤로 날아감. 이동 키를 누르면 잠시 뒤 그쪽으로 돎
     }
@@ -430,6 +477,8 @@ public class WormRider : MonoBehaviour
         if (!Riding) return;
         Vector3 spine = _worm.SpinePoint(_along);
         Quaternion frame = _worm.SpineFrame(_along);
+        if (_worm.Rolling) StayUpright(frame);
+        _lastFrame = frame;
         Vector3 radial = Radial(frame, _angle);
         // 매달린 자리가 땅에 닿음 (파고듦): 튕겨 나옴
         if ((spine + radial * _worm.bodyRadius).y < _worm.Ground + 0.1f)
@@ -455,6 +504,17 @@ public class WormRider : MonoBehaviour
         Quaternion facing = Quaternion.LookRotation(-radial, upward);
         if (_grabFor < leapCatch) Leap(ref at, ref facing, radial);
         transform.SetPositionAndRotation(at, facing);
+    }
+
+    // 기절에서 깨어날 때 등뼈의 위쪽이 누운 방향에서 길의 방향으로 돌아감. 그대로 따라 돌면 몸 밑으로 끌려가
+    // 땅에 닿은 것으로 쳐서 튕겨 나가므로, 구른 만큼 되돌려 잡고 있던 쪽에 그대로 있게 함
+    void StayUpright(Quaternion frame)
+    {
+        Quaternion bend = Quaternion.FromToRotation(_lastFrame * Vector3.forward, frame * Vector3.forward);
+        Quaternion back = Quaternion.Inverse(frame) * bend * _lastFrame;
+        Vector3 local = back * new Vector3(Mathf.Sin(_angle), Mathf.Cos(_angle), 0f);
+        _angle = Mathf.Atan2(local.x, local.y);
+        _upLocal = back * _upLocal;
     }
 
     // 뛰어들기: 그 자리에서 몸을 지렁이 쪽으로 돌리며 웅크리고, 박찬 뒤 먼저 솟고 나중에 살갗으로 다가감
