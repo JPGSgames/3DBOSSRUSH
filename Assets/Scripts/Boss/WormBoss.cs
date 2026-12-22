@@ -232,6 +232,7 @@ public class WormBoss : MonoBehaviour
     {
         Target = GetComponent<BossTarget>();
         Target.useBodyTilt = false;
+        Target.wormBar = true;
         _hole = GetComponent<WormHole>();
         _yaw = transform.eulerAngles.y;
 
