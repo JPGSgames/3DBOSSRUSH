@@ -3,6 +3,8 @@
 // 노이즈는 AcidFx가 만든 작은 난수표에서 읽음 (수식으로 계산하면 컴파일이 몇 분씩 걸림).
 Shader "Hidden/AcidPaint"
 {
+    // 여기 적어 두어야 플레이 중에 셰이더가 다시 읽혀도 재질이 난수표를 잃지 않음 (잃으면 붓결이 사라짐)
+    Properties { [HideInInspector] _Noise ("Noise", 2D) = "gray" {} }
     SubShader
     {
         Tags { "RenderType"="Transparent" "Queue"="Transparent+60" "RenderPipeline"="UniversalPipeline" }
