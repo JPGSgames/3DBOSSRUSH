@@ -50,6 +50,7 @@ Animator 상태의 Motion Time(정규화 시각 파라미터)에 값을 넣어, 
 | `JumpAirStep` (`C_land.fbx`) | 72 (1.2초) | 아니오 | 제자리 점프의 공중 동작. 수직 속도로 시각을 정함(올라가는 중 → 꼭대기 → 내려오는 중). 꼭대기(20프레임)까지는 이전 `JumpAir`와 같고, 내려오면서 다리를 앞뒤로 나눠 33프레임부터 `LandStep*`의 첫 자세. 0.6초 뒤는 긴 낙하의 흔들림. `C.fbx`의 `JumpAir`는 쓰지 않고 남아 있음 |
 | `JumpAirL`, `JumpAirR` | 72 (1.2초) | 아니오 | 달리다 왼발/오른발로 뛴 점프. 수평 속도로 `JumpAirStep`과 섞음 |
 | `LandStep`, `LandStepMid`, `LandStepDeep` (`C_land.fbx`) | 36 | 아니오 | 제자리 착지. 떨어진 속도로 세 단계를 섞음(가벼움 → 깊음). 시계대로(0.4~0.6초), 끝 프레임이 `Idle`로 이어짐. 아래 "착지 클립". `C.fbx`의 `Land*`는 쓰지 않고 남아 있음 |
+| `Quake` (`C_quake.fbx`) | 282 (4.7초) | 아니오 | 보스가 나올 때 흔들리는 땅에 떠밀려 뒤로 비틀거림. 등장 연출의 시각으로 재생 위치를 정함. 끝은 `Idle`로 이어짐. 아래 "휘청이는 클립" |
 | `LandRunL`, `LandRunR` (+`Deep`) | 18 | 아니오 | 달리며 착지해 한 걸음 디디고 `GunRun`으로. 이동 거리로 시각을 정함. 클립 하나가 한 걸음(반 주기)이고, 끝에서 달리기의 같은 위상으로 0.1초 섞음 |
 | `RunReverse0`..`RunReverse3` | 14 (0.23초) | 아니오 | 급반전 미끄러짐. k는 달리기 주기의 k/4 지점. 감속 중 속도로 시각을 정함. 항상 오른쪽으로 180도 돎 |
 | `RunReverseGo` | 22 (0.37초) | 아니오 | 급반전 후 반대 방향으로 박차고 나가기. 이동 거리로 시각을 정함. 끝은 `GunRun`으로 이어짐 |
@@ -222,6 +223,16 @@ Shift 달리기가 달리기 클립의 배속으로만 보여 만든 전용 클�
 - 길이: `CCharacterAnim.LandShort` 0.4초 · `LandLong` 0.6초(임시 값, 이전 0.28 · 0.38초). 이동 키를 누르면 전처럼 바로 끊깁니다.
 - 만들기: `blender -b --python Tools/Blender/build_land.py -- Assets/Characters/C export` (Blender 5.3). 뼈대와 IK는 `build_ride.py`의 앞부분을 씁니다. `check`는 발 미끄러짐 · 튐을 재고, `preview`는 이전 동작과 새 동작을 렌더합니다.
 - 연결: `Tools ▸ Player ▸ Set Up Land Clip`(`LandClipSetup`)이 `C.controller`의 블렌드 트리에서 `JumpAir` · `Land*`를 새 클립으로 바꿉니다.
+
+## 휘청이는 클립 (보스 등장)
+
+`Assets/Characters/C/C_quake.fbx`의 `Quake` 하나(282프레임, 4.7초). 보스가 나올 때 흔들리는 땅에 떠밀려 뒤로 비틀거립니다. 시안 B "뒷걸음"을 사용자가 고른 뒤, 스스로 몸을 흔드는 것처럼 보인다는 의견으로 계산해서 만드는 방식으로 바꿨습니다.
+
+- 움직임: 포즈를 이어 붙이지 않고 `Tools/Blender/quake_sim.py`가 계산합니다. 불규칙한 땅의 충격(`JOLTS`)이 몸을 밀고, 골반 → 가슴 → 머리 순서로 늦게 쓸려가며, 약 0.1초 늦게 버팁니다. 무게중심이 발 밖으로 나가면 그쪽으로 발이 나갑니다. 수치는 모두 임시 값입니다.
+- 시각은 등장 연출(`BossEntrance.Clock`)의 초와 같습니다. 1.8초 = 보스가 솟음. 약 3.3초 뒤로는 C가 화면 밖이라 제자리로 걸어와 `Idle`로 돌아갑니다.
+- 화면도 같은 순간에 튑니다(`BossEntrance.Jolts`). 충격을 고치면 두 표를 같이 고치고 클립을 다시 내보내야 합니다.
+- 만들기: `blender -b --python Tools/Blender/build_quake.py -- Assets/Characters/C export` (Blender 5.3). `check`는 발 미끄러짐 · 다리 길이 · 튐을 재고, `look`은 자세를 렌더합니다.
+- 연결: `Tools ▸ Player ▸ Set Up Quake Clip`(`QuakeClipSetup`)이 `C.controller`에 `Quake` 상태를 둡니다.
 
 ## 올라타기 클립 (지렁이에 매달렸을 때)
 

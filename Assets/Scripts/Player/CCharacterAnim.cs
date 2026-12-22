@@ -167,6 +167,9 @@ public class CCharacterAnim : MonoBehaviour
 
     // 날아감 · 일어나기 · 사망 · 움찔 (KnockdownClipSetup이 컨트롤러에 넣음)
     static readonly int DownTimeId = Animator.StringToHash("DownTime");
+    /// <summary>보스가 나올 때 흔들리는 땅에 떠밀려 비틀거리는 클립(C_quake.fbx)의 길이 (초)</summary>
+    public const float QuakeLength = 4.7f;
+    const float QuakeCapeAt = 1.6f;   // 크게 주저앉기 시작해 망토 · 치마가 바닥에 닿을 수 있는 때
     const float FlinchLength = 0.4f;
     const float SlideFollow = 0.16f, RiseFollow = 0.14f, ReverseFollow = 0.1f; // 초 (임시 값)
     const float FlinchHalfLife = 0.02f;           // 맞는 순간은 둔해지지 않게 짧게 이음 (임시 값)
@@ -264,7 +267,7 @@ public class CCharacterAnim : MonoBehaviour
         bool dodge = _mover.Dodging || _mover.Rising;
         float target = _mover.Strafing || _mover.Airborne || dodge || _mover.Down
             ? 0f : Mathf.Clamp(-side * leanPerAccel, -maxLean, maxLean);
-        if (_springs) _springs.sliding = dodge || _mover.Down; // 망토 · 치마가 바닥을 뚫지 않게, 속옷은 치마색으로
+        if (_springs) _springs.sliding = dodge || _mover.Down || (Quaking && BossEntrance.Clock > QuakeCapeAt); // 망토 · 치마가 바닥을 뚫지 않게, 속옷은 치마색으로
         _lean = Mathf.Lerp(_lean, target, 1f - Mathf.Exp(-10f * dt));
 
         // 급반전 클립은 180도를 돕니다. 나갈 방향이 180도가 아니면, 모자라는 각도를 미끄러지는 동안 마저 돌립니다
@@ -424,6 +427,13 @@ public class CCharacterAnim : MonoBehaviour
         bool pushing = _mover.Pushing;
         _held = pushing ? _held + dt : 0f;
         Flinching(dt);
+        if (Quaking)
+        {
+            _animator.SetFloat(DownTimeId, BossEntrance.Clock / QuakeLength);
+            Cross("Quake", 0.1f);
+            return;
+        }
+        if (_shown == "Quake") Cross("Idle", 0.2f);
         if (_mover.Down)
         {
             Downed();
@@ -497,6 +507,9 @@ public class CCharacterAnim : MonoBehaviour
     static bool IsDown(string state) => state == "KnockAway" || state == "GetUp" || state == "Death" || state == "DownDie";
 
     // 조작이 없는 동안: 맞은 뒤의 시간으로 클립의 재생 위치를 정함 (이동 코드의 거리와 맞음)
+    /// <summary>보스 등장 연출에서 땅이 흔들려 중심을 못 잡는 동안</summary>
+    static bool Quaking => BossEntrance.Clock >= 0f && BossEntrance.Clock < QuakeLength;
+
     void Downed()
     {
         float clock = _vitals.KnockClock;
