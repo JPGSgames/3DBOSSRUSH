@@ -117,7 +117,9 @@ public class OccludedSilhouette : MonoBehaviour
         if (_shader == null || !_orbit || !_orbit.target) return;
         foreach (var spot in _spots) spot.seen = false;
         bool outside = false;
-        bool hidden = _orbit.seeThroughWalls && IsHidden(out outside);
+        // 조준경을 든 동안은 C의 눈으로 보므로 가려질 캐릭터가 없고, 쏜 직후 어깨 옆에서는 맞는 것이 보여야 함
+        // (평소 카메라 자리가 보스 몸에 닿아 있으면 렌즈 안과 명중 화면까지 검게 덮이던 문제)
+        bool hidden = _orbit.seeThroughWalls && !SniperSkill.OwnView && IsHidden(out outside);
         if (hidden && _alpha <= 0f) Build();
         float step = Time.unscaledDeltaTime / Mathf.Max(0.01f, fadeTime);
         _alpha = Mathf.MoveTowards(_alpha, hidden ? 1f : 0f, step);

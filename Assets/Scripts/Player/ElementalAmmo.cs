@@ -19,6 +19,8 @@ public class ElementalAmmo : MonoBehaviour
     /// <summary>다음에 쏘는 탄환이 속성 탄환인지 (T로 켬)</summary>
     public bool Armed { get; private set; }
 
+    float _grantedAt = -100f;   // 받은 직후에만 누를 키를 눈에 띄게 함
+
     readonly List<Element> _queue = new List<Element>();
     public int Count => _queue.Count;
     public Element? Next => _queue.Count > 0 ? _queue[0] : (Element?)null;
@@ -28,20 +30,13 @@ public class ElementalAmmo : MonoBehaviour
     public static ElementalAmmo Of(GameObject player) =>
         player.TryGetComponent(out ElementalAmmo ammo) ? ammo : player.AddComponent<ElementalAmmo>();
 
-    /// <summary>탄환을 받음. 한 발마다 속성을 무작위로 정해 받은 속성들을 돌려줌</summary>
-    public List<Element> Grant()
+    /// <summary>탄환을 받음. 속성은 한 발마다 무작위</summary>
+    public void Grant()
     {
-        var rolled = new List<Element>();
-        for (int i = 0; i < grantCount; i++)
-        {
-            var element = All[Random.Range(0, All.Length)];
-            _queue.Add(element);
-            rolled.Add(element);
-        }
+        _grantedAt = Time.time;
+        for (int i = 0; i < grantCount; i++) _queue.Add(All[Random.Range(0, All.Length)]);
         // 가진 수를 넘치면 가장 오래된 것부터 버리고 최근 것만 남김
         while (_queue.Count > maxCount) _queue.RemoveAt(0);
-        while (rolled.Count > maxCount) rolled.RemoveAt(0);
-        return rolled;
     }
 
     /// <summary>다음 탄환을 꺼냄 (없으면 false)</summary>
@@ -80,57 +75,30 @@ public class ElementalAmmo : MonoBehaviour
         }
     }
 
-    public static string NameOf(Element element)
-    {
-        switch (element)
-        {
-            case Element.Fire: return "불";
-            case Element.Ice: return "얼음";
-            case Element.Water: return "물";
-            case Element.Wind: return "바람";
-            default: return "땅";
-        }
-    }
-
-    /// <summary>탄환 효과를 한 줄로 (화면 글자용)</summary>
-    public static string EffectOf(Element element)
-    {
-        switch (element)
-        {
-            case Element.Fire: return "화염";
-            case Element.Ice: return "둔화";
-            case Element.Water: return "관통";
-            case Element.Wind: return "출혈";
-            default: return "경직";
-        }
-    }
-
-    // 남은 탄환을 화면 오른쪽 아래(탄 실린더 위)에 작은 카드로 보여 줌. 맨 왼쪽이 다음에 나가는 탄환
+    // 남은 탄환을 화면 오른쪽 아래(탄 실린더 위)에 속성 무늬 카드로 보여 줌. 맨 왼쪽이 다음에 나가는 탄환.
+    // T로 켜면 밝아지며 맨 왼쪽 카드가 올라오고, 꺼져 있으면 어두움. 받은 직후 몇 초는 누를 키(T)가 커졌다 작아졌다 함
     void OnGUI()
     {
-        if (_queue.Count == 0 || GameMenu.IsOpen || Event.current.type != EventType.Repaint) return;
-        float scale = Screen.height / 720f;
-        float w = 54f * scale, h = 24f * scale, gap = 8f * scale;
-        float totalWidth = _queue.Count * w + (_queue.Count - 1) * gap;
-        float x = Screen.width - 44f * scale - totalWidth;
-        float y = Screen.height - 160f * scale;
-
-        var style = UiTheme.Style(UiTheme.Face.Black, 14f * scale, TextAnchor.MiddleCenter);
-        for (int i = 0; i < _queue.Count; i++)
+        if (_queue.Count == 0 || GameMenu.IsOpen || BeamCutscene.Playing || Event.current.type != EventType.Repaint) return;
+        float scale = Screen.height / 720f, step = 46f * scale;
+        int n = _queue.Count;
+        float right = Screen.width - 66f * scale, y = Screen.height - 176f * scale;
+        var old = GUI.matrix;
+        for (int i = n - 1; i >= 0; i--)   // 다음 탄환이 맨 위에 오게 뒤에서부터
         {
-            var rect = new Rect(x + i * (w + gap), y, w, h);
-            Color c = ColorOf(_queue[i]);
-            float a = Armed ? (i == 0 ? 1f : 0.8f) : 0.45f;
-            UiTheme.Card(UiTheme.Grow(rect, 1.5f * scale), UiTheme.Fade(UiTheme.Ink, 0.6f), 6f * scale);
-            UiTheme.Card(rect, new Color(c.r, c.g, c.b, a), 5f * scale);
-            if (i == 0 && Armed) UiTheme.CardOutline(UiTheme.Grow(rect, 3f * scale), UiTheme.Accent, Mathf.Max(1f, 1.5f * scale), 7f * scale);
-            UiTheme.Label(rect, NameOf(_queue[i]), style, UiTheme.Ink, 0f);
+            bool next = i == 0 && Armed;
+            var at = new Vector2(right - (n - 1 - i) * step, y - (next ? 10f * scale : 0f));
+            Color face = ColorOf(_queue[i]);
+            if (!Armed) face = Color.Lerp(face, UiTheme.Ink, 0.5f);
+            UiTheme.PlayingCard(at, 60f * scale, (i - (n - 1) * 0.5f) * 10f, 1f, face, Armed ? UiTheme.Text : UiTheme.Muted, UiTheme.Ink, scale);
+            UiTheme.DrawElement(_queue[i], at, 32f * scale, Armed ? Color.white : UiTheme.Muted);
+            GUI.matrix = old;
         }
 
-        // 위 안내: 켜져 있으면 "다음 탄: 속성", 꺼져 있으면 T로 켜라는 글자
-        var hint = UiTheme.Style(UiTheme.Face.Bold, 13f * scale, TextAnchor.MiddleRight);
-        string text = Armed ? "다음 탄: 속성 탄환 (T로 끔)" : "T: 속성 탄환 쓰기";
-        var hintRect = new Rect(x - 200f * scale, y - 24f * scale, totalWidth + 200f * scale, 20f * scale);
-        UiTheme.Label(hintRect, text, hint, Armed ? UiTheme.Accent : new Color(1f, 1f, 1f, 0.8f), 0.7f, 1f * scale);
+        var cap = new Vector2(right - (n - 1) * step - 42f * scale, y);
+        float since = Time.time - _grantedAt;
+        bool call = !Armed && since < 5f;
+        float beat = call ? Mathf.Abs(Mathf.Sin(since * Mathf.PI * 1.4f)) : 0f;
+        UiTheme.KeyCap(cap, key.ToString(), Armed || call, scale * (1f + 0.45f * beat));
     }
 }

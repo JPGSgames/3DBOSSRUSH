@@ -8,8 +8,8 @@ using UnityEngine.InputSystem;
 ///  - 회복: 70%는 보스 회복(보스 몸에서 초록 빛이 피어오르며 체력을 되찾음, 불리한 결과), 30%는 플레이어 체력 소량 회복
 ///  - 속성 탄환: 속성(불 · 얼음 · 물 · 바람 · 땅)이 무작위로 정해진 탄환 2발을 받음 (ElementalAmmo)
 ///  - 환영 분신: 제자리에 가만히 선 분신을 세움. 보스는 분신을 먼저 노리고, 분신이 닿으면 터져 보스에게 피해 (PhantomDecoy)
-///  - 저격총: 리볼버가 저격총으로 변해 한 발을 쏨 (SniperSkill)
-/// 무엇이 나왔는지 화면 위쪽에 잠깐 글자로 알려 줍니다. 플레이가 시작되면 플레이어에 자동으로 붙어 씬은 고치지 않습니다.
+///  - 저격총: 리볼버가 저격총으로 변해 한 발을 쏨 (SniperSkill). F9로도 바로 꺼냄
+/// 무엇이 나왔는지는 룰렛 휠(QSkillReveal)이 보여 주고, 쓸 수 없으면 Q 카드가 흔들립니다. 플레이가 시작되면 플레이어에 자동으로 붙어 씬은 고치지 않습니다.
 /// 확률과 회복량은 모두 임시 값입니다. 룰렛 기획(발동 조건 · 결과 종류)이 정해지면 그에 맞춰 바꿔야 합니다.
 /// </summary>
 [DefaultExecutionOrder(110)]
@@ -31,6 +31,8 @@ public class RandomSkill : MonoBehaviour
     public float ammoWeight = 30f;
     [Tooltip("저격총 (SniperSkill). 탄환 값을 치른 뒤 재장전 중이면(탄창이 비면) 이번 뽑기에서는 빠짐")]
     public float sniperWeight = 10f;
+    [Tooltip("Q를 돌리지 않고 저격총을 바로 꺼내는 키 (마나 · 쿨타임 · 탄환 없이) (임시)")]
+    public Key sniperKey = Key.F9;
     [Tooltip("보스 회복이 끝난 뒤 다시 쓸 수 있을 때까지 (초)")]
     public float healCooldown = 1f;
 
@@ -62,9 +64,6 @@ public class RandomSkill : MonoBehaviour
     [Tooltip("속성 탄환 스킬을 뽑았을 때 함께 받는 일반 탄환 수")]
     public int elementalBonusAmmo = 2;
 
-    [Header("결과 글자")]
-    public float messageTime = 1.4f;
-
     BeamSkill _beam;
     PlayerVitals _vitals;
     bool _healPlayer;          // 지금 회복이 플레이어 쪽인지
@@ -73,15 +72,12 @@ public class RandomSkill : MonoBehaviour
     float _nextReady;
     float _cooldownUntil;   // Q 공용 쿨타임 (스킬마다 다른 짧은 대기와 별개)
     PlayerGun _gun;
-    string _message;
-    float _messageUntil;
-    Color _messageColor = Color.white;
+    float _deniedAt = -100f;   // Q가 막힌 시각 (카드가 붉게 깜빡이며 흔들림)
 
     // 뽑기 연출 (QSkillReveal). 효과를 결과가 멈춘 뒤에 낼 때는 그때까지 기다림
     QSkillReveal _reveal;
     System.Action _pending;
     float _pendingAt;
-    bool _quietResult;   // 뽑기 연출이 결과를 알리는 동안: 위쪽 결과 글자만 띄우지 않음 (거부 안내는 그대로)
 
     // 보스 회복 진행 상태
     float _healElapsed;
@@ -126,20 +122,26 @@ public class RandomSkill : MonoBehaviour
             if (Time.unscaledTime < _pendingAt) return;
             var waited = _pending;
             _pending = null;
-            if (_vitals == null || !_vitals.IsDead) RunEffect(waited);
+            if (_vitals == null || !_vitals.IsDead) waited();
         }
         var kb = Keyboard.current;
+        if (kb != null && kb[sniperKey].wasPressedThisFrame)
+        {
+            if (!SniperSkill.Busy && !_healing && !(_mover && _mover.Down) && !BeamSkill.AnyActive) StartSniper();
+            return;
+        }
         if (kb == null || !kb[key].wasPressedThisFrame) return;
         if (SniperSkill.Busy) return;   // 저격총을 든 동안은 Q를 받지 않음
         if (_healing || Time.time < _nextReady || (_mover && _mover.Down)) return;
         if (_beam != null && !_beam.CanBegin) return;   // 빔을 쓰는 중이거나 식히는 중
-        if (Time.time < _cooldownUntil) { Deny("쿨타임 " + Mathf.CeilToInt(_cooldownUntil - Time.time) + "초", new Color(1f, 1f, 1f, 0.8f)); return; }
+        if (Time.time < _cooldownUntil) { Deny(); return; }
 
         // 마나가 절반 이상 차 있어야 씀 (난이도와 상관없음). 마나는 보스를 맞혀야 참
         if (_vitals == null) _vitals = GetComponent<PlayerVitals>();
         if (_vitals != null && !_vitals.CanCast)
         {
-            Deny("마나가 부족해요 (절반 필요)", new Color(0.8f, 0.7f, 1f));
+            Deny();
+            _vitals.DenyMana();
             return;
         }
 
@@ -150,7 +152,8 @@ public class RandomSkill : MonoBehaviour
         {
             if (_gun.IsReloading || _gun.Ammo < ammoCost)
             {
-                Deny("탄환 " + ammoCost + "발이 필요해요", new Color(1f, 0.5f, 0.45f));
+                Deny();
+                _gun.DenyAmmo();
                 return;
             }
             _gun.AddAmmo(-ammoCost);   // 0발이 되면 자동 재장전
@@ -209,14 +212,7 @@ public class RandomSkill : MonoBehaviour
             _pending = effect;
             _pendingAt = Time.unscaledTime + _reveal.land;
         }
-        else RunEffect(effect);
-    }
-
-    void RunEffect(System.Action effect)
-    {
-        _quietResult = _reveal != null;   // 휠이 위쪽 결과 글자 자리를 덮어서, 휠 아래 이름표가 대신함
-        try { effect(); }
-        finally { _quietResult = false; }
+        else effect();
     }
 
     // ───────────────────────── 빔 ─────────────────────────
@@ -224,21 +220,19 @@ public class RandomSkill : MonoBehaviour
     void StartBeam()
     {
         if (_beam == null || !_beam.CanBegin) return;   // 기다리는 사이에 빔을 쓸 수 없게 됨
-        Announce("스킬: 빔", new Color(1f, 0.55f, 0.95f));
         _beam.StartBeam();
     }
 
     // ───────────────────────── 저격총 ─────────────────────────
 
-    /// <summary>Q 뽑기로 나온 저격총 (마나 · 탄환은 이미 치름)</summary>
+    /// <summary>저격총을 꺼냄: Q 뽑기로 나왔거나(마나 · 탄환은 이미 치름) sniperKey를 누름</summary>
     void StartSniper()
     {
         if (_gun == null) _gun = GetComponent<PlayerGun>();
         // 휠이 도는 사이 R로 재장전을 시작했으면, 탄이 남아 있는 한 재장전을 멈추고 꺼냄 (치른 값이 헛되지 않게)
         if (_gun != null && _gun.IsReloading && _gun.Ammo > 0) _gun.CancelReload();
-        if (_gun != null && _gun.IsReloading) { Deny("재장전 중에는 못 써요", new Color(1f, 0.5f, 0.45f)); return; }
-        if (!SniperSkill.Of(gameObject).Begin()) { Deny("저격총을 꺼내지 못했어요", new Color(1f, 0.5f, 0.45f)); return; }
-        Announce("스킬: 저격총!", new Color(1f, 0.42f, 0.55f));
+        if (_gun != null && _gun.IsReloading) { Deny(); _gun.DenyAmmo(); return; }
+        if (!SniperSkill.Of(gameObject).Begin()) { Deny(); return; }
         _nextReady = Time.time + 0.6f;
     }
 
@@ -254,8 +248,6 @@ public class RandomSkill : MonoBehaviour
         if (gun != null && amount == 6 && gun.IsReloading) gun.CancelReload();
         if (gun != null) gun.AddAmmo(amount);
         Sfx.Play(amount > 0 ? "Ammo_Up" : "Ammo_Down");
-        Announce(amount > 0 ? "스킬: 탄환 +" + amount : "스킬: 탄환 " + amount,
-            amount > 0 ? new Color(1f, 0.9f, 0.4f) : new Color(1f, 0.45f, 0.4f));
         _nextReady = Time.time + 0.6f;
     }
 
@@ -265,7 +257,6 @@ public class RandomSkill : MonoBehaviour
     {
         var stop = TimeStop.Of(gameObject);
         stop.Begin();
-        Announce("스킬: 시간 정지!", new Color(0.7f, 0.85f, 1f));
         _nextReady = Time.time + stop.duration;   // 정지 중에는 다시 못 씀
     }
 
@@ -273,14 +264,11 @@ public class RandomSkill : MonoBehaviour
 
     void StartElemental()
     {
-        var rolled = ElementalAmmo.Of(gameObject).Grant();
+        ElementalAmmo.Of(gameObject).Grant();
         // 속성 탄환을 뽑으면 일반 탄환도 2발 더 받음 (재장전 중이면 끝난 뒤 적용)
         if (_gun == null) _gun = GetComponent<PlayerGun>();
         if (_gun != null) _gun.AddAmmo(elementalBonusAmmo);
         Sfx.Play("Element_Grant");
-        var text = "스킬: 속성 탄환!";
-        foreach (var element in rolled) text += "  [" + ElementalAmmo.NameOf(element) + " · " + ElementalAmmo.EffectOf(element) + "]";
-        Announce(text, rolled.Count > 0 ? ElementalAmmo.ColorOf(rolled[0]) : Color.white);
         _nextReady = Time.time + elementalCooldown;
     }
 
@@ -289,7 +277,6 @@ public class RandomSkill : MonoBehaviour
     void StartDecoy()
     {
         PhantomDecoy.Spawn(_mover, decoyLifetime, decoyBlastRadius, decoyDamage, decoyTouchRadius);
-        Announce("스킬: 환영 분신!", new Color(0.55f, 0.9f, 1f));
         _nextReady = Time.time + decoyCooldown;
     }
 
@@ -309,7 +296,6 @@ public class RandomSkill : MonoBehaviour
                 _healPlayer = true;
                 _playerHealCarry = 0f;
                 _healFx.Add(MakeFx());
-                Announce("스킬: 체력 회복", healColor);
                 Sfx.Play("Heal_Player");
                 _healElapsed = 0f;
                 _healing = true;
@@ -336,7 +322,6 @@ public class RandomSkill : MonoBehaviour
         // 보스를 되살렸으면 쿨타임은 원래대로 (마나도 다시 듦)
         if (revived > 0) _cooldownUntil = Time.time + Difficulty.SkillCooldown;
         Sfx.Play("Heal_Boss");
-        Announce(revived > 0 ? "스킬: 보스 부활!!" : "스킬: 보스 회복!", new Color(1f, 0.45f, 0.4f));
         if (_healTargets.Count == 0) { _nextReady = Time.time + healCooldown; return; }
         _healElapsed = 0f;
         _healing = true;
@@ -405,7 +390,7 @@ public class RandomSkill : MonoBehaviour
         if (_reveal != null) _reveal.Stop();
         _nextReady = 0f;
         _cooldownUntil = 0f;
-        _messageUntil = 0f;
+        _deniedAt = -100f;
         if (PhantomDecoy.Current != null) Destroy(PhantomDecoy.Current.gameObject);
         if (TryGetComponent(out TimeStop stop)) stop.End();
         if (TryGetComponent(out SniperSkill sniper)) sniper.ResetState();
@@ -493,53 +478,50 @@ public class RandomSkill : MonoBehaviour
         return texture;
     }
 
-    // ───────────────────────── 결과 글자 ─────────────────────────
+    // ───────────────────────── Q 카드 ─────────────────────────
 
-    // 오른쪽 아래(속성 탄환 칸 위)에 Q 상태: 쿨타임이면 남은 초, 아니면 필요한 탄환
-    void DrawCooldown(float scale)
+    float _cardUp;   // 0 = 엎어진 검은 카드, 1 = 뒤집혀 올라온 흰 카드
+
+    // 탄 실린더 왼쪽의 스페이드 카드가 Q 상태. 마나가 모이는 만큼 스페이드가 차고, 쓸 수 있으면 흰 앞면으로 뒤집혀 올라옴.
+    // 쿨타임이면 엎어진 채 남은 초를 보여 줌
+    void DrawSkillCard(float scale)
     {
         bool cooling = Time.time < _cooldownUntil;
-        int cost = Difficulty.SkillAmmoCost;
-        bool mana = _vitals == null || _vitals.CanCast;
-        string text = cooling ? "Q 스킬  " + Mathf.CeilToInt(_cooldownUntil - Time.time) + "초"
-            : !mana ? "Q 스킬: 마나 절반 필요"
-            : cost > 0 ? "Q 스킬 준비 (탄환 " + cost + "발)" : "Q 스킬 준비";
-        var style = UiTheme.Style(UiTheme.Face.Bold, 15f * scale, TextAnchor.MiddleRight);
-        var rect = new Rect(Screen.width - 344f * scale, Screen.height - 212f * scale, 300f * scale, 24f * scale);
-        Color color = cooling ? new Color(1f, 1f, 1f, 0.6f) : !mana ? UiTheme.Muted : UiTheme.Accent;
-        UiTheme.Label(rect, text, style, color, 0.7f, 1f * scale);
+        float share = _vitals == null ? 1f : _vitals.CastShare;
+        bool ready = !cooling && share >= 1f;
+        _cardUp = Mathf.MoveTowards(_cardUp, ready ? 1f : 0f, Time.unscaledDeltaTime / 0.22f);
+        float up = PaperCanvas.OutCubic(_cardUp), turn = Mathf.Abs(_cardUp * 2f - 1f);
+        bool front = _cardUp >= 0.5f;
+
+        float deny = UiTheme.DenyFlash(_deniedAt);
+        var at = new Vector2(Screen.width - 276f * scale + UiTheme.DenyShake(_deniedAt, scale), Screen.height - Mathf.Lerp(60f, 94f, up) * scale);
+        var old = GUI.matrix;
+        if (front) UiTheme.PlayingCard(at, 92f * scale, -6f * up, turn, Color.Lerp(UiTheme.Text, UiTheme.Danger, deny * 0.6f), UiTheme.Ink, UiTheme.Hot, scale);
+        else UiTheme.PlayingCard(at, 92f * scale, -6f * up, turn, UiTheme.Ink, Color.Lerp(UiTheme.Muted, UiTheme.Danger, deny), UiTheme.Fade(UiTheme.Ink, 0.5f), scale);
+        var suit = at + new Vector2(0f, 5f * scale);
+        float size = 42f * scale;
+        UiTheme.DrawSuit(PaperCanvas.Suit.Spade, suit, size, front ? UiTheme.Hot : UiTheme.Trough);
+        if (!front) UiTheme.DrawSuitPart(PaperCanvas.Suit.Spade, suit, size, cooling ? UiTheme.Fade(FillingSpade, 0.55f) : FillingSpade, share);
+        var corner = UiTheme.Style(UiTheme.Face.Display, 18f * scale, TextAnchor.MiddleCenter);
+        UiTheme.Label(new Rect(at.x - 32f * scale, at.y - 43f * scale, 24f * scale, 22f * scale), key.ToString(), corner, front ? UiTheme.Ink : UiTheme.Muted, 0f);
+        if (cooling)
+            UiTheme.Label(new Rect(at.x - 33f * scale, suit.y - 20f * scale, 66f * scale, 40f * scale), Mathf.CeilToInt(_cooldownUntil - Time.time).ToString(),
+                UiTheme.Style(UiTheme.Face.Display, 30f * scale, TextAnchor.MiddleCenter), Color.Lerp(UiTheme.Text, UiTheme.Danger, deny), 0.8f, 1.5f * scale);
+        GUI.matrix = old;
     }
 
-    /// <summary>스킬을 쓸 수 없을 때: 까닭과 빈 총 소리</summary>
-    void Deny(string text, Color color)
+    static readonly Color FillingSpade = new Color32(138, 104, 216, 255);
+
+    /// <summary>스킬을 쓸 수 없을 때: 빈 총 소리가 나고 카드가 흔들림. 모자란 것(마나 · 탄)은 그쪽 막대와 실린더가 깜빡임</summary>
+    void Deny()
     {
         Sfx.Play("Skill_Denied");
-        ShowMessage(text, color);
-    }
-
-    /// <summary>뽑힌 결과 글자. 뽑기 연출이 있으면 그 이름표가 대신해서 띄우지 않음</summary>
-    void Announce(string text, Color color)
-    {
-        if (_quietResult) return;
-        ShowMessage(text, color);
-    }
-
-    void ShowMessage(string text, Color color)
-    {
-        _message = text;
-        _messageColor = color;
-        _messageUntil = Time.time + messageTime;
+        _deniedAt = Time.unscaledTime;
     }
 
     void OnGUI()
     {
         if (GameMenu.IsOpen || Event.current.type != EventType.Repaint) return;
-        float scale = Screen.height / 720f;
-        DrawCooldown(scale);
-        if (Time.time >= _messageUntil) return;
-        float alpha = Mathf.Clamp01((_messageUntil - Time.time) / 0.3f);
-        var rect = new Rect(0f, Screen.height * 0.16f, Screen.width, 50f * scale);
-        UiTheme.DrawBanner(rect, _message, UiTheme.Style(UiTheme.Face.Black, 28f * scale, TextAnchor.MiddleCenter),
-            new Color(_messageColor.r, _messageColor.g, _messageColor.b, alpha), scale);
+        if (!BeamCutscene.Playing) DrawSkillCard(Screen.height / 720f);
     }
 }

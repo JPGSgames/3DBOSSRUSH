@@ -140,6 +140,12 @@ public class WormRider : MonoBehaviour
 
         if (GameMenu.IsOpen) return;
         Ride(kb);
+        // 몸부림: 글 대신 화면이 흔들리고 스태미나 막대가 깜빡임
+        if (Riding && !Frozen && _worm.thrash > 0.3f)
+        {
+            CameraEffects.Current?.Rumble(transform.position, _worm.thrash);
+            _vitals.Strain();
+        }
         // 시간 정지 중에는 지렁이가 몸을 놓지 않아(Posed 없음) 기어간 만큼 여기서 직접 옮김
         if (Frozen) Place();
     }
@@ -185,7 +191,7 @@ public class WormRider : MonoBehaviour
         }
         if (_gun) { _gun.holstered = false; _gun.clinging = true; }
         if (Blasting) { Blast(dt); return; }
-        if (kb != null && kb.fKey.wasPressedThisFrame && OnHead && _gun && !_gun.IsReloading && _gun.Ammo > 0 && !BeamSkill.AnyActive)
+        if (kb != null && kb.fKey.wasPressedThisFrame && CanBlast)
         {
             _blast = 0f;
             _blastShots = 0;
@@ -245,6 +251,9 @@ public class WormRider : MonoBehaviour
         }
         _worm.riderOnHead = OnHead;
     }
+
+    /// <summary>머리 위에서 F를 쓸 수 있음</summary>
+    bool CanBlast => OnHead && _gun && !_gun.IsReloading && _gun.Ammo > 0 && !BeamSkill.AnyActive;
 
     /// <summary>머리에 총구를 대고 남은 탄을 쏨. 그동안은 기어가지 않음. 몸부림 · 스태미나는 그대로</summary>
     void Blast(float dt)
@@ -460,33 +469,61 @@ public class WormRider : MonoBehaviour
         facing = Quaternion.Slerp(ground, facing, Mathf.SmoothStep(0f, 1f, (k - 0.3f) / 0.7f));
     }
 
+    // ───────────────────────── 화면: 누를 키 ─────────────────────────
+
+    const float KeysTime = 4f, KeysFade = 0.4f;   // 매달린 뒤 조작 키를 보여 주는 시간 (초, 임시 값)
+
+    // 글 없이 누를 키만 그 자리에 띄움. 매달릴 수 있으면 몸에 E, 머리 위에서는 F, 기절해 누워 있으면 머리 쪽으로 W
     void OnGUI()
     {
-        if (GameMenu.IsOpen || BeamCutscene.Playing || _mover.Dead) return;
-        string text = null;
-        Color color = Color.white;
-        if (Riding)
-        {
-            if (_worm.thrash > 0.3f) { text = "몸부림친다! 버티세요"; color = new Color(1f, 0.55f, 0.4f); }
-            else if (Blasting) text = null;
-            else if (OnHead) { text = "머리 위! 쏘거나 F: 총구 대고 연사"; color = UiTheme.Accent; }
-            else if (_worm.Stunned) { text = "기절했다! W로 머리까지 기어오르세요"; color = UiTheme.Accent; }
-            else text = "W/S 기어오르기 · A/D 돌기 · Space 뛰어내리기";
-        }
-        else if (_near && _nearStunned) text = "E 매달리기";
-        else if (_near) { text = "기절시켜야 매달릴 수 있어요"; color = new Color(1f, 0.8f, 0.7f); }
-        else
-        {
-            foreach (var worm in _worms)
-                if (worm && Time.time - worm.Target.BlockedAt < 2.5f)
-                {
-                    text = "몸에는 피해가 안 들어가요. 머리(눈)를 쏘거나 계속 맞혀 기절시킨 뒤 E로 매달리세요";
-                    break;
-                }
-        }
-        if (text == null || Event.current.type != EventType.Repaint) return;
+        if (Event.current.type != EventType.Repaint || GameMenu.IsOpen || BeamCutscene.Playing || _mover.Dead) return;
+        var view = Camera.main;
+        if (!view) return;
         float scale = Screen.height / 720f;
-        var rect = new Rect(0f, Screen.height * 0.72f, Screen.width, 40f * scale);
-        UiTheme.DrawBanner(rect, text, UiTheme.Style(UiTheme.Face.Bold, 19f * scale, TextAnchor.MiddleCenter), color, scale);
+        if (!Riding)
+        {
+            if (_near && _nearStunned) UiTheme.KeyMark(OnScreen(view, Skin(_near, _nearAlong, _nearAngle, 0.3f), scale), "E", scale);
+            return;
+        }
+        if (_grabFor < grabTime || Leaving != Leave.None || Blasting) return;
+        DrawKeys(scale);
+        if (OnHead)
+        {
+            if (CanBlast) UiTheme.KeyMark(OnScreen(view, PressPoint(), scale), "F", scale);
+        }
+        else if (_worm.Stunned)
+        {
+            Vector2 from = OnScreen(view, Skin(_worm, _along, _angle, 0.3f), scale);
+            Vector2 to = OnScreen(view, Skin(_worm, Mathf.Max(0f, _along - 3f), _angle, 0.3f), scale);
+            UiTheme.KeyMark(to, "W", scale);
+            UiTheme.KeyMarkArrow(to, to - from, scale);
+        }
+    }
+
+    /// <summary>매달린 직후 몇 초: 아래쪽 가운데에 W A S D와 Space</summary>
+    void DrawKeys(float scale)
+    {
+        float alpha = Mathf.Clamp01((grabTime + KeysTime - _grabFor) / KeysFade);
+        if (alpha <= 0f) return;
+        float big = scale * 1.4f, step = 27f * big;
+        var s = new Vector2(Screen.width * 0.5f - step * 1.6f, Screen.height * 0.84f);
+        UiTheme.KeyCap(s + Vector2.down * step, "W", true, big, 22f, alpha);
+        UiTheme.KeyCap(s + Vector2.left * step, "A", true, big, 22f, alpha);
+        UiTheme.KeyCap(s, "S", true, big, 22f, alpha);
+        UiTheme.KeyCap(s + Vector2.right * step, "D", true, big, 22f, alpha);
+        UiTheme.KeyCap(s + Vector2.right * step * 3.7f, "Space", true, big, 70f, alpha);
+    }
+
+    /// <summary>몸 살갗에서 out(m)만큼 떨어진 자리</summary>
+    static Vector3 Skin(WormBoss worm, float along, float angle, float outward) =>
+        worm.SpinePoint(along) + Radial(worm.SpineFrame(along), angle) * (worm.bodyRadius + outward);
+
+    /// <summary>월드 자리의 화면 좌표 (y는 아래). 화면 밖이면 가장자리 안쪽(아래는 체력 · 탄환 표시 위), 카메라 뒤면 아래쪽 가운데</summary>
+    static Vector2 OnScreen(Camera view, Vector3 at, float scale)
+    {
+        Vector3 p = view.WorldToScreenPoint(at);
+        if (p.z <= 0f) return new Vector2(Screen.width * 0.5f, Screen.height * 0.7f);
+        float edge = 80f * scale;
+        return new Vector2(Mathf.Clamp(p.x, edge, Screen.width - edge), Mathf.Clamp(Screen.height - p.y, edge * 1.4f, Screen.height - edge * 3.2f));
     }
 }

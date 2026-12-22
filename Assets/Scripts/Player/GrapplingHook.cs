@@ -41,8 +41,6 @@ public class GrapplingHook : MonoBehaviour
     Vector3 _from, _to;
     float _t, _duration, _readyAt;
     LineRenderer _rope;
-    Texture2D _ringTexture;
-    GUIStyle _label;
 
     /// <summary>날아가는 중 (다른 기능이 참고할 수 있게)</summary>
     public static bool AnyActive { get; private set; }
@@ -233,15 +231,11 @@ public class GrapplingHook : MonoBehaviour
 
     void OnGUI()
     {
-        if (_state != State.Idle || GameMenu.IsOpen || !CanUse) return;
+        if (Event.current.type != EventType.Repaint || _state != State.Idle || GameMenu.IsOpen || !CanUse) return;
         var camera = View;
         if (camera == null) return;
-        if (_ringTexture == null) _ringTexture = MakeRing();
-        if (_label == null)
-            _label = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
 
         float scale = Screen.height / 720f;
-        Color old = GUI.color;
         foreach (var point in GrapplePoint.All)
         {
             if (point == null) continue;
@@ -249,39 +243,22 @@ public class GrapplingHook : MonoBehaviour
             Vector3 sp = camera.WorldToScreenPoint(point.Anchor);
             if (sp.z <= 0f || Vector3.Distance(transform.position, point.Anchor) > limit) continue;
             bool targeted = point == _target;
-            float size = (targeted ? 64f : 26f) * scale;
-            var rect = new Rect(sp.x - size / 2f, Screen.height - sp.y - size / 2f, size, size);
-            GUI.color = targeted ? new Color(1f, 1f, 1f, 1f) : new Color(1f, 1f, 1f, 0.45f);
-            GUI.DrawTexture(rect, _ringTexture);
-            if (!targeted) continue;
-            _label.fontSize = Mathf.RoundToInt(28f * scale);
-            GUI.color = new Color(0f, 0f, 0f, 0.7f);
-            GUI.Label(new Rect(rect.x + 2f, rect.y + 2f, rect.width, rect.height), key.ToString(), _label);
-            GUI.color = new Color(0.9f, 0.1f, 0.25f, 1f);
-            GUI.Label(rect, key.ToString(), _label);
-        }
-        GUI.color = old;
-    }
-
-    static Texture2D MakeRing()
-    {
-        const int n = 64;
-        var texture = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-        for (int y = 0; y < n; y++)
-            for (int x = 0; x < n; x++)
+            var at = new Vector2(sp.x, Screen.height - sp.y);
+            if (!targeted)
             {
-                float r = Vector2.Distance(new Vector2(x, y), new Vector2(n / 2f - 0.5f, n / 2f - 0.5f)) / (n / 2f);
-                float a = Mathf.Clamp01(1f - Mathf.Abs(r - 0.82f) / 0.12f);
-                texture.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                // 걸 수 있는 다른 지점: 작은 흰 마름모
+                UiTheme.Diamond(at, 15f * scale, UiTheme.Fade(UiTheme.Ink, 0.75f));
+                UiTheme.Diamond(at, 9f * scale, UiTheme.Text);
+                continue;
             }
-        texture.Apply();
-        return texture;
+            // 지금 걸리는 지점: 체력의 하트 배지와 같은 먹색 마름모에 누를 키
+            UiTheme.KeyMark(at, key.ToString(), scale);
+        }
     }
 
     void OnDestroy()
     {
         if (_rope) Destroy(_rope.gameObject);
-        if (_ringTexture) Destroy(_ringTexture);
         AnyActive = false;
     }
 }

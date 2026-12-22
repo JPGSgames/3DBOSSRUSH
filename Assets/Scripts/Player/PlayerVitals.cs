@@ -186,6 +186,9 @@ public class PlayerVitals : MonoBehaviour
         _damageTaken = Mathf.Max(0, _damageTaken - amount);
     }
 
+    /// <summary>Q를 쓰는 데 필요한 마나가 모인 정도 (1 = 쓸 수 있음)</summary>
+    public float CastShare => CanCast ? 1f : Mathf.Clamp01(_mana / Mathf.Max(0.01f, maxMana * Difficulty.SkillManaCost));
+
     /// <summary>보스를 맞혀 마나가 참 (percent = 최대 마나의 %)</summary>
     public void AddMana(float percent)
     {
@@ -222,6 +225,12 @@ public class PlayerVitals : MonoBehaviour
 
     /// <summary>스태미나가 없어 점프하지 못함: 막대를 깜빡임</summary>
     public void DenyJump() => _emptyFlash = 1f;
+
+    float _strainedAt = -100f, _manaDeniedAt = -100f;
+    /// <summary>지렁이의 몸부림을 버티는 중. 매 프레임 부름: 스태미나 막대가 깜빡임</summary>
+    public void Strain() => _strainedAt = Time.time;
+    /// <summary>마나가 모자라 Q를 못 씀: 마나 막대가 붉게 깜빡이며 흔들림</summary>
+    public void DenyMana() => _manaDeniedAt = Time.unscaledTime;
 
     public void SpendJump()
     {
@@ -314,21 +323,22 @@ public class PlayerVitals : MonoBehaviour
         DrawHealth(scale);
         DrawStamina(scale);
         DrawMana(scale);
+        DrawHeartCard(scale);
         GUI.color = Color.white;
     }
 
     static readonly Color Tired = new Color32(64, 118, 140, 255);
     static readonly Color ManaFilling = new Color32(112, 84, 184, 255);
 
-    // 왼쪽 아래: 마름모 판 위의 하트, 그 오른쪽에 체력(굵은 막대) · 스태미나 · 마나(가는 막대)를 차례로. 모두 오른쪽으로 기울어짐
-    const float Left = 104f;
+    // 왼쪽 아래: 하트 카드가 체력만큼 차 있고, 그 오른쪽에 체력(굵은 막대) · 스태미나(♣) · 마나(♦)를 차례로
+    const float Left = 118f;
 
     void DrawHealth(float scale)
     {
         float share = (float)Health / maxHealth;
         bool danger = share <= dangerShare && !IsDead;
         float beat = danger ? HealthBar.Beat(_beat) : 0f;
-        var look = new HealthBar.Look
+        _look = new HealthBar.Look
         {
             share = share,
             shown = Shown(share),
@@ -340,27 +350,40 @@ public class PlayerVitals : MonoBehaviour
             dead = IsDead,
             alpha = 1f,
         };
-        var bar = new Rect(Left * scale, Screen.height - 74f * scale, 320f * scale, 11f * scale);
-        HealthBar.DrawHealth(bar, scale, look, false);
+        _bar = new Rect(Left * scale, Screen.height - 90f * scale, 314f * scale, 14f * scale);
+        HealthBar.DrawHealth(_bar, scale, _look, false);
+    }
 
-        // 하트 배지 (막대와 같이 흔들리고, 위험하면 뜀)
-        Rect shaken = HealthBar.Shaken(bar, scale, look);
-        var at = new Vector2(shaken.x - 38f * scale, shaken.center.y + 10f * scale);
-        float plate = 30f * scale;
-        UiTheme.Diamond(at, plate + 2f * scale, UiTheme.Fade(Color.white, 0.35f));
-        UiTheme.Diamond(at, plate, new Color(UiTheme.Ink.r, UiTheme.Ink.g, UiTheme.Ink.b, 0.85f));
-        float size = 19f * scale * (1f + 0.22f * beat + 0.25f * _hitFlash);
-        Color heart = IsDead ? UiTheme.Dim : Color.Lerp(UiTheme.Danger, Color.white, _hitFlash * 0.6f);
-        UiTheme.Draw(new Rect(at.x - size * 0.5f, at.y - size * 0.5f, size, size), UiTheme.Heart, heart);
+    HealthBar.Look _look;
+    Rect _bar;
+
+    /// <summary>하트 카드 (막대와 같이 흔들리고, 위험하면 하트가 뜀). 막대의 왼쪽 끝을 덮도록 맨 나중에 그림</summary>
+    void DrawHeartCard(float scale)
+    {
+        Rect shaken = HealthBar.Shaken(_bar, scale, _look);
+        var at = new Vector2(shaken.x - 42f * scale, shaken.center.y + 3f * scale);
+        var old = GUI.matrix;
+        UiTheme.PlayingCard(at, 116f * scale, -7f - 4f * _hitFlash, 1f, Color.Lerp(UiTheme.Text, UiTheme.Accent, _hitFlash * 0.7f), UiTheme.Ink, UiTheme.Hot, scale);
+        Color red = IsDead ? UiTheme.CardMute : UiTheme.Red;
+        var corner = new Vector2(29f, 43f) * scale;
+        UiTheme.DrawSuit(PaperCanvas.Suit.Heart, at - corner, 14f * scale, red);
+        UiTheme.DrawSuit(PaperCanvas.Suit.Heart, at + corner, 14f * scale, red, true);
+        float size = 60f * scale * (1f + 0.14f * _look.beat);
+        var heart = at + new Vector2(0f, 2f * scale);
+        UiTheme.DrawSuit(PaperCanvas.Suit.Heart, heart, size, UiTheme.CardMute);
+        if (!IsDead) UiTheme.DrawSuitPart(PaperCanvas.Suit.Heart, heart, size, red, Mathf.Lerp(0.2f, 1f, _look.shown));
+        GUI.matrix = old;
     }
 
     /// <summary>나눠지지 않은 막대 하나. 한 번 쓸 만큼이 안 남으면 어두워지고, 모자란데 쓰려고 하면 붉게 번쩍이며 흔들림</summary>
     void DrawStamina(float scale)
     {
         float shake = barShake * 0.6f * _emptyFlash * _emptyFlash * scale;
-        var bar = new Rect((Left + 5f) * scale + shake * Mathf.Sin(Time.time * 95f), Screen.height - 54f * scale, 240f * scale, 5f * scale);
+        var bar = new Rect((Left + 28f) * scale + shake * Mathf.Sin(Time.time * 95f), Screen.height - 59f * scale, 206f * scale, 7f * scale);
+        IconSlab(bar, scale);
         Color color = _stamina >= slideCost - 0.01f ? UiTheme.Stamina : Tired;
         color = Color.Lerp(color, UiTheme.Danger, _emptyFlash);
+        if (Time.time - _strainedAt < 0.1f) color = Color.Lerp(color, UiTheme.Danger, 0.5f + 0.5f * Mathf.Sin(Time.time * 22f));
         UiTheme.Bar(bar, scale, new UiTheme.BarLook
         {
             fill = _stamina / maxStamina,
@@ -371,16 +394,23 @@ public class PlayerVitals : MonoBehaviour
             alpha = 1f,
         });
         if (_emptyFlash > 0f) UiTheme.Card(bar, UiTheme.Fade(UiTheme.Danger, 0.5f * _emptyFlash), 2f * scale);
+        UiTheme.DrawSuit(PaperCanvas.Suit.Club, new Vector2(bar.x - 11f * scale, bar.center.y), 11f * scale, color);
     }
+
+    /// <summary>무늬 하나와 막대를 같이 감싸는 먹색 판</summary>
+    static void IconSlab(Rect bar, float scale) =>
+        UiTheme.Card(new Rect(bar.x - 36f * scale, bar.y - 5f * scale, bar.width + 44f * scale, bar.height + 10f * scale), UiTheme.Ink, 5f * scale);
 
     // 스태미나 아래의 마나. 정확히 절반에 눈금이 있고, 절반이 차면 막대가 밝아지고 눈금이 분홍으로 바뀌어 Q를 쓸 수 있다는 걸 바로 알 수 있음
     void DrawMana(float scale)
     {
         _shownMana = Mathf.MoveTowards(_shownMana, _mana, maxMana * 1.2f * Time.unscaledDeltaTime);
         _manaFlash = Mathf.MoveTowards(_manaFlash, 0f, Time.unscaledDeltaTime * 3f);
-        var bar = new Rect((Left + 9f) * scale, Screen.height - 42f * scale, 200f * scale, 5f * scale);
+        float deny = UiTheme.DenyFlash(_manaDeniedAt);
+        var bar = new Rect((Left + 28f) * scale + UiTheme.DenyShake(_manaDeniedAt, scale), Screen.height - 38f * scale, 166f * scale, 7f * scale);
+        IconSlab(bar, scale);
         bool ready = CanCast;
-        Color color = Color.Lerp(ready ? UiTheme.Mana : ManaFilling, Color.white, _manaFlash * 0.6f);
+        Color color = Color.Lerp(Color.Lerp(ready ? UiTheme.Mana : ManaFilling, Color.white, _manaFlash * 0.6f), UiTheme.Danger, deny);
         UiTheme.Bar(bar, scale, new UiTheme.BarLook
         {
             fill = _mana / maxMana,
@@ -390,12 +420,14 @@ public class PlayerVitals : MonoBehaviour
             trailColor = new Color(1f, 1f, 1f, 0.35f),
             alpha = 1f,
         });
+        if (deny > 0f) UiTheme.Card(bar, UiTheme.Fade(UiTheme.Danger, 0.6f * deny), 2f * scale);   // 비어 있어도 보이게 막대 전체를
 
         // 절반 표시 (막대보다 살짝 위아래로 튀어나오게)
         float x = bar.x + bar.width * Difficulty.SkillManaCost;
         float over = 3f * scale;
         UiTheme.Fill(new Rect(x - 1f * scale, bar.y - over, 2f * scale, bar.height + over * 2f),
-            ready ? UiTheme.Accent : new Color(1f, 1f, 1f, 0.6f));
+            ready || deny > 0f ? UiTheme.Text : new Color(1f, 1f, 1f, 0.6f));
+        UiTheme.DrawSuit(PaperCanvas.Suit.Diamond, new Vector2(bar.x - 11f * scale, bar.center.y), 12f * scale, color);
     }
 
     /// <summary>막대에 보이는 비율. 체력이 적을 때는 실제보다 더 적게 보여 아슬아슬하게 (순서는 바뀌지 않음)</summary>

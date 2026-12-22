@@ -165,9 +165,10 @@ public class LoadingScreen : MonoBehaviour
             float r = radius * PaperCanvas.Chamber;
             g.Disc(at.x, at.y, r, new Color32(0, 0, 0, 255));
             if (_loadedAt[i] < 0f) continue;
-            float pop = PaperCanvas.OutBack(Mathf.Clamp01((_clock - _loadedAt[i]) / PopTime), 2.2f);
+            // 조금 크게 나타나 약실에 눌려 들어가며 딱 멈춤 (튕기지 않음)
+            float press = Mathf.Lerp(1.3f, 1f, PaperCanvas.OutCubic(Mathf.Clamp01((_clock - _loadedAt[i]) / PopTime)));
             var shell = new PaperCanvas.Shell { suit = Suits[i], red = Suits[i] == PaperCanvas.Suit.Heart || Suits[i] == PaperCanvas.Suit.Diamond };
-            g.CaseHead(at.x, at.y, r * 0.94f * Mathf.Max(0f, pop), 1f, shell);
+            g.CaseHead(at.x, at.y, r * 0.94f * press, 1f, shell);
         }
         g.Ratchet(cx, cy, radius, angle, PaperCanvas.Ink, PaperCanvas.White);
     }

@@ -13,6 +13,7 @@ public static class UiTheme
     // ───────────────────────── 색 ─────────────────────────
     public static readonly Color Ink = new Color32(11, 8, 10, 255);            // 가장 어두운 글자 · 판
     public static readonly Color Plate = new Color32(11, 8, 10, 214);          // HUD의 반투명 판
+    public static readonly Color Trough = new Color32(74, 48, 56, 255);         // 막대의 빈 부분
     public static readonly Color Line = new Color(1f, 1f, 1f, 0.28f);          // 가는 테두리
     public static readonly Color Text = new Color32(250, 246, 248, 255);
     public static readonly Color Muted = new Color32(217, 203, 209, 255);
@@ -85,6 +86,17 @@ public static class UiTheme
         style.normal.textColor = keep;
     }
 
+    /// <summary>먹색 테두리를 두른 글자. 판 없이 게임 화면 위에 바로 쓰는 글자용</summary>
+    public static void InkLabel(Rect rect, string text, GUIStyle style, Color color, float width)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            float a = i * Mathf.PI / 4f;
+            Label(new Rect(rect.x + Mathf.Cos(a) * width, rect.y + Mathf.Sin(a) * width, rect.width, rect.height), text, style, Fade(Ink, color.a), 0f);
+        }
+        Label(rect, text, style, color, 0f);
+    }
+
     /// <summary>글자가 차지하는 폭</summary>
     public static float Width(string text, GUIStyle style) => style.CalcSize(new GUIContent(text)).x;
 
@@ -142,15 +154,15 @@ public static class UiTheme
         public float fill, trail;
         public Color fillTop, fillBottom, trailColor;
         public float ticks;        // 눈금 개수 (0이면 없음)
-        public bool frame;         // 바깥 테두리
+        public float slab;         // 막대를 감싸는 먹색 판의 두께 (720p 기준 픽셀)
         public float alpha;
     }
 
     public static void Bar(Rect bar, float scale, BarLook look)
     {
         float a = look.alpha, round = 2f * scale;
-        if (look.frame) CardOutline(Grow(bar, 3f * scale), Fade(Line, a), Mathf.Max(1f, 1f * scale), 4f * scale);
-        Card(bar, Fade(Plate, a * 0.85f), round);
+        if (look.slab > 0f) Card(Grow(bar, look.slab * scale), Fade(Ink, a), 6f * scale);
+        Card(bar, Fade(Trough, a), round);
         if (look.trail > look.fill) Card(Part(bar, look.trail), Fade(look.trailColor, a), round);
         Rect now = Part(bar, look.fill);
         if (now.width > 0f)
@@ -170,22 +182,6 @@ public static class UiTheme
     public static Rect Part(Rect bar, float share) => new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(share), bar.height);
 
     public static Rect Grow(Rect r, float by) => new Rect(r.x - by, r.y - by, r.width + by * 2f, r.height + by * 2f);
-
-    /// <summary>
-    /// 화면 가운데 안내 글자: 글자 폭에 맞춘 어두운 카드 위에, 양쪽 끝에 작은 분홍 ♦.
-    /// rect는 가로 전체(가운데 정렬 기준)와 띠 높이. color.a로 전체가 사라짐.
-    /// </summary>
-    public static void DrawBanner(Rect rect, string text, GUIStyle style, Color color, float scale)
-    {
-        if (string.IsNullOrEmpty(text) || color.a <= 0f) return;
-        float a = color.a;
-        float width = Mathf.Min(rect.width - 20f * scale, Width(text, style) + 64f * scale);
-        var plate = new Rect(rect.center.x - width * 0.5f, rect.y, width, rect.height);
-        Card(plate, Fade(Plate, a * 0.8f), 8f * scale);
-        DrawSuit(PaperCanvas.Suit.Diamond, new Vector2(plate.x + 16f * scale, plate.center.y), 14f * scale, Fade(Accent, a));
-        DrawSuit(PaperCanvas.Suit.Diamond, new Vector2(plate.xMax - 16f * scale, plate.center.y), 14f * scale, Fade(Accent, a));
-        Label(plate, text, style, color, 0.6f, 1.5f * scale);
-    }
 
     /// <summary>연출 중 오른쪽 아래 "Space / ESC 건너뛰기": 키 이름은 둥근 테두리 상자, 설명은 흐린 글자. rect 오른쪽 끝에 맞춤</summary>
     public static void SkipHint(Rect rect, float scale)
@@ -235,7 +231,7 @@ public static class UiTheme
 
     // ───────────────────────── 그림 ─────────────────────────
 
-    static Texture2D _disc, _ring, _heart;
+    static Texture2D _disc, _ring, _lockMark, _lockEdge, _star, _arrow;
 
     // ───────────────────────── 리볼버 실린더 ─────────────────────────
     /// <summary>약실 중심이 놓이는 반지름 (실린더 반지름 1 기준)</summary>
@@ -280,24 +276,45 @@ public static class UiTheme
     /// <summary>흰 고리 (두께 약 12%)</summary>
     public static Texture2D Ring => _ring ? _ring : _ring = Picture(96, p => Mathf.Clamp01((0.12f - Mathf.Abs(p.magnitude - 0.88f)) * 48f));
 
-    /// <summary>단색 하트 (흰색, 색은 GUI.color로)</summary>
-    public static Texture2D Heart => _heart ? _heart : _heart = Picture(64, p =>
+    /// <summary>모서리가 다섯인 별 (흰색). 기절 게이지의 표시</summary>
+    public static Texture2D Star => _star ? _star : _star = Picture(96, p =>
     {
-        p *= 1.15f;
-        var q = new Vector2(Mathf.Abs(p.x), p.y + 0.62f);
-        float d = q.y + q.x > 1f
-            ? (q - new Vector2(0.25f, 0.75f)).magnitude - Mathf.Sqrt(2f) / 4f
-            : Mathf.Sqrt(Mathf.Min((q - new Vector2(0f, 1f)).sqrMagnitude, (q - Vector2.one * (0.5f * Mathf.Max(q.x + q.y, 0f))).sqrMagnitude)) * Mathf.Sign(q.x - q.y);
-        return Mathf.Clamp01(-d * 40f);
+        // 한 갈래의 반쪽으로 접어서, 바깥 꼭짓점과 안쪽 꼭짓점을 잇는 변의 안쪽인지 봄
+        float step = Mathf.PI / 5f, a = Mathf.Abs(Mathf.Repeat(Mathf.Atan2(p.x, p.y) + step, step * 2f) - step);
+        var q = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * p.magnitude;
+        Vector2 tip = new Vector2(0f, 0.96f), edge = new Vector2(Mathf.Sin(step), Mathf.Cos(step)) * 0.46f - tip;
+        float inside = ((q.x - tip.x) * edge.y - (q.y - tip.y) * edge.x) / edge.magnitude;
+        return Mathf.Clamp01(inside * 40f + 0.5f);
     });
 
+    /// <summary>위쪽을 가리키는 세모 (흰색)</summary>
+    static Texture2D Arrow => _arrow ? _arrow : _arrow = Picture(64, p =>
+        Mathf.Clamp01(Mathf.Min((0.8f - p.y - Mathf.Abs(p.x) * 1.5f) * 0.55f, p.y + 0.6f) * 28f));
+
+    /// <summary>락온 표시: 상하좌우에서 가운데로 뾰족해지는 쐐기 네 개 (흰색)</summary>
+    public static Texture2D LockMark => _lockMark ? _lockMark : _lockMark = Picture(128, p => LockWedge(p, 0f));
+
+    /// <summary>락온 표시의 테두리 (LockMark 뒤에 먹색으로 깖)</summary>
+    public static Texture2D LockEdge => _lockEdge ? _lockEdge : _lockEdge = Picture(128, p => LockWedge(p, 0.055f));
+
+    static float LockWedge(Vector2 p, float grow)
+    {
+        float along = Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)), across = Mathf.Min(Mathf.Abs(p.x), Mathf.Abs(p.y));
+        // 바깥(0.86)에서 가장 넓고 안쪽(0.42)에서 뾰족함
+        float side = ((along - 0.42f) * 0.3f - across) * 0.96f, end = 0.86f - along;
+        return Mathf.Clamp01((Mathf.Min(side, end) + grow) * 40f);
+    }
+
     static readonly Texture2D[] _suits = new Texture2D[4];
+    static readonly Texture2D[] _elements = new Texture2D[System.Enum.GetValues(typeof(Element)).Length];
 
     /// <summary>카드 무늬 그림을 미리 만들어 둠. OnGUI 안에서 만들면 그리던 화면 상태가 바뀌므로 시작할 때 부름</summary>
     public static void PrepareSuits()
     {
         for (int i = 0; i < _suits.Length; i++)
             if (!_suits[i]) _suits[i] = PaperCanvas.BakeSuit((PaperCanvas.Suit)i);
+        for (int i = 0; i < _elements.Length; i++)
+            if (!_elements[i]) _elements[i] = PaperCanvas.BakeElement((Element)i);
     }
 
     /// <summary>카드 무늬. upsideDown이면 카드 오른쪽 아래 귀퉁이처럼 뒤집음</summary>
@@ -311,6 +328,113 @@ public static class UiTheme
         GUI.DrawTextureWithTexCoords(new Rect(centre.x - half, centre.y - half, half * 2f, half * 2f), picture,
             upsideDown ? new Rect(1f, 1f, -1f, -1f) : new Rect(0f, 0f, 1f, 1f));
         GUI.color = old;
+    }
+
+    /// <summary>밑에서부터 share(0~1)만큼만 찬 카드 무늬</summary>
+    public static void DrawSuitPart(PaperCanvas.Suit suit, Vector2 centre, float size, Color color, float share)
+    {
+        var picture = _suits[(int)suit];
+        if (!picture || share <= 0f || color.a <= 0f || Event.current.type != EventType.Repaint) return;
+        // 그림 안에서 무늬가 실제로 차지하는 위아래 (가운데 0, 크기 1)
+        float top = suit == PaperCanvas.Suit.Heart ? -0.36f : -0.6f, bottom = suit == PaperCanvas.Suit.Heart ? 0.55f : 0.53f;
+        const float m = PaperCanvas.SuitMargin * 0.5f;
+        float from = Mathf.Lerp(bottom, top, Mathf.Clamp01(share));
+        var old = GUI.color;
+        GUI.color = color;
+        GUI.DrawTextureWithTexCoords(new Rect(centre.x - size * m, centre.y + size * from, size * m * 2f, size * (m - from)), picture,
+            new Rect(0f, 0f, 1f, (m - from) / (m * 2f)));
+        GUI.color = old;
+    }
+
+    /// <summary>속성 무늬</summary>
+    public static void DrawElement(Element element, Vector2 centre, float size, Color color)
+    {
+        var picture = _elements[(int)element];
+        float half = size * PaperCanvas.SuitMargin * 0.5f;
+        if (picture) Draw(new Rect(centre.x - half, centre.y - half, half * 2f, half * 2f), picture, color);
+    }
+
+    // ───────────────────────── 트럼프 카드 (HUD) ─────────────────────────
+
+    const float CardRatio = 0.72f, CardMargin = 1.06f;
+    static Texture2D _playingCard;
+
+    /// <summary>기울여도 가장자리가 매끈한 카드 한 장 (흰색). 높이 2, 폭 2 × CardRatio</summary>
+    static Texture2D PlayingCardFace => _playingCard ? _playingCard : _playingCard = Picture(256, p =>
+    {
+        const float r = 0.17f;
+        var q = new Vector2(Mathf.Abs(p.x) * CardRatio, Mathf.Abs(p.y)) * CardMargin - new Vector2(CardRatio - r, 1f - r);
+        float d = new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - r;
+        return Mathf.Clamp01(0.5f - d * 100f);
+    });
+
+    /// <summary>
+    /// 기울어진 트럼프 카드의 판. 돌려준 뒤에는 카드와 같이 기울어진 채로 그려지므로, 다 그리면 GUI.matrix를 되돌려야 함.
+    /// turn은 뒤집히는 중의 폭 비율 (1 = 정면, 0 = 옆면)
+    /// </summary>
+    public static void PlayingCard(Vector2 centre, float height, float angle, float turn, Color face, Color edge, Color shadow, float scale)
+    {
+        GUIUtility.RotateAroundPivot(angle, centre);
+        if (turn < 1f) GUIUtility.ScaleAroundPivot(new Vector2(Mathf.Max(0.02f, turn), 1f), centre);
+        Sheet(centre + new Vector2(4f, 5f) * scale, height + 3f * scale, shadow);
+        Sheet(centre, height + 4f * scale, edge);
+        Sheet(centre, height, face);
+
+        static void Sheet(Vector2 at, float h, Color color)
+        {
+            float w = h * CardRatio * CardMargin;
+            h *= CardMargin;
+            Draw(new Rect(at.x - w * 0.5f, at.y - h * 0.5f, w, h), PlayingCardFace, color);
+        }
+    }
+
+    /// <summary>키보드 키 하나 (둥근 네모에 글자). width는 키의 폭 (Space처럼 긴 키)</summary>
+    public static void KeyCap(Vector2 centre, string key, bool on, float scale, float width = 22f, float alpha = 1f)
+    {
+        var rect = new Rect(centre.x - width * 0.5f * scale, centre.y - 11f * scale, width * scale, 22f * scale);
+        Card(Grow(rect, 1.5f * scale), Fade(on ? Ink : Muted, alpha), 6f * scale);
+        Card(rect, Fade(on ? Text : Ink, alpha), 5f * scale);
+        Label(rect, key, Style(Face.Display, 14f * scale, TextAnchor.MiddleCenter), Fade(on ? Ink : Muted, alpha), 0f);
+    }
+
+    /// <summary>게임 속 자리에 띄우는 "지금 이 키" 표시: 진홍 마름모에 누를 키</summary>
+    public static void KeyMark(Vector2 at, string key, float scale)
+    {
+        Diamond(at, 48f * scale, Ink);
+        Diamond(at, 42f * scale, Text);
+        Diamond(at, 38f * scale, Hot);
+        Label(new Rect(at.x - 30f * scale, at.y - 30f * scale, 60f * scale, 60f * scale), key,
+            Style(Face.Display, 28f * scale, TextAnchor.MiddleCenter), Color.white, 0.5f, 1.5f * scale);
+    }
+
+    /// <summary>KeyMark에서 direction(화면 방향, y는 아래) 쪽을 가리키는 화살촉</summary>
+    public static void KeyMarkArrow(Vector2 at, Vector2 direction, float scale)
+    {
+        if (direction.sqrMagnitude < 1e-4f) return;
+        var old = GUI.matrix;
+        GUIUtility.RotateAroundPivot(Mathf.Atan2(direction.x, -direction.y) * Mathf.Rad2Deg, at);
+        var tip = new Rect(at.x - 13f * scale, at.y - 64f * scale, 26f * scale, 26f * scale);
+        Draw(Grow(tip, 3.5f * scale), Arrow, Ink);
+        Draw(tip, Arrow, Text);
+        GUI.matrix = old;
+    }
+
+    // ───────────────────────── 못 쓸 때의 반응 ─────────────────────────
+
+    const float DenyTime = 0.45f;
+
+    /// <summary>막힌 시각(unscaledTime)부터 두 번 붉게 깜빡이는 정도 (0~1)</summary>
+    public static float DenyFlash(float at)
+    {
+        float k = (Time.unscaledTime - at) / DenyTime;
+        return k < 0f || k >= 1f ? 0f : 0.5f + 0.5f * Mathf.Cos(k * Mathf.PI * 3f);
+    }
+
+    /// <summary>막힌 시각부터 좌우로 흔들리는 거리 (픽셀)</summary>
+    public static float DenyShake(float at, float scale)
+    {
+        float left = 1f - (Time.unscaledTime - at) / DenyTime;
+        return left <= 0f || left > 1f ? 0f : 6f * scale * left * left * Mathf.Sin((1f - left) * 34f);
     }
 
     public static void Draw(Rect rect, Texture2D texture, Color color)

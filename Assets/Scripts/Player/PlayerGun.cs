@@ -76,13 +76,11 @@ public class PlayerGun : MonoBehaviour
     [Header("속성 탄환 (임시 값)")]
     [Tooltip("물 속성: 피해 배수 (관통하면서 더 아프게)")]
     public float waterDamageMultiplier = 3.2f;
-    [Tooltip("물 속성 줄기의 굵기")]
-    public float waterWidth = 0.18f;
+    [Tooltip("물 속성 줄기의 굵기 (일반 탄 궤적의 배수)")]
+    public float waterWidth = 3f;
 
     [Header("이펙트")]
-    public Color tracerColor = new Color(1f, 0.85f, 0.4f, 1f);
-    public float tracerWidth = 0.04f;
-    public float tracerTime = 0.06f;
+    public Color tracerColor = new Color(1f, 0.93f, 0.82f, 1f);   // 총구 불빛 · 멈춰 있는 탄환
     public float flashTime = 0.05f;
 
     [Header("소리 (재장전 소리는 비워 두면 Resources/Sounds의 것을 씀. 발사 · 명중은 Sfx)")]
@@ -147,8 +145,6 @@ public class PlayerGun : MonoBehaviour
     /// <summary>쏘는 중이거나 쏜 뒤 faceTime 동안. 이 동안은 전력질주가 풀림 (SimplePlayerMover)</summary>
     public bool Shooting => Time.time < _poseUntil;
     float _flashUntil;
-    Material _tracerMaterial;
-    Material _particleMaterial;
     readonly RaycastHit[] _hits = new RaycastHit[16];
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -535,12 +531,17 @@ public class PlayerGun : MonoBehaviour
         var boss = hit.collider.GetComponentInParent<BossTarget>();
         hitBoss = boss != null && !boss.IsDead;
         _damageScale = Mathf.Max(0f, damageScale);
+        _sniperShot = true;
+        if (boss) boss.tintOnHit = false;   // 저격은 불꽃의 빛이 몸을 물들이므로 한 색으로 덮지 않음
         HitAt(hit, direction, null);
+        if (boss) boss.tintOnHit = true;
+        _sniperShot = false;
         _damageScale = 1f;
         return true;
     }
 
     float _damageScale = 1f;   // FireSniper 동안만 1이 아님
+    bool _sniperShot;
 
     void Fire(Element? element = null)
     {
@@ -573,8 +574,9 @@ public class PlayerGun : MonoBehaviour
         ShotSound(element);
         if (frozen) { }
         else if (element.HasValue)
-            ShowTracer(origin, end, ElementalAmmo.ColorOf(element.Value), element == Element.Water ? waterWidth : tracerWidth * 1.5f);
-        else ShowTracer(origin, end);
+            InkShotFx.Tracer(origin, end, ElementalAmmo.ColorOf(element.Value), TracerWidth(element));
+        else InkShotFx.Tracer(origin, end, null);
+        InkShotFx.Muzzle(_muzzle, origin, direction, element.HasValue ? ElementalAmmo.ColorOf(element.Value) : (Color?)null);
         _flash.enabled = true;
         _flashUntil = Time.time + flashTime;
     }
@@ -597,11 +599,11 @@ public class PlayerGun : MonoBehaviour
             HeadshotSound(boss, part);
             if (_cam) _cam.HitImpact();
         }
-        SpawnHitParticles(pressPoint, -direction, hit, hit);
+        InkShotFx.Hit(pressPoint, -direction, hit, hit, null);
         StepCylinder();
         if (_pose != null) _pose.Kick();
         ShotSound(null);
-        ShowTracer(origin, pressPoint);
+        InkShotFx.Muzzle(_muzzle, origin, direction, null);
         _flash.enabled = true;
         _flashUntil = Time.time + flashTime;
         if (_ammo <= 0) StartReload();
@@ -619,6 +621,8 @@ public class PlayerGun : MonoBehaviour
     // 결과 화면의 명중률: 관통탄이 한 발로 여러 번 맞아도 한 번만 셈
     int _shotId, _countedShotId = -1;
 
+    float TracerWidth(Element? element) => element == Element.Water ? waterWidth : element.HasValue ? 1.4f : 1f;
+
     /// <summary>맞은 곳 하나의 처리: 보스면 피해 · 헤드샷 · 속성 효과, 어디든 파편</summary>
     void HitAt(RaycastHit hit, Vector3 direction, Element? element)
     {
@@ -627,19 +631,20 @@ public class PlayerGun : MonoBehaviour
         if (rock != null)
         {
             rock.Shatter();
-            SpawnHitParticles(hit.point, hit.normal, false, false, element);
-            HitEffects.Spawn(hit.point, hit.normal, false, element);
+            InkShotFx.Hit(hit.point, hit.normal, false, false, element);
             return;
         }
         var boss = hit.collider.GetComponentInParent<BossTarget>();
         bool hitBoss = boss != null && !boss.IsDead;
         // 충격파 패턴 중에는 총알 · 속성 탄환(물 제외)이 보스에게 들어가지 않고 경직 게이지도 안 오름 (불꽃만 튐)
-        if (hitBoss && element != Element.Water && boss.bulletImmune != null && boss.bulletImmune()) hitBoss = false;
+        bool deflected = hitBoss && element != Element.Water && boss.bulletImmune != null && boss.bulletImmune();   // 체력 피해가 안 들어감: 총알이 튕김
+        if (deflected) hitBoss = false;
         bool headshot = hitBoss && boss.IsHeadHit(hit, direction);
         // 머리만 피해 모드: 물 속성(관통탄)만 몸통에도 피해가 들어감
         bool noDamage = headshotOnly && !headshot && element != Element.Water;
         if (hitBoss && noDamage)
         {
+            deflected = true;
             // 몸샷: 맞은 판정(반응 · 피격 표시 · 기절 게이지)은 있고 체력 피해만 없음. 속성 효과(도트 · 둔화 · 경직)는 걸림
             boss.Graze(Mathf.RoundToInt(damage * _damageScale), direction);
             ChargeMana(false);
@@ -655,7 +660,7 @@ public class PlayerGun : MonoBehaviour
             else if (element.HasValue) amount *= elementalDamageMultiplier;
             if (headshot) amount *= headshotMultiplier;
             // 막힌 공격(지렁이 몸 등)은 보스를 맞힌 것으로 치지 않음: 피격 효과 · 헤드샷 표시 · 속성 효과 없이 불꽃만
-            if (!boss.TakeHit(Mathf.RoundToInt(amount), direction, hit.collider, headshot)) hitBoss = headshot = false;
+            if (!boss.TakeHit(Mathf.RoundToInt(amount), direction, hit.collider, headshot)) { hitBoss = headshot = false; deflected = true; }
             else if (element.HasValue && element != Element.Water) BossStatus.Of(boss).Apply(element.Value);
             if (headshot)
             {
@@ -670,10 +675,12 @@ public class PlayerGun : MonoBehaviour
             _countedShotId = _shotId;
             RunStats.Hit(headshot);
         }
-        if (hitBoss && !headshot) Sfx.At("Hit_Flesh", hit.point);
+        if (deflected) Sfx.At("Hit_Deflect", hit.point);
+        else if (hitBoss && !headshot) Sfx.At("Hit_Flesh", hit.point);
         if (element.HasValue) Sfx.At("Hit_" + element.Value, hit.point, hitBoss ? 0.9f : 0.6f);
-        SpawnHitParticles(hit.point, hit.normal, hitBoss, headshot, element);
-        HitEffects.Spawn(hit.point, hit.normal, hitBoss, element);   // 맞은 자리의 번쩍임 · 고리 · 속성별 파편
+        if (_sniperShot) return;   // 저격의 명중은 SniperPaintFx가 그림
+        if (deflected) InkShotFx.Deflect(hit.point, hit.normal, direction, element);
+        else InkShotFx.Hit(hit.point, hit.normal, hitBoss, headshot, element);
     }
 
     // ───────────────────────── 시간 정지 중에 쏜 탄환 ─────────────────────────
@@ -722,8 +729,7 @@ public class PlayerGun : MonoBehaviour
             bool done = gun.AdvanceBullet(this, from, step, out Vector3 end);
             transform.position = end;
             _traveled += step;
-            if (element.HasValue) gun.ShowTracer(from, end, color, element == Element.Water ? gun.waterWidth : gun.tracerWidth * 1.5f);
-            else gun.ShowTracer(from, end);
+            InkShotFx.Tracer(from, end, element.HasValue ? color : (Color?)null, gun.TracerWidth(element));
             if (done || _traveled >= gun.range)
             {
                 if (renderer_Material() != null) Destroy(renderer_Material());
@@ -849,12 +855,12 @@ public class PlayerGun : MonoBehaviour
     int _spins;          // 지금까지 돈 칸 수 (재장전해도 되돌리지 않음)
     float _cylinderAngle;
 
-    static readonly Color CylinderColor = new Color32(222, 225, 231, 255); // 실린더 단색
+    static readonly Color CylinderColor = new Color32(250, 246, 248, 255);
 
     /// <summary>
-    /// 오른쪽 아래: 리볼버 실린더 모양 탄 표시. 실린더는 한 가지 색이고 약실 구멍과 테두리 홈만 뚫려 있음.
-    /// 탄이 든 약실은 같은 색 원으로 채워지고(가는 틈만 남음), 쏜 약실은 뚫린 구멍으로 보임.
-    /// 쏠 때마다 실린더가 한 칸 돌아감. 그 왼쪽에 "남은 탄 / 탄창" 숫자, 재장전 중이면 "재장전 중".
+    /// 오른쪽 아래: 리볼버 실린더 모양 탄 표시. 탄이 든 약실에는 카드 무늬가 새겨진 탄피가 보이고, 쏜 약실은 검게 빔.
+    /// 쏠 때마다 실린더가 한 칸 돌아감. 그 왼쪽에 남은 탄 숫자.
+    /// 재장전 중이면 어두워진 실린더가 비었다가 탄이 들어가는 대로 한 칸씩 차고, 숫자는 숨김. 탄이 모자라 막히면(DenyAmmo) 붉게 깜빡이며 흔들림.
     /// </summary>
     void DrawAmmo(float scale)
     {
@@ -868,44 +874,44 @@ public class PlayerGun : MonoBehaviour
         _cylinderAngle = Mathf.Lerp(_cylinderAngle, target, 1f - Mathf.Exp(-22f * Time.unscaledDeltaTime));
         if (Mathf.Abs(_cylinderAngle - target) < 0.05f) _cylinderAngle = target;
 
-        float r = 46f * scale;
-        var center = new Vector2(Screen.width - 40f * scale - r, Screen.height - 26f * scale - r);
+        float r = 50f * scale;
+        float deny = UiTheme.DenyFlash(_ammoDeniedAt);
+        var center = new Vector2(Screen.width - 38f * scale - r + UiTheme.DenyShake(_ammoDeniedAt, scale), Screen.height - 34f * scale - r);
         var body = new Rect(center.x - r, center.y - r, r * 2f, r * 2f);
-        Color color = IsReloading ? UiTheme.Fade(CylinderColor, 0.55f) : CylinderColor;
+        Color color = IsReloading ? Color.Lerp(CylinderColor, UiTheme.Ink, 0.45f) : CylinderColor;
+        color = Color.Lerp(color, UiTheme.Danger, deny);
+        int loaded = IsReloading ? _bulletsPlayed : _ammo;
         var texture = UiTheme.Cylinder(size);
-        float orbit = r * UiTheme.ChamberOrbit, round = r * UiTheme.ChamberRadius * 0.78f;
+        float orbit = r * UiTheme.ChamberOrbit, round = r * UiTheme.ChamberRadius;
 
         var oldMatrix = GUI.matrix;
         GUIUtility.RotateAroundPivot(_cylinderAngle, center);
+        UiTheme.Draw(UiTheme.Grow(body, 3f * scale), texture, UiTheme.Ink);   // 테두리
         UiTheme.Draw(body, texture, color);
-        // 탄: 맨 위 약실(_spins 번째)부터 시계 방향으로 남은 수만큼, 실린더와 같은 색
-        for (int k = 0; k < _ammo; k++)
+        for (int chamber = 0; chamber < size; chamber++)
         {
-            int chamber = (_spins + k) % size;
             float angle = chamber * Mathf.PI * 2f / size;
             var at = center + new Vector2(Mathf.Sin(angle), -Mathf.Cos(angle)) * orbit;
-            UiTheme.Draw(new Rect(at.x - round, at.y - round, round * 2f, round * 2f), UiTheme.Disc, color);
+            UiTheme.Draw(new Rect(at.x - round, at.y - round, round * 2f, round * 2f), UiTheme.Disc, UiTheme.Ink);
+            // 탄: 맨 위 약실(_spins 번째)부터 시계 방향으로 남은 수만큼. 탄피 뒤에 카드 무늬가 새겨져 있음
+            if (((chamber - _spins) % size + size) % size >= loaded) continue;
+            float shell = round * 0.86f;
+            UiTheme.Draw(new Rect(at.x - shell, at.y - shell, shell * 2f, shell * 2f), UiTheme.Disc, color);
+            var suit = (PaperCanvas.Suit)(chamber % 4);
+            UiTheme.DrawSuit(suit, at, round * 1.15f, suit == PaperCanvas.Suit.Heart || suit == PaperCanvas.Suit.Diamond ? UiTheme.Red : UiTheme.Ink);
         }
         GUI.matrix = oldMatrix;
 
         float right = body.x - 14f * scale;
-        if (IsReloading)
-        {
-            var style = UiTheme.Style(UiTheme.Face.Black, 18f * scale, TextAnchor.MiddleRight);
-            float blink = 0.7f + 0.3f * Mathf.Sin(Time.unscaledTime * 8f);
-            UiTheme.Label(new Rect(right - 200f * scale, center.y - 16f * scale, 200f * scale, 32f * scale), "재장전 중", style,
-                UiTheme.Fade(UiTheme.Accent, blink), 0.7f, 1.5f * scale);
-            return;
-        }
-        var small = UiTheme.Style(UiTheme.Face.DisplayItalic, 20f * scale, TextAnchor.LowerRight);
-        var big = UiTheme.Style(UiTheme.Face.DisplayItalic, 46f * scale, TextAnchor.LowerRight);
-        string total = "/ " + magazineSize;
-        float totalWidth = UiTheme.Width(total, small);
-        var line = new Rect(right - 200f * scale, center.y - 30f * scale, 200f * scale, 52f * scale);
-        UiTheme.Label(new Rect(line.x, line.y, line.width, line.height - 4f * scale), total, small, UiTheme.Muted, 0.6f, 1.5f * scale);
-        UiTheme.Label(new Rect(line.x, line.y, line.width - totalWidth - 5f * scale, line.height), _ammo.ToString(), big,
-            _ammo == 0 ? UiTheme.Danger : UiTheme.Text, 0.6f, 2f * scale);
+        if (IsReloading) return;
+        var big = UiTheme.Style(UiTheme.Face.DisplayItalic, 48f * scale, TextAnchor.MiddleRight);
+        UiTheme.InkLabel(new Rect(right - 200f * scale, center.y - 30f * scale, 200f * scale, 60f * scale), _ammo.ToString(), big,
+            _ammo == 0 ? UiTheme.Danger : Color.Lerp(UiTheme.Text, UiTheme.Danger, deny), 3f * scale);
     }
+
+    float _ammoDeniedAt = -100f;
+    /// <summary>탄이 모자라거나 재장전 중이라 스킬이 막힘: 실린더가 붉게 깜빡임</summary>
+    public void DenyAmmo() => _ammoDeniedAt = Time.unscaledTime;
 
     /// <summary>자기 자신(플레이어와 그 자식)은 건너뛰고 가장 가까운 충돌체를 찾음</summary>
     bool TryHit(Vector3 origin, Vector3 direction, float distance, out RaycastHit result)
@@ -925,115 +931,5 @@ public class PlayerGun : MonoBehaviour
             }
         }
         return found;
-    }
-
-    /// <summary>맞은 자리에서 파편이 튀어 오름. 보스는 빨간 · 주황, 벽 · 바닥은 노란 불꽃 (임시 값)</summary>
-    void SpawnHitParticles(Vector3 point, Vector3 normal, bool onBoss, bool headshot, Element? element = null)
-    {
-        if (_particleMaterial == null)
-        {
-            // 반투명이 되고 파티클 색을 그대로 쓰는 셰이더 + 가장자리가 부드러운 둥근 점
-            _particleMaterial = new Material(Shader.Find("Sprites/Default")) { mainTexture = MakeDotTexture() };
-        }
-
-        var go = new GameObject("HitParticles");
-        go.transform.SetPositionAndRotation(point + normal * 0.02f, Quaternion.LookRotation(normal));
-        var ps = go.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-
-        var main = ps.main;
-        main.duration = 0.5f;
-        main.loop = false;
-        main.playOnAwake = false;
-        main.stopAction = ParticleSystemStopAction.Destroy;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.8f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(2f, onBoss ? 7f : 5f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.06f, onBoss ? 0.2f : 0.12f);
-        main.gravityModifier = 1.2f;
-        main.startColor = onBoss
-            ? new ParticleSystem.MinMaxGradient(new Color(1f, 0.15f, 0.1f), new Color(1f, 0.6f, 0.2f))
-            : new ParticleSystem.MinMaxGradient(new Color(1f, 0.9f, 0.4f), new Color(1f, 0.6f, 0.2f));
-
-        // 헤드샷은 기본 피격 파편과 같고 색만 빨강 계열
-        if (headshot)
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.05f, 0.03f), new Color(0.7f, 0f, 0.02f));
-
-        // 속성 탄환은 속성 색 파편
-        if (element.HasValue)
-        {
-            Color c = ElementalAmmo.ColorOf(element.Value);
-            main.startColor = new ParticleSystem.MinMaxGradient(c, Color.Lerp(c, Color.white, 0.6f));
-        }
-
-        var emission = ps.emission;
-        emission.rateOverTime = 0f;
-        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)(element.HasValue ? 30 : onBoss ? 22 : 12)) });
-
-        var shape = ps.shape;
-        shape.shapeType = ParticleSystemShapeType.Cone;
-        shape.angle = 40f;
-        shape.radius = 0.03f;
-
-        var size = ps.sizeOverLifetime;
-        size.enabled = true;
-        size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
-
-        var fade = ps.colorOverLifetime;
-        fade.enabled = true;
-        var gradient = new Gradient();
-        gradient.SetKeys(
-            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
-        fade.color = gradient;
-
-        var renderer = go.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = _particleMaterial;
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-
-        ps.Play();
-    }
-
-    static Texture2D MakeDotTexture()
-    {
-        const int Size = 64;
-        var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-        for (int y = 0; y < Size; y++)
-            for (int x = 0; x < Size; x++)
-            {
-                float dx = (x + 0.5f) / Size * 2f - 1f, dy = (y + 0.5f) / Size * 2f - 1f;
-                float alpha = Mathf.Clamp01((1f - Mathf.Sqrt(dx * dx + dy * dy)) * 2f);
-                texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
-            }
-        texture.Apply();
-        return texture;
-    }
-
-    void ShowTracer(Vector3 from, Vector3 to, Color? color = null, float width = -1f)
-    {
-        if (_tracerMaterial == null)
-        {
-            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-            _tracerMaterial = new Material(shader) { color = tracerColor };
-        }
-
-        var go = new GameObject("Tracer");
-        var line = go.AddComponent<LineRenderer>();
-        if (color.HasValue)
-        {
-            // 속성 탄환: 색마다 자기 재질로, 조금 더 오래 보임
-            var tinted = new Material(_tracerMaterial) { color = color.Value };
-            line.sharedMaterial = tinted;
-            Destroy(tinted, tracerTime * 2f);
-        }
-        else line.sharedMaterial = _tracerMaterial;
-        line.positionCount = 2;
-        line.SetPosition(0, from);
-        line.SetPosition(1, to);
-        line.startWidth = line.endWidth = width > 0f ? width : tracerWidth;
-        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        line.receiveShadows = false;
-        Destroy(go, color.HasValue ? tracerTime * 2f : tracerTime);
     }
 }
