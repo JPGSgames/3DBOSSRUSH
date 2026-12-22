@@ -12,6 +12,8 @@ public static class GameSettings
     public static bool AutoResolution = true;
     public static bool AutoSave = true;
     public static float AutoSaveInterval = 60f;
+    /// <summary>자동 저장에 붙일 이름 (비어 있으면 "자동 저장")</summary>
+    public static string AutoSaveName = "";
 
     public static void Load()
     {
@@ -23,6 +25,7 @@ public static class GameSettings
         AutoResolution = PlayerPrefs.GetInt("autoResolution", 1) == 1;
         AutoSave = PlayerPrefs.GetInt("autoSave", 1) == 1;
         AutoSaveInterval = PlayerPrefs.GetFloat("autoSaveInterval", 60f);
+        AutoSaveName = PlayerPrefs.GetString("autoSaveName", "");
     }
 
     public static void Save()
@@ -35,6 +38,7 @@ public static class GameSettings
         PlayerPrefs.SetInt("autoResolution", AutoResolution ? 1 : 0);
         PlayerPrefs.SetInt("autoSave", AutoSave ? 1 : 0);
         PlayerPrefs.SetFloat("autoSaveInterval", AutoSaveInterval);
+        PlayerPrefs.SetString("autoSaveName", AutoSaveName.Trim());
         PlayerPrefs.Save();
     }
 
