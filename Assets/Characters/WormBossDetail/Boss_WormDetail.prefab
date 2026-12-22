@@ -52,13 +52,20 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5345564114377900720, guid: b76248e68812a4347805ae7d5560886d, type: 3}
+      propertyPath: m_Name
+      value: Model_Original
+      objectReference: {fileID: 0}
+    - target: {fileID: 5345564114377900720, guid: b76248e68812a4347805ae7d5560886d, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 8047621081775677055, guid: b76248e68812a4347805ae7d5560886d, type: 3}
       propertyPath: model
       value: 
       objectReference: {fileID: 6280274536291439429}
     m_RemovedComponents: []
-    m_RemovedGameObjects:
-    - {fileID: 5345564114377900720, guid: b76248e68812a4347805ae7d5560886d, type: 3}
+    m_RemovedGameObjects: []
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: 4270875788544879858, guid: b76248e68812a4347805ae7d5560886d, type: 3}
       insertIndex: -1
@@ -67,6 +74,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 2009631179330302633, guid: b76248e68812a4347805ae7d5560886d, type: 3}
       insertIndex: -1
       addedObject: {fileID: 824515958451081492}
+    - targetCorrespondingSourceObject: {fileID: 2009631179330302633, guid: b76248e68812a4347805ae7d5560886d, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6068545283734030188}
   m_SourcePrefab: {fileID: 100100000, guid: b76248e68812a4347805ae7d5560886d, type: 3}
 --- !u!4 &145828012510637213 stripped
 Transform:
@@ -100,6 +110,26 @@ MonoBehaviour:
   sweepSpeed: 34
   hitKick: 520
   twitchEvery: 5
+--- !u!114 &6068545283734030188
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2495139055000351430}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6407406cec96924cab9b7f06a36dcc1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  look: 0
+  detailed: {fileID: 6280274536291439429}
+  original: {fileID: 8658088615770167397}
+--- !u!4 &8658088615770167397 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4712052265549191178, guid: b76248e68812a4347805ae7d5560886d, type: 3}
+  m_PrefabInstance: {fileID: 4126184739909910639}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &5810414379587892398
 PrefabInstance:
   m_ObjectHideFlags: 0
