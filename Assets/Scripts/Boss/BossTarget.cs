@@ -26,6 +26,8 @@ public class BossTarget : MonoBehaviour
     }
 
     public string bossName = "Boss";
+    [Tooltip("체력바의 이름 오른쪽에 남은 체력을 숫자로 보여 줌 (\"350 / 500\")")]
+    public bool showNumbers = true;
     [Tooltip("락온 시 바라볼 지점 (오브젝트 위치 기준 월드 오프셋)")]
     public Vector3 lockOffset = new Vector3(0f, 1f, 0f);
 
@@ -433,9 +435,19 @@ public class BossTarget : MonoBehaviour
     {
         var worm = new Rect((Screen.width - width) / 2f, 35f * scale, width, WormBar.HeightFor(width));
         WormBar.Draw(worm, scale, look);
-        UiTheme.InkLabel(new Rect(worm.x + 4f * scale, 7f * scale, width, 26f * scale), bossName,
-            UiTheme.Style(UiTheme.Face.Black, 18f * scale, TextAnchor.MiddleLeft), UiTheme.Fade(UiTheme.Text, look.alpha), 1.5f * scale);
+        var nameStyle = UiTheme.Style(UiTheme.Face.Black, 18f * scale, TextAnchor.MiddleLeft);
+        UiTheme.InkLabel(new Rect(worm.x + 4f * scale, 7f * scale, width, 26f * scale), bossName, nameStyle, UiTheme.Fade(UiTheme.Text, look.alpha), 1.5f * scale);
+        DrawHealthNumber(worm.x + 4f * scale + UiTheme.Width(bossName, nameStyle) + 12f * scale, 21f * scale, scale, look);
         DrawStun(new Rect(worm.xMax - 167f * scale, 18f * scale, 158f * scale, 6f * scale), scale, look.alpha, true);
+    }
+
+    // 이름 오른쪽의 남은 체력 "350 / 500". 등장 연출에서 막대가 차오르는 동안은 숫자도 같이 0부터 올라감
+    void DrawHealthNumber(float left, float centreY, float scale, HealthBar.Look look)
+    {
+        if (!showNumbers) return;
+        int shown = Mathf.RoundToInt(Health * Mathf.Clamp01(barReveal));
+        Color color = look.dead ? UiTheme.CardMute : look.danger ? Color.Lerp(UiTheme.Text, UiTheme.Danger, 0.6f + 0.4f * look.beat) : UiTheme.Text;
+        UiTheme.BarNumber(left, centreY, shown, maxHealth, 15f, scale, UiTheme.Fade(color, look.alpha));
     }
 
     // 옆으로 긴 검은 스페이드 카드. 윗줄에 이름과 기절 게이지, 아랫줄에 체력
@@ -447,8 +459,9 @@ public class BossTarget : MonoBehaviour
         UiTheme.Card(plate, UiTheme.Fade(UiTheme.Ink, alpha), 10f * scale);
         UiTheme.DrawSuit(PaperCanvas.Suit.Spade, new Vector2(plate.x + 26f * scale, plate.y + 20f * scale), 20f * scale, UiTheme.Fade(UiTheme.Text, alpha));
         UiTheme.DrawSuit(PaperCanvas.Suit.Spade, new Vector2(plate.xMax - 22f * scale, plate.y + 38f * scale), 14f * scale, UiTheme.Fade(UiTheme.CardSub, alpha), true);
-        UiTheme.Label(new Rect(plate.x + 44f * scale, plate.y + 6f * scale, plate.width, 28f * scale), bossName,
-            UiTheme.Style(UiTheme.Face.Black, 18f * scale, TextAnchor.MiddleLeft), UiTheme.Fade(UiTheme.Text, alpha), 0f);
+        var nameStyle = UiTheme.Style(UiTheme.Face.Black, 18f * scale, TextAnchor.MiddleLeft);
+        UiTheme.Label(new Rect(plate.x + 44f * scale, plate.y + 6f * scale, plate.width, 28f * scale), bossName, nameStyle, UiTheme.Fade(UiTheme.Text, alpha), 0f);
+        DrawHealthNumber(plate.x + 44f * scale + UiTheme.Width(bossName, nameStyle) + 12f * scale, plate.y + 20f * scale, scale, look);
         // 플레이어 막대와 같은 그림(붉은 막대 + 눈금)
         HealthBar.DrawHealth(new Rect(plate.x + 18f * scale, plate.y + 36f * scale, plate.width - 60f * scale, 10f * scale), scale, look, true);
         DrawStun(new Rect(plate.xMax - 200f * scale, plate.y + 17f * scale, 158f * scale, 6f * scale), scale, alpha, false);

@@ -100,6 +100,21 @@ public static class UiTheme
     /// <summary>글자가 차지하는 폭</summary>
     public static float Width(string text, GUIStyle style) => style.CalcSize(new GUIContent(text)).x;
 
+    /// <summary>
+    /// 막대 옆의 수치 "72 / 100". 숫자 글꼴(Chakra Petch)에 먹색 테두리를 둘러 게임 화면 위에서도 읽히게 하고,
+    /// 지금 값은 color로 밝게, " / 최대"는 흐리게 씀. left는 글자 왼쪽 끝, centreY는 글자 세로 가운데. 쓴 폭을 돌려줌
+    /// </summary>
+    public static float BarNumber(float left, float centreY, int value, int max, float size, float scale, Color color)
+    {
+        var style = Style(Face.Display, size * scale);
+        string now = value.ToString(), rest = " / " + max;
+        float height = size * scale * 1.6f, outline = 1.2f * scale;
+        float nowWidth = Width(now, style);
+        InkLabel(new Rect(left, centreY - height / 2f, nowWidth + 4f, height), now, style, color, outline);
+        InkLabel(new Rect(left + nowWidth, centreY - height / 2f, Width(rest, style) + 4f, height), rest, style, Fade(Text, 0.6f * color.a), outline);
+        return nowWidth + Width(rest, style);
+    }
+
     // ───────────────────────── 도형 ─────────────────────────
 
     public static Color Fade(Color c, float alpha) => new Color(c.r, c.g, c.b, c.a * alpha);
