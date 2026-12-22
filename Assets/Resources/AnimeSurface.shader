@@ -12,6 +12,7 @@ Shader "Stylized/AnimeSurface"
         [MainColor] _BaseColor ("Color", Color) = (1, 1, 1, 1)
         _TexBlur ("Texture blur (mip bias)", Range(0, 8)) = 3
         _ToneVar ("Keep tile-to-tile brightness", Range(0, 1)) = 0.6
+        _TexHue ("Keep texture color (0 = brightness only)", Range(0, 1)) = 0
         _LineRatio ("Line: darker than this share of the blurred texture", Range(0, 1)) = 0
         _LineColor ("Line color (multiplier)", Color) = (0.45, 0.42, 0.5, 1)
 
@@ -70,7 +71,7 @@ Shader "Stylized/AnimeSurface"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             half4 _BaseColor;
-            float _TexBlur, _ToneVar, _LineRatio;
+            float _TexBlur, _ToneVar, _LineRatio, _TexHue;
             half4 _LineColor;
             half4 _ShadeColor;
             float _ShadeThreshold, _ShadeSoftness, _Ambient;
@@ -152,7 +153,7 @@ Shader "Stylized/AnimeSurface"
                 half mean = max(0.01h, Luma(SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, input.uv, 12).rgb));
                 half tone = lerp(1.0h, Luma(soft) / mean, _ToneVar);
                 half seam = _LineRatio > 0 ? saturate((Luma(soft) * _LineRatio - Luma(sharp)) / max(0.02h, Luma(soft) * 0.12h)) : 0;
-                half3 albedo = _BaseColor.rgb * tone;
+                half3 albedo = _BaseColor.rgb * tone * lerp(half3(1, 1, 1), soft / max(0.01h, Luma(soft)), _TexHue);
                 albedo = lerp(albedo, albedo * _LineColor.rgb, seam);
 
                 half brush = 0.5h, brushed = 0;
