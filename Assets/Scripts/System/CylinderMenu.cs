@@ -76,8 +76,8 @@ public class CylinderMenu : MonoBehaviour
     PaperCanvas _canvas;
     PaperCanvas Canvas => _canvas ??= new PaperCanvas();
 
-    const float LogoWidth = 500f;
-    Texture2D _logo; // RE:VOLVER 로고. 진홍 배경에 묻히지 않게 그림자만 와인색
+    const float LogoWidth = 520f;
+    Texture2D _logo; // RE:VOLVER 로고. 총알이 가른 글자, 진홍 배경용 색
 
     AudioClip _start, _bullet, _end, _shot, _pierce, _dive;
     readonly AudioSource[] _voices = new AudioSource[5];
@@ -518,7 +518,7 @@ public class CylinderMenu : MonoBehaviour
     {
         g.Save();
         g.Translate(-o.away * 700f, 0f);
-        if (_logo) g.Image(_logo, 44f, 70f, LogoWidth, LogoWidth * _logo.height / _logo.width, White);
+        if (_logo) g.Image(_logo, 28f, 76f, LogoWidth, LogoWidth * _logo.height / _logo.width, White);
         g.Text("난이도", 52f, 612f, 14f, White);
 
         const float y = 634f, h = 38f, gap = 8f;
