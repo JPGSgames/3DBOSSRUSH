@@ -894,6 +894,7 @@ public class PlayerGun : MonoBehaviour
     /// 오른쪽 아래: 리볼버 실린더 모양 탄 표시. 탄이 든 약실에는 카드 무늬가 새겨진 탄피가 보이고, 쏜 약실은 검게 빔.
     /// 쏠 때마다 실린더가 한 칸 돌아감. 그 왼쪽에 남은 탄 숫자.
     /// 재장전 중이면 어두워진 실린더가 비었다가 탄이 들어가는 대로 한 칸씩 차고, 숫자는 숨김. 탄이 모자라 막히면(DenyAmmo) 붉게 깜빡이며 흔들림.
+    /// 저격총이 나와 있는 동안은 약실이 하나로 합쳐진 실린더로 바뀜 (SniperChamber).
     /// </summary>
     void DrawAmmo(float scale)
     {
@@ -914,32 +915,53 @@ public class PlayerGun : MonoBehaviour
         Color color = IsReloading ? Color.Lerp(CylinderColor, UiTheme.Ink, 0.45f) : CylinderColor;
         color = Color.Lerp(color, UiTheme.Danger, deny);
         int loaded = IsReloading ? _bulletsPlayed : _ammo;
-        var texture = UiTheme.Cylinder(size);
-        float orbit = r * UiTheme.ChamberOrbit, round = r * UiTheme.ChamberRadius;
+        string number = IsReloading ? null : _ammo.ToString();
+        Color numberColor = _ammo == 0 ? UiTheme.Danger : Color.Lerp(UiTheme.Text, UiTheme.Danger, deny);
+        if (SniperSkill.TryGetHudLook(out var sniper))
+        {
+            _sniperChamber.Draw(sniper, center, r, scale, _cylinderAngle, size, _spins, loaded, color, number, numberColor);
+            return;
+        }
+        _sniperChamber.Reset();
 
+        var texture = UiTheme.Cylinder(size);
         var oldMatrix = GUI.matrix;
         GUIUtility.RotateAroundPivot(_cylinderAngle, center);
         UiTheme.Draw(UiTheme.Grow(body, 3f * scale), texture, UiTheme.Ink);   // 테두리
         UiTheme.Draw(body, texture, color);
+        DrawRounds(center, r * UiTheme.ChamberOrbit, r * UiTheme.ChamberRadius, size, _spins, loaded, color, 1f);
+        GUI.matrix = oldMatrix;
+        DrawAmmoNumber(center, r, scale, number, numberColor);
+    }
+
+    readonly SniperChamber _sniperChamber = new SniperChamber();
+
+    /// <summary>
+    /// 약실과 그 안의 탄. 맨 위 약실(spins 번째)부터 시계 방향으로 loaded발. 탄피 뒤에 카드 무늬가 새겨져 있음.
+    /// orbit은 약실이 놓이는 반지름, round는 약실 반지름, show는 탄의 크기 비율 (0이면 빈 약실)
+    /// </summary>
+    public static void DrawRounds(Vector2 center, float orbit, float round, int size, int spins, int loaded, Color color, float show)
+    {
         for (int chamber = 0; chamber < size; chamber++)
         {
             float angle = chamber * Mathf.PI * 2f / size;
             var at = center + new Vector2(Mathf.Sin(angle), -Mathf.Cos(angle)) * orbit;
             UiTheme.Draw(new Rect(at.x - round, at.y - round, round * 2f, round * 2f), UiTheme.Disc, UiTheme.Ink);
-            // 탄: 맨 위 약실(_spins 번째)부터 시계 방향으로 남은 수만큼. 탄피 뒤에 카드 무늬가 새겨져 있음
-            if (((chamber - _spins) % size + size) % size >= loaded) continue;
-            float shell = round * 0.86f;
+            if (show <= 0f || ((chamber - spins) % size + size) % size >= loaded) continue;
+            float shell = round * 0.86f * show;
             UiTheme.Draw(new Rect(at.x - shell, at.y - shell, shell * 2f, shell * 2f), UiTheme.Disc, color);
             var suit = (PaperCanvas.Suit)(chamber % 4);
-            UiTheme.DrawSuit(suit, at, round * 1.15f, suit == PaperCanvas.Suit.Heart || suit == PaperCanvas.Suit.Diamond ? UiTheme.Red : UiTheme.Ink);
+            UiTheme.DrawSuit(suit, at, round * 1.15f * show, suit == PaperCanvas.Suit.Heart || suit == PaperCanvas.Suit.Diamond ? UiTheme.Red : UiTheme.Ink);
         }
-        GUI.matrix = oldMatrix;
+    }
 
-        float right = body.x - 14f * scale;
-        if (IsReloading) return;
-        var big = UiTheme.Style(UiTheme.Face.DisplayItalic, 48f * scale, TextAnchor.MiddleRight);
-        UiTheme.InkLabel(new Rect(right - 200f * scale, center.y - 30f * scale, 200f * scale, 60f * scale), _ammo.ToString(), big,
-            _ammo == 0 ? UiTheme.Danger : Color.Lerp(UiTheme.Text, UiTheme.Danger, deny), 3f * scale);
+    /// <summary>실린더 왼쪽의 남은 탄 숫자. number가 null이면 그리지 않음</summary>
+    public static void DrawAmmoNumber(Vector2 center, float r, float scale, string number, Color color)
+    {
+        if (number == null || color.a <= 0f) return;
+        float right = center.x - r - 14f * scale;
+        UiTheme.InkLabel(new Rect(right - 200f * scale, center.y - 30f * scale, 200f * scale, 60f * scale), number,
+            UiTheme.Style(UiTheme.Face.DisplayItalic, 48f * scale, TextAnchor.MiddleRight), color, 3f * scale);
     }
 
     float _ammoDeniedAt = -100f;

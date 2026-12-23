@@ -241,7 +241,7 @@ public static class UiTheme
 
     // ───────────────────────── 그림 ─────────────────────────
 
-    static Texture2D _disc, _ring, _lockMark, _lockEdge, _star, _arrow;
+    static Texture2D _disc, _wideDisc, _ring, _lockMark, _lockEdge, _star, _arrow;
 
     // ───────────────────────── 리볼버 실린더 ─────────────────────────
     /// <summary>약실 중심이 놓이는 반지름 (실린더 반지름 1 기준)</summary>
@@ -249,16 +249,21 @@ public static class UiTheme
     /// <summary>약실 구멍 반지름 (실린더 반지름 1 기준)</summary>
     public const float ChamberRadius = 0.235f;
 
-    static readonly Dictionary<int, Texture2D> _cylinders = new Dictionary<int, Texture2D>();
+    static readonly Dictionary<int, Texture2D> _cylinders = new Dictionary<int, Texture2D>(), _bodies = new Dictionary<int, Texture2D>();
 
     /// <summary>
     /// 리볼버 실린더 몸통 (흰색, 색은 GUI.color로). 약실 구멍은 뚫려 있고,
     /// 테두리에는 약실 사이마다 오목한 홈이 패여 있음. 첫 약실이 맨 위, 시계 방향
     /// </summary>
-    public static Texture2D Cylinder(int chambers)
+    public static Texture2D Cylinder(int chambers) => CylinderPicture(chambers, true, _cylinders);
+
+    /// <summary>약실 구멍을 뚫지 않은 실린더 몸통 (흰색). 약실이 움직이거나 합쳐질 때 씀 (SniperChamber)</summary>
+    public static Texture2D CylinderBody(int chambers) => CylinderPicture(chambers, false, _bodies);
+
+    static Texture2D CylinderPicture(int chambers, bool holes, Dictionary<int, Texture2D> made)
     {
         chambers = Mathf.Max(1, chambers);
-        if (_cylinders.TryGetValue(chambers, out var tex) && tex) return tex;
+        if (made.TryGetValue(chambers, out var tex) && tex) return tex;
         const int size = 256;
         float aa = 2.4f / size;
         tex = Picture(size, p =>
@@ -269,19 +274,22 @@ public static class UiTheme
                 // y가 위쪽이므로 맨 위가 각도 0, 시계 방향으로 증가
                 float hole = i * Mathf.PI * 2f / chambers;
                 var at = new Vector2(Mathf.Sin(hole), Mathf.Cos(hole));
-                d = Mathf.Min(d, (p - at * ChamberOrbit).magnitude - ChamberRadius);
+                if (holes) d = Mathf.Min(d, (p - at * ChamberOrbit).magnitude - ChamberRadius);
                 float flute = hole + Mathf.PI / chambers;
                 var notch = new Vector2(Mathf.Sin(flute), Mathf.Cos(flute));
                 d = Mathf.Min(d, (p - notch * 1.1f).magnitude - 0.27f); // 홈 깊이 약 0.14
             }
             return Mathf.Clamp01(d / aa + 0.5f);
         });
-        _cylinders[chambers] = tex;
+        made[chambers] = tex;
         return tex;
     }
 
     /// <summary>가장자리가 매끈한 흰 원</summary>
     public static Texture2D Disc => _disc ? _disc : _disc = Picture(64, p => Mathf.Clamp01((1f - p.magnitude) * 32f));
+
+    /// <summary>크게 그리거나 기울여도 가장자리가 매끈한 흰 원</summary>
+    public static Texture2D WideDisc => _wideDisc ? _wideDisc : _wideDisc = Picture(256, p => Mathf.Clamp01((1f - p.magnitude) * 42f));
 
     /// <summary>흰 고리 (두께 약 12%)</summary>
     public static Texture2D Ring => _ring ? _ring : _ring = Picture(96, p => Mathf.Clamp01((0.12f - Mathf.Abs(p.magnitude - 0.88f)) * 48f));
