@@ -5,6 +5,7 @@ using UnityEngine.Rendering;
 /// <summary>
 /// 캐릭터가 벽 · 기둥 · 보스에 가려지거나 그 사이에 끼면, 앞을 막는 기둥과 카메라 쪽 벽을 그 동안만 그리지 않아 주변 배경이 보이게 하고, 그래도 가려진 캐릭터 · 보스 · 공격 범위는 원래 모습 그대로 그 위에 보여 줍니다
 /// (PlayerOrbitCamera.seeThroughWalls와 짝). 벽의 충돌 · 그림자는 그대로라 통과되지 않고, 밑동은 낮게 남아 막힌 곳임을 알 수 있습니다. 비우는 것은 벽 셰이더(SeeThroughCut.hlsl), 다시 그리는 것은 SeeThroughScreen이 합니다.
+/// 카메라가 보스 몸속에 있거나 바로 앞까지 붙으면 화면을 가로지르는 그 몸만 잘라 냅니다 (BossCut).
 /// 신전 외벽과 기둥은 안쪽 면이 안 그려지므로, 카메라가 벽 밖이나 기둥 속에 있을 때는 따로 할 일 없이 안이 들여다보입니다.
 /// 플레이가 시작되면 카메라에 자동으로 붙어 씬은 고치지 않습니다. 수치는 모두 임시 값입니다.
 /// </summary>
@@ -32,6 +33,8 @@ public class SeeThroughView : MonoBehaviour
     PlayerOrbitCamera _orbit;
     Camera _camera;
     SeeThroughScreen _screen;
+    readonly BossCut _bossCut = new BossCut();
+    float _bossOpen;   // 카메라에 붙은 보스 몸을 비운 정도
     float _alpha, _hold;
     float _cut, _cutHold, _ground;   // 벽을 비운 정도, 캐릭터가 선 바닥의 높이
     bool _bossInFront, _wallInFront;
@@ -70,11 +73,16 @@ public class SeeThroughView : MonoBehaviour
         RenderPipelineManager.beginCameraRendering -= OnCamera;
         _screen?.OpenBoss(false);
         Restore();
+        _bossCut.Apply(false);
         Shader.SetGlobalVector(CutAtId, Vector4.zero);
         Shader.SetGlobalFloat(DarkSkyId, 0f);
     }
 
-    void OnDestroy() => _screen?.Dispose();
+    void OnDestroy()
+    {
+        _screen?.Dispose();
+        _bossCut.Dispose();
+    }
 
     void LateUpdate()
     {
@@ -99,6 +107,9 @@ public class SeeThroughView : MonoBehaviour
         _cutHold = _wallInFront ? holdTime : Mathf.Max(0f, _cutHold - dt);
         _cut = Mathf.MoveTowards(_cut, _cutHold > 0f ? 1f : 0f, dt / Mathf.Max(0.01f, fadeTime));
         _screen.OpenBoss(_orbit.InsideBoss);
+        // 빔을 쏘는 동안은 BeamSkill이 보스를 점무늬로 비쳐 보이게 하므로 자르지 않음
+        _bossOpen = Mathf.MoveTowards(_bossOpen, _orbit.InsideBoss && !BeamSkill.AnyActive ? 1f : 0f, dt / Mathf.Max(0.01f, fadeTime));
+        _bossCut.Draw(_camera, _bossOpen);
         if (_alpha > 0f)
         {
             FindWallsAround();
@@ -118,6 +129,7 @@ public class SeeThroughView : MonoBehaviour
         Shader.SetGlobalFloat(DarkSkyId, dark ? 1f : 0f); // 색 보정(CrayonScreen)이 이 검정을 누렇게 띄우지 않게
         if (dark) _screen.EnqueueSky(camera);
 
+        _bossCut.Apply(camera == _camera); // 처치 실루엣 동안에도 그대로 둠: 벗겨질 때 보스 몸이 갑자기 나타났다 사라지지 않게
         bool show = camera == _camera && _screen != null && _orbit && _orbit.target && !KillSilhouette.Playing;
         // 다른 카메라에는 벽이 원래대로 보이게 카메라마다 정함
         Shader.SetGlobalVector(CutAtId, show ? new Vector4(_cut, _ground + wallFoot, _cutCount, 0f) : Vector4.zero);
@@ -233,7 +245,8 @@ public class SeeThroughView : MonoBehaviour
     /// <summary>모두 원래대로</summary>
     void Restore()
     {
-        _alpha = _hold = _cut = _cutHold = 0f;
+        _alpha = _hold = _cut = _cutHold = _bossOpen = 0f;
+        _bossCut.Off();
         _cutCount = 0;
         foreach (var list in _pillars.Values)
             foreach (var p in list) p.cut = p.hold = 0f;
