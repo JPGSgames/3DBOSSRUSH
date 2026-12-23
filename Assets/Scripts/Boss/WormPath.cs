@@ -56,17 +56,42 @@ public class WormPath
     /// <summary>지금 길의 모양을 저장해 둠 (똬리를 조일 때)</summary>
     public (List<Vector3> points, Vector3 up, float start) Snapshot() => (new List<Vector3>(_points), _ups[0], _start);
 
-    /// <summary>저장한 모양을 center 쪽으로 수평으로 k배 당겨 길을 다시 만듦. 점 간격은 그대로라 길이가 줄어듦</summary>
+    /// <summary>
+    /// 저장한 모양을 center 쪽으로 수평으로 k배 당겨 길을 다시 만듦. 점 간격은 그대로라 길이가 줄어듦.
+    /// 점을 머리 쪽 끝에 맞춰 놓음: 꼬리 쪽에 맞추면 줄어드는 동안 길 끝이 점 간격만큼 앞뒤로 튀어 머리가 떨림
+    /// </summary>
     public void Squeeze((List<Vector3> points, Vector3 up, float start) shape, Vector3 center, float k)
     {
         Vector3 Pull(Vector3 p) => new Vector3(center.x + (p.x - center.x) * k, p.y, center.z + (p.z - center.z) * k);
+        float length = 0f;
+        for (int i = 1; i < shape.points.Count; i++) length += Vector3.Distance(Pull(shape.points[i - 1]), Pull(shape.points[i]));
+
+        int n = Mathf.Max(1, (int)(length / Step));
+        float spare = length - n * Step;   // 점 간격으로 나누고 남은 자투리는 땅속 꼬리 쪽에서 버림
+        _start = shape.start + spare;
         _points.Clear();
         _ups.Clear();
-        _start = shape.start;
-        _points.Add(Pull(shape.points[0]));
-        _ups.Add(shape.up);
-        EndDirection = (Pull(shape.points[1]) - _points[0]).normalized;
-        for (int i = 1; i < shape.points.Count; i++) LineTo(Pull(shape.points[i]));
+        Vector3 last = Pull(shape.points[0]), up = shape.up;
+        EndDirection = (Pull(shape.points[1]) - last).normalized;
+        float walked = 0f;
+        for (int i = 1; i < shape.points.Count; i++)
+        {
+            Vector3 next = Pull(shape.points[i]), d = next - last;
+            float part = d.magnitude;
+            if (part < 1e-5f) continue;
+            d /= part;
+            up = Quaternion.FromToRotation(EndDirection, d) * up;
+            EndDirection = d;
+            for (float at = spare + _points.Count * Step; _points.Count < n && at <= walked + part; at = spare + _points.Count * Step)
+            {
+                _points.Add(last + d * (at - walked));
+                _ups.Add(up);
+            }
+            walked += part;
+            last = next;
+        }
+        _points.Add(last);
+        _ups.Add(up);
     }
 
     public Vector3 Position(float at)
