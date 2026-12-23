@@ -377,7 +377,7 @@ public class GateEntrance : MonoBehaviour
         }
         // 손에 든 카메라처럼 아주 조금 떠 있음
         float n = t * 0.55f;
-        Vector3 shake = (new Vector3(Mathf.PerlinNoise(n, 1.7f) - 0.5f, Mathf.PerlinNoise(n, 5.3f) - 0.5f, 0f) * 0.5f + Kick(t - Slam)) * (1f - swing);
+        Vector3 shake = GameSettings.ScreenShake * (new Vector3(Mathf.PerlinNoise(n, 1.7f) - 0.5f, Mathf.PerlinNoise(n, 5.3f) - 0.5f, 0f) * 0.5f + Kick(t - Slam)) * (1f - swing);
         _cam.transform.SetPositionAndRotation(pos + Vector3.up * (shake.x * -0.012f), Quaternion.LookRotation(look - pos, Vector3.up) * Quaternion.Euler(shake.x, shake.y, shake.z + roll));
         _cam.fieldOfView = fov;
     }

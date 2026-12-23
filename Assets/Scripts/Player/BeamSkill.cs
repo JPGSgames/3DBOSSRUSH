@@ -355,7 +355,7 @@ public class BeamSkill : MonoBehaviour
         if (!on) return;
 
         float k = Mathf.Clamp01(waited / Mathf.Max(0.01f, chargeTime * (1f - guideFrom) + aimTime));
-        float blink = 0.7f + 0.3f * Mathf.Sin(waited * Mathf.Lerp(10f, 30f, k));
+        float blink = GameSettings.ReduceFlash ? 1f : 0.7f + 0.3f * Mathf.Sin(waited * Mathf.Lerp(10f, 30f, k));
         Color color = aimGuideColor;
         color.a *= blink * Mathf.Clamp01(waited / 0.15f);
         Vector3 end = origin + _dir * _length;
@@ -437,7 +437,7 @@ public class BeamSkill : MonoBehaviour
     /// <summary>총구의 빛과, 쏘는 동안 빔을 따라 놓인 빛</summary>
     void UpdateLights(Vector3 origin, float length, float power, bool firing)
     {
-        _light.intensity = Mathf.Lerp(3f, 20f, power) * (_phase == Phase.Fade ? Mathf.Clamp01(power / 0.35f) : 1f);
+        _light.intensity = Mathf.Lerp(3f, 20f, power) * (_phase == Phase.Fade ? Mathf.Clamp01(power / 0.35f) : 1f) * GameSettings.FlashScale;
         for (int i = 0; i < _beamLights.Length; i++)
         {
             float k = (i + 1f) / (_beamLights.Length + 1f);
@@ -525,7 +525,7 @@ public class BeamSkill : MonoBehaviour
         Quaternion rotation = Quaternion.LookRotation(_shotOrigin + _dir * shotLookAhead - position);
 
         _shake = Mathf.MoveTowards(_shake, 0f, dt * Mathf.Max(0.01f, shotShake) * 3f);
-        Vector2 jitter = Random.insideUnitCircle * _shake;
+        Vector2 jitter = Random.insideUnitCircle * (_shake * GameSettings.ScreenShake);
         position += rotation * new Vector3(jitter.x, jitter.y, 0f);
 
         float w = Mathf.SmoothStep(0f, 1f, _camWeight);
@@ -540,7 +540,7 @@ public class BeamSkill : MonoBehaviour
     {
         if (_blastShakeAmount <= 0f) return;
         _blastShakeAmount = Mathf.MoveTowards(_blastShakeAmount, 0f, dt * blastShake / Mathf.Max(0.05f, blastShakeTime));
-        float k = _blastShakeAmount;
+        float k = _blastShakeAmount * GameSettings.ScreenShake;
         var t = _camera.transform;
         t.position += t.rotation * (Random.insideUnitSphere * k);
         t.rotation *= Quaternion.Euler(Random.Range(-1f, 1f) * k * 3f, Random.Range(-1f, 1f) * k * 3f, Random.Range(-1f, 1f) * k * 6f);
@@ -577,7 +577,7 @@ public class BeamSkill : MonoBehaviour
         _blastLight.enabled = t < 1f;
         if (t >= 1f) { _blastTime = -1f; return; }
         _blastLight.range = blastRadius * 5f;
-        _blastLight.intensity = 40f * (1f - t) * (1f - t);
+        _blastLight.intensity = 40f * (1f - t) * (1f - t) * GameSettings.FlashScale;
     }
 
     /// <summary>총구에서 meters만큼 떨어진 곳의 굵기 배율</summary>

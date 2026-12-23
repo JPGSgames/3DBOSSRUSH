@@ -295,7 +295,7 @@ public class ResultScreen : MonoBehaviour
             return;
         }
 
-        float m = _trauma * _trauma, k = _clock * 46f;
+        float m = _trauma * _trauma * GameSettings.ScreenShake, k = _clock * 46f;
         g.Save();
         g.Translate(W * 0.5f + Mathf.Sin(k * 1.7f) * 22f * m, H * 0.5f + Mathf.Sin(k * 2.3f + 1f) * 16f * m);
         g.Rotate(Mathf.Sin(k * 1.1f) * 0.025f * m);
@@ -349,7 +349,7 @@ public class ResultScreen : MonoBehaviour
             DrawTwirl(g, t);
             return;
         }
-        if (ft < 0.06f) // 강조 화면 두 장: 흰 바탕에 검은 카드, 검은 바탕에 빨간 카드
+        if (ft < 0.06f && !GameSettings.ReduceFlash) // 강조 화면 두 장: 흰 바탕에 검은 카드, 검은 바탕에 빨간 카드
         {
             bool first = ft < 0.03f;
             Color32 line = first ? Red : White;
