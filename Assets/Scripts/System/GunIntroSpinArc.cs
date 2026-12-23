@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>
 /// 컷신 전용: 총을 손가락에 걸고 돌리는 가장 빠른 순간에, 총구가 지나간 자리에 흰 초승달 모양의 호(분홍 테두리)를 그립니다.
 /// 총은 그대로 보이고 호만 덧그립니다. 컷신이 애니메이션을 샘플한 뒤 <see cref="Show"/>로 지금 클립 시각을 알려 줍니다.
-/// 시작할 때 클립을 미리 샘플해 총구 · 회전축(방아쇠) 자리를 컷신 모델 기준으로 기억해 둡니다.
+/// 클립을 미리 샘플해 총구 · 회전축(방아쇠) 자리를 컷신 모델 기준으로 기억해 둡니다 (로딩 화면에서 한 번만).
 /// </summary>
 public class GunIntroSpinArc : MonoBehaviour
 {
@@ -22,14 +22,27 @@ public class GunIntroSpinArc : MonoBehaviour
     struct Sample { public Vector3 pivot, tip; public float speed; }
 
     Transform _rig;
-    float _step, _from;                  // 기억한 구간: _from부터 _step 간격
-    readonly List<Sample> _samples = new();
+    const float Step = 1f / (ClipFps * SubSteps);
+    // 기억한 구간: _from부터 Step 간격. 클립을 100번 넘게 재생해 봐야 구해져서 한 번만 구해 둠. 모델 기준이라 모델을 어디에 놓아도 같음
+    static AnimationClip _sampledClip;
+    static float _from;
+    static readonly List<Sample> _samples = new();
     Mesh _mesh;
     Material _material;
     MeshRenderer _renderer;
     readonly List<Vector3> _verts = new();
     readonly List<Color> _colors = new();
     readonly List<int> _tris = new();
+
+    /// <summary>총구가 지나가는 자리를 미리 구해 둠 (로딩 화면)</summary>
+    public static void Warm(GameObject rig, AnimationClip clip)
+    {
+        var cog = FindDeep(rig.transform, "COG");
+        var trigger = FindDeep(rig.transform, "TRIGGER");
+        var revolver = FindDeep(rig.transform, "revolver");
+        var smr = revolver ? revolver.GetComponent<SkinnedMeshRenderer>() : null;
+        if (cog && trigger && smr && smr.sharedMesh) Measure(rig, clip, cog, trigger, smr);
+    }
 
     /// <summary>컷신 모델과 클립으로 준비합니다. 총(COG · TRIGGER 뼈, revolver 메시)을 못 찾으면 null.</summary>
     public static GunIntroSpinArc Create(GameObject rig, AnimationClip clip)
@@ -46,9 +59,13 @@ public class GunIntroSpinArc : MonoBehaviour
         return arc;
     }
 
-    bool Prepare(GameObject rig, AnimationClip clip, Transform cog, Transform trigger, SkinnedMeshRenderer smr)
+    // 빠르게 도는 구간이 없으면 false
+    static bool Measure(GameObject rig, AnimationClip clip, Transform cog, Transform trigger, SkinnedMeshRenderer smr)
     {
-        _rig = rig.transform;
+        if (_sampledClip == clip && _samples.Count > 0) return true;
+        _sampledClip = clip;
+        _samples.Clear();
+        var root = rig.transform;
 
         // 총구: 메시 상자의 여섯 면 가운데 중 방아쇠(회전축)에서 가장 먼 곳 (총열 끝).
         // 총은 COG에 붙은 단단한 물체라 바인드 포즈로 COG 기준 자리를 바로 구함 (메시 읽기 권한 없이)
@@ -79,7 +96,7 @@ public class GunIntroSpinArc : MonoBehaviour
         for (int f = 0; f <= frames; f++)
         {
             clip.SampleAnimation(rig, f / ClipFps);
-            Quaternion q = Quaternion.Inverse(_rig.rotation) * cog.rotation;
+            Quaternion q = Quaternion.Inverse(root.rotation) * cog.rotation;
             if (f > 0 && Quaternion.Angle(prev, q) >= MinSpeed * 0.5f)
             {
                 if (first < 0) first = f - 1;
@@ -89,25 +106,30 @@ public class GunIntroSpinArc : MonoBehaviour
         }
         if (first < 0) return false;
 
-        _step = 1f / (ClipFps * SubSteps);
         _from = Mathf.Max(0f, (first - 2) / ClipFps);
         float to = Mathf.Min(clip.length, (last + 1) / ClipFps);
         Quaternion before = Quaternion.identity;
-        for (float t = _from; t <= to + 1e-4f; t += _step)
+        for (float t = _from; t <= to + 1e-4f; t += Step)
         {
             clip.SampleAnimation(rig, t);
-            Quaternion q = Quaternion.Inverse(_rig.rotation) * cog.rotation;
+            Quaternion q = Quaternion.Inverse(root.rotation) * cog.rotation;
             float speed = _samples.Count > 0 ? Quaternion.Angle(before, q) * SubSteps : 0f;
             before = q;
             _samples.Add(new Sample
             {
-                pivot = _rig.InverseTransformPoint(cog.TransformPoint(pivotCog)),
-                tip = _rig.InverseTransformPoint(cog.TransformPoint(tipCog)),
+                pivot = root.InverseTransformPoint(cog.TransformPoint(pivotCog)),
+                tip = root.InverseTransformPoint(cog.TransformPoint(tipCog)),
                 speed = speed,
             });
         }
         clip.SampleAnimation(rig, 0f);
+        return true;
+    }
 
+    bool Prepare(GameObject rig, AnimationClip clip, Transform cog, Transform trigger, SkinnedMeshRenderer smr)
+    {
+        if (!Measure(rig, clip, cog, trigger, smr)) return false;
+        _rig = rig.transform;
         _mesh = new Mesh { name = "GunIntroSpinArc" };
         _mesh.MarkDynamic();
         gameObject.AddComponent<MeshFilter>().sharedMesh = _mesh;
@@ -124,7 +146,7 @@ public class GunIntroSpinArc : MonoBehaviour
 
     Sample At(float time)
     {
-        float x = (time - _from) / _step;
+        float x = (time - _from) / Step;
         int i = Mathf.Clamp(Mathf.FloorToInt(x), 0, _samples.Count - 1);
         int j = Mathf.Min(i + 1, _samples.Count - 1);
         float u = Mathf.Clamp01(x - i);
@@ -141,7 +163,7 @@ public class GunIntroSpinArc : MonoBehaviour
     public void Show(float time)
     {
         if (_samples.Count < 2 || !_rig) { _renderer.enabled = false; return; }
-        float end = _from + _step * (_samples.Count - 1);
+        float end = _from + Step * (_samples.Count - 1);
         float strength = time < _from || time > end ? 0f : Mathf.InverseLerp(MinSpeed, FullSpeed, At(time).speed);
         if (strength <= 0f) { _renderer.enabled = false; return; }
 
