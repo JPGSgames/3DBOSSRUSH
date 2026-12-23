@@ -1215,6 +1215,8 @@ public partial class WormChase : MonoBehaviour
         _crossings.Clear();
     }
 
+    const float TailLead = 2f; // 가는 꼬리 끝이 남았을 때부터 메워지기 시작함 (m, 몸 크기 배율 1일 때. BodyLength에는 꼬리 뒤의 여유 3 m가 들어 있음)
+
     void UpdateCrossings(float dt)
     {
         for (int i = _crossings.Count - 1; i >= 0; i--)
@@ -1256,7 +1258,7 @@ public partial class WormChase : MonoBehaviour
                 _boss.weight.Shock(_act == Act.Charge ? 0f : coming || c.emerges ? 0.6f : 1f); // 충격이 몸을 타고 지나감
                 c.rubbedAt = _boss.headAt;
             }
-            else if (_boss.headAt - c.at > _boss.BodyLength) // 꼬리까지 지나감
+            else if (_boss.headAt - c.at > _boss.BodyLength - TailLead * S) // 꼬리 끝이 막 지나감
             {
                 _hole.Close(c.ring);
                 _crossings.RemoveAt(i);
