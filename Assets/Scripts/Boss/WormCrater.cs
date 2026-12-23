@@ -21,14 +21,18 @@ public class WormCrater
     static readonly float[] Out = { 0.42f, 0.63f, 0.69f, 0.74f, 0.79f, 0.85f, 0.90f, 0.96f, 1.03f, 1.12f, 1.22f, 1.34f };
     // 입구 바로 안쪽은 완만한 턱: 몸과 입구 사이에 선 C가 낭떠러지 위에 떠 보이지 않게
     static readonly float[] Up = { -7f, -6.2f, -3.2f, -1.3f, -0.62f, -0.2f, 0.36f, 0.62f, 0.54f, 0.32f, 0.12f, -0.14f };
-    static readonly float[] Around = { 0f, 0.62f, 0.95f, 1.35f, 1.9f };  // 바닥 높이를 재는 거리, 둘레 흙의 고리
+    static readonly float[] Around = { 0f, 0.31f, 0.62f, 0.95f, 1.35f, 1.9f };  // 바닥 높이를 재는 거리, 둘레 흙의 고리
     const float Mouth = 0.89f;                                           // 입구의 반지름: 흙이 바닥 위로 올라온 자리
+    static readonly float[] Lid = { 0.31f, 0.62f, Mouth };                // 입구를 덮는 판의 고리 (바닥의 기울기를 따라감)
+    const float LidLift = 0.07f;                                         // 그 판을 바닥보다 띄우는 높이 (m). 잰 자리 사이의 바닥이 0.06 m까지 솟아 있어 그보다 높게
+    const float FallTime = 0.9f;                                         // 옆에 새로 뚫린 구멍으로 떨어지는 바닥판 · 부스러기가 안 보이게 될 때까지 (초)
     const int Turns = 72, GroundTurns = 16;
     const int Plates = 15, Rubble = 24, Pieces = Plates + Rubble, Corners = 5, PieceVertices = Corners * 12;
 
     struct Piece
     {
         public float turn, distance, size, tilt, roll, yaw, lift; // turn: 바퀴(0~1), distance: 배수
+        public float fall; // 옆 구멍으로 떨어지기 시작한 뒤 지난 시간 (음수 = 제자리). 떨어진 조각은 돌아오지 않음
         public bool hidden;
     }
 
@@ -49,18 +53,19 @@ public class WormCrater
     readonly Piece[] _pieces = new Piece[Pieces];
     readonly Vector3[] _shape = new Vector3[Pieces * PieceVertices], _shapeNormals = new Vector3[Pieces * PieceVertices];
     readonly Vector3[] _brokenAt = new Vector3[Pieces * PieceVertices], _brokenNormals = new Vector3[Pieces * PieceVertices];
-    readonly Vector3[] _earthAt = new Vector3[Turns * Out.Length + 1], _lidAt = new Vector3[Turns + 1];
+    readonly Vector3[] _earthAt = new Vector3[Turns * Out.Length + 1], _lidAt = new Vector3[Turns * Lid.Length + 1];
     float _scale, _seed, _age, _from, _shut;    // _age: 뚫린 뒤, _shut: 닫기 시작한 뒤 지난 시간 (음수 = 아직)
-    bool _eyeSet;
+    float _cutBy;                               // 마지막으로 모양을 만들 때 옆 구멍들이 뚫려 있던 정도
+    bool _eyeSet, _falling;
 
     static readonly int CrackId = Shader.PropertyToID("_Crack"), SoilId = Shader.PropertyToID("_Soil"), MouthId = Shader.PropertyToID("_Mouth"), FadeId = Shader.PropertyToID("_Fade");
 
-    /// <summary>뚫려 있어 다른 구멍의 흙을 깎아 내는지</summary>
+    /// <summary>뚫려 있는 정도 (0~1). 겹친 옆 구멍의 흙을 이만큼 깎아 내고, 메워지는 만큼 옆 구멍의 벽이 되살아남</summary>
+    float Depth => !Used || _age < 0f ? 0f : (1f - Square(1f - Mathf.Clamp01(_age / OpenTime))) * (1f - Mathf.SmoothStep(0f, 1f, _shut / SlumpTime));
+    /// <summary>위에 놓인 것이 빠질 만큼 뚫려 있는지</summary>
     bool Hollow => Used && _age >= 0f && _shut < SlumpTime * 0.6f;
     /// <summary>흙이 무너져 내리며 메워지는 중인지</summary>
     public bool Slumping => Used && _shut >= SlumpTime * 0.15f && _shut < SlumpTime;
-    /// <summary>이번 프레임에 뚫리는 중인지 (겹친 구멍이 모양을 다시 맞춤)</summary>
-    public bool Opening => Used && _age >= 0f && _age < OpenTime * 1.5f && _shut < 0f;
 
     public WormCrater(Transform parent, int number, Material earth, Material lid, Material[] broken, Material ground)
     {
@@ -75,7 +80,7 @@ public class WormCrater
         _earth.vertices = _earthAt;
         _earth.triangles = Disc(Out.Length);
         _lid.vertices = _lidAt;
-        _lid.triangles = Disc(1);
+        _lid.triangles = Disc(Lid.Length);
         _broken.vertices = _brokenAt;
         _broken.subMeshCount = 2;
         PieceTriangles(out var top, out var side);
@@ -142,12 +147,12 @@ public class WormCrater
     }
 
     /// <summary>땅이 흔들리며 금이 뻗고 바닥판이 들썩임</summary>
-    public void Tremble(float strength)
+    public void Tremble(float strength, List<WormCrater> all)
     {
         if (_age >= 0f) return;
         Strain = strength;
         _root.SetActive(strength > 0f);
-        Rebuild(null);
+        Rebuild(all);
     }
 
     public void Open(bool atOnce)
@@ -181,12 +186,29 @@ public class WormCrater
         bool moving = _age < SettleTime || _shut >= 0f && (_shut < SlumpTime + CoverTime || _shut > ScarTime);
         _age += dt;
         if (_shut >= 0f && (_shut += dt) > ScarTime + SinkTime) { Free(); return; }
-        if (!moving)
-            foreach (var other in all) moving |= other != this && other.Opening && Near(other);
+        if (_falling)
+            for (int i = 0; i < Pieces; i++) if (_pieces[i].fall >= 0f) _pieces[i].fall += dt;
+        // 겹친 옆 구멍이 뚫리거나 메워지면 이쪽 벽도 따라 바뀜. 천천히 메워지는 동안은 조금씩 모아서 다시 만듦
+        float cut = CutBy(all, out bool changing);
+        moving |= _falling || cut != _cutBy && (!changing || Mathf.Abs(cut - _cutBy) > 0.03f);
         if (moving && dt > 0f) Rebuild(all);
     }
 
-    public bool Near(WormCrater other) => other.Used && (other.Center - Center).sqrMagnitude < Square((other.Radius + Radius) * 1.4f);
+    float CutBy(List<WormCrater> all, out bool changing)
+    {
+        float sum = 0f;
+        changing = false;
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i] == this || !Near(all[i])) continue;
+            float depth = all[i].Depth;
+            changing |= depth > 0f && depth < 1f;
+            sum += depth * (i + 1); // 하나가 닫히는 만큼 다른 하나가 열려도 달라진 것을 앎
+        }
+        return sum;
+    }
+
+    bool Near(WormCrater other) => other.Used && (other.Center - Center).sqrMagnitude < Square((other.Radius + Radius) * 1.4f);
 
     /// <summary>카메라 코앞의 바닥판 · 부스러기를 감춤 (저격 뒤 어깨 너머로 볼 때). reach가 0이면 모두 되돌림</summary>
     public void ClearView(Vector3 eye, float reach, List<WormCrater> all)
@@ -229,6 +251,8 @@ public class WormCrater
         float kick = _age < 0f || _age >= SettleTime ? 0f : Mathf.Sin(_age * 17f) * Mathf.Exp(-_age * 7f) * (1f - _age / SettleTime);
         float slump = Mathf.Max(0f, _shut) / SlumpTime, sink = Mathf.SmoothStep(0f, 1f, (_shut - ScarTime) / SinkTime);
 
+        _cutBy = CutBy(all, out _);
+
         // 흙 (뚫리기 전에는 없음)
         _earthRenderer.enabled = _age >= 0f;
         float unit = _scale / 3f, spread = Mathf.Lerp(0.5f, 1f, open);
@@ -259,16 +283,19 @@ public class WormCrater
         if (_lidRenderer.enabled != hollow) _lidRenderer.enabled = hollow;
         if (hollow)
         {
-            for (int i = 0; i < Turns; i++)
-            {
-                float r = Mouth * _wobble[i] * spread;
-                Vector2 at = Direction((float)i / Turns) * (r * Radius);
-                _lidAt[i] = new Vector3(at.x, FloorAt((float)i / Turns, r) + 0.02f, at.y);
-            }
-            _lidAt[Turns] = Vector3.up * (HighestFloor() + 0.02f);
+            // 바닥에 바짝 붙어야 구멍 둘레나 위에 선 C의 발이 가려지지 않음
+            for (int j = 0, k = 0; j < Lid.Length; j++)
+                for (int i = 0; i < Turns; i++, k++)
+                {
+                    float r = Lid[j] * _wobble[i] * spread;
+                    Vector2 at = Direction((float)i / Turns) * (r * Radius);
+                    _lidAt[k] = new Vector3(at.x, FloorAt((float)i / Turns, r) + LidLift, at.y);
+                }
+            _lidAt[_lidAt.Length - 1] = Vector3.up * (_floor[0, 0] + LidLift);
             Upload(_lid, _lidAt);
         }
 
+        _falling = false;
         for (int i = 0; i < Pieces; i++) PlacePiece(i, open, kick, Mathf.SmoothStep(0f, 1f, slump), sink, unit, all);
         Upload(_broken, _brokenAt);
         _broken.SetNormals(_brokenNormals);
@@ -289,15 +316,16 @@ public class WormCrater
     // 다른 구멍이 이 자리를 뚫고 있으면 그 흙벽까지 깎임 (겹친 흙이 옆 구멍을 덮지 않게)
     float Cut(Vector2 at, float y, List<WormCrater> all)
     {
-        if (all == null) return y;
         foreach (var other in all)
         {
-            if (other == this || !other.Hollow || !Near(other)) continue;
+            if (other == this) continue;
+            float depth = other.Depth;
+            if (depth <= 0f || !Near(other)) continue;
             Vector2 d = at + new Vector2(Center.x - other.Center.x, Center.z - other.Center.z);
             float turn = Mathf.Repeat(Mathf.Atan2(d.x, d.y) / (Mathf.PI * 2f), 1f);
             float r = d.magnitude / (other.Radius * other._wobble[(int)(turn * Turns) % Turns]);
             if (r > 0.88f) continue;
-            y = Mathf.Min(y, other.Center.y - Center.y + Profile(r) * other._scale / 3f);
+            y = Mathf.Min(y, Mathf.Lerp(y, other.Center.y - Center.y + Profile(r) * other._scale / 3f, depth));
         }
         return y;
     }
@@ -319,13 +347,6 @@ public class WormCrater
         int a = (int)x % GroundTurns, b = (a + 1) % GroundTurns;
         x -= (int)x;
         return Mathf.Lerp(Mathf.Lerp(_floor[j - 1, a], _floor[j - 1, b], x), Mathf.Lerp(_floor[j, a], _floor[j, b], x), k);
-    }
-
-    float HighestFloor()
-    {
-        float top = _floor[0, 0];
-        for (int i = 0; i < GroundTurns; i++) top = Mathf.Max(top, _floor[1, i]);
-        return top;
     }
 
     // ───────────────────────── 깨진 바닥 ─────────────────────────
@@ -353,7 +374,15 @@ public class WormCrater
             y += on * unit + p.size * (0.22f - 0.95f * (1f - open) - 0.2f * slump - 1.1f * sink);
             turn *= Quaternion.Euler(p.tilt, p.yaw, p.roll);
         }
-        bool gone = p.hidden || plate == false && _age < 0f || Cut(at, 0f, all) < -0.3f;
+        // 놓인 자리가 옆 구멍에 뚫리면 갑자기 없어지지 않고 그 안으로 기울며 떨어짐
+        if (p.fall < 0f && Cut(at, 0f, all) < -0.3f) p.fall = _age < 0f ? FallTime : 0f; // 솟기 전이면 처음부터 없음
+        if (p.fall >= 0f && p.fall < FallTime)
+        {
+            _falling = true;
+            y -= 17f * p.fall * p.fall;
+            turn *= Quaternion.Euler(p.fall * Mathf.Lerp(-30f, 45f, p.turn), 0f, p.fall * p.roll * 4f);
+        }
+        bool gone = p.hidden || !plate && _age < 0f || p.fall >= FallTime;
         for (int k = i * PieceVertices, end = k + PieceVertices; k < end; k++)
         {
             _brokenAt[k] = gone ? new Vector3(at.x, y - 1f, at.y) : turn * _shape[k] + new Vector3(at.x, y, at.y);
@@ -373,7 +402,7 @@ public class WormCrater
         {
             float share = shares[i] / sum, hinge = Rand(1.08f, 1.38f), inner = Mathf.Min(hinge - 0.14f, Rand(0.88f, 1.06f));
             ref var p = ref _pieces[i];
-            p = new Piece { turn = turn + share * 0.5f, distance = hinge, tilt = Rand(5f, 19f), roll = Rand(-13f, 13f), yaw = Rand(-14f, 14f), lift = Rand(-0.08f, 0.16f) };
+            p = new Piece { turn = turn + share * 0.5f, distance = hinge, tilt = Rand(5f, 19f), roll = Rand(-13f, 13f), yaw = Rand(-14f, 14f), lift = Rand(-0.08f, 0.16f), fall = -1f };
             if (i % 5 == 2) p.tilt = Rand(22f, 38f);           // 몇 장은 크게 들리고
             if (i % 5 == 4)                                     // 몇 장은 떨어져 나와 바깥에 누움
             {
@@ -396,7 +425,7 @@ public class WormCrater
         for (int i = Plates; i < Pieces; i++)
         {
             float small = Square(Rand(0f, 1f)), size = Mathf.Lerp(0.22f, 0.95f, small) * unit;
-            _pieces[i] = new Piece { turn = Rand(0f, 1f), distance = Mathf.Lerp(0.93f, 1.75f, Square(Rand(0f, 1f)) * (1f - small * 0.5f)), size = size, tilt = Rand(-28f, 28f), roll = Rand(-28f, 28f), yaw = Rand(0f, 360f) };
+            _pieces[i] = new Piece { turn = Rand(0f, 1f), distance = Mathf.Lerp(0.93f, 1.75f, Square(Rand(0f, 1f)) * (1f - small * 0.5f)), size = size, tilt = Rand(-28f, 28f), roll = Rand(-28f, 28f), yaw = Rand(0f, 360f), fall = -1f };
             for (int k = 0; k < Corners; k++) top[k] = Direction((k + Rand(-0.28f, 0.28f)) / Corners) * (size * Rand(0.4f, 0.62f));
             MakePiece(i, top, size * Rand(0.4f, 0.75f), 0.5f);
         }
