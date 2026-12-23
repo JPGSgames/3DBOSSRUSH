@@ -585,7 +585,7 @@ public class SniperSkill : MonoBehaviour
         Quaternion aim = Quaternion.Euler(_orbit.pitch, _orbit.yaw, 0f);
         Vector3 pivot = _orbit.Pivot, arm = aim * afterShotOffset;
         float open = Clear(pivot, arm, false), body = Clear(pivot, arm, true);
-        // 보스 몸이 어깨 뒤에 있으면 그 앞으로 다가섬 (몸속에 들어가면 화면이 검게 덮임). C에게 너무 붙게 되면 그대로 둠
+        // 보스 몸이 어깨 뒤에 있으면 그 앞으로 다가섬 (몸속에 들어가면 안쪽만 보임). C에게 너무 붙게 되면 그대로 둠
         float want = body < open && body * arm.magnitude > 1.1f ? body : open;
         _armOpen = r <= 0f ? want : Mathf.Lerp(want, _armOpen, Mathf.Exp(-12f * Time.unscaledDeltaTime));
         arm *= Mathf.Min(_armOpen, open);

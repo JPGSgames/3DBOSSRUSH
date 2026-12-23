@@ -181,6 +181,7 @@ public class AcidFx : MonoBehaviour
         _renderer.sharedMaterial = _material;
         _renderer.shadowCastingMode = ShadowCastingMode.Off;
         _renderer.receiveShadows = false;
+        SeeThroughScreen.MarkAttack(_renderer);
         _renderer.enabled = false;
     }
 
