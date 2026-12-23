@@ -109,9 +109,33 @@ public class SniperSkill : MonoBehaviour
     /// <summary>쏘려고 팔을 들어야 함 (PlayerGun이 우클릭 조준처럼 팔을 듦)</summary>
     public static bool RaiseArm => Current != null && Current._raise;
 
+    /// <summary>오른쪽 아래 탄 표시(SniperChamber)가 그릴 지금 모습. 시간은 모두 실제 초</summary>
+    public struct HudLook
+    {
+        public float open;      // 0 = 리볼버, 1 = 다 펼쳐진 저격총
+        public int notches;     // 조준하며 감긴 실린더 칸 (0~6)
+        public float ready;     // 격발 준비가 된 뒤 지난 시간. 준비 전이면 음수
+        public float shot;      // 쏜 뒤(순간 멈춤이 풀린 뒤) 지난 시간. 아직 안 쐈으면 음수
+    }
+
+    /// <summary>저격총이 나와 있으면 true</summary>
+    public static bool TryGetHudLook(out HudLook look)
+    {
+        look = default;
+        var s = Current;
+        if (!Holding) return false;
+        look.open = s._state == State.Unfold ? Mathf.Clamp01(s._stateTime / Mathf.Max(0.01f, s.unfoldTime))
+            : s._state == State.Fold ? 1f - Mathf.Clamp01(s._stateTime / Mathf.Max(0.01f, s.foldTime)) : 1f;
+        look.notches = s._spent ? Notches.Length : s._scoped ? s._notch : 0;
+        look.ready = s._ready || s._spent ? Time.unscaledTime - s._readyAt : -1f;
+        look.shot = s._spent && s.Released >= 0f ? s.Released : -1f;
+        return true;
+    }
+
     State _state;
     float _stateTime;       // 지금 상태에서 지난 실제 시간
     bool _scoped, _scopeLatch, _ready, _raise;
+    bool _spent;            // 이번에 꺼낸 저격총의 한 발을 쐈음
     float _scopeTime, _readyAt = -10f, _shotAt = -10f;
     float _releaseAt = -10f;    // 멈춤(시안 1)이 풀리는 때. 멈춤이 없으면 _shotAt과 같음
     float _duck = 1f;           // 지금 다른 소리 크기 (시안 3)
@@ -219,7 +243,7 @@ public class SniperSkill : MonoBehaviour
         if (_paint) _paint.Clear();
         _rig.SetActive(true);
         Sample(0f);
-        _scopeLatch = _ready = false;
+        _scopeLatch = _ready = _spent = false;
         SetState(State.Unfold);
         Sfx.Play("Sniper_Unfold");
         return true;
@@ -320,6 +344,8 @@ public class SniperSkill : MonoBehaviour
         if (_sniperMuzzle == null) _sniperMuzzle = _gun.Muzzle;
         _rig.SetActive(false);
         _paint = SniperPaintFx.Get();
+        _ = UiTheme.CylinderBody(_gun.magazineSize);   // 탄 표시(SniperChamber)의 그림도 미리
+        _ = UiTheme.WideDisc;
         return true;
     }
 
@@ -689,6 +715,7 @@ public class SniperSkill : MonoBehaviour
         _shotAt = Time.unscaledTime;
         _releaseAt = _shotAt + (draftFreeze ? Mathf.Max(0f, freezeTime) : 0f);
         ExitScope();
+        _spent = true;
         if (_releaseAt > _shotAt) Sfx.Frozen = true;   // 시안 1: 멈춘 동안 소리도 멈춤
 
         FindRubble();
