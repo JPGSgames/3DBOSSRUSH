@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class GameMenu : MonoBehaviour
 {
-    enum Screen_ { Main, Cutscene, Playing, Pause, Result }
+    enum Screen_ { Main, Cutscene, Playing, Pause, Result, Guide }
     enum SlotMode { None, Save, Load }
 
     /// <summary>메뉴가 열려 있으면 게임 조작을 막습니다.</summary>
@@ -25,6 +25,9 @@ public class GameMenu : MonoBehaviour
     bool _focusTitle;        // 이름 칸을 막 열었음: 바로 글자를 칠 수 있게 입력 칸을 고름
     float _restartAskedAt = -10f; // 일시정지의 "다시 시작"을 한 번 누른 때 (잠깐 안에 한 번 더 누르면 처음부터)
     const float RestartConfirmTime = 3f;
+    bool _guide;             // 일시정지에서 "게임 방법"을 연 상태
+    float _guideAt;          // 싸우기 전 안내가 뜬 때 (연출을 건너뛰려고 누른 키로 바로 닫히지 않게)
+    const float GuideKeyWait = 0.8f;
     const string SaveTitleControl = "saveTitle", AutoSaveNameControl = "autoSaveName";
     readonly string[] _slotStates = new string[SaveSystem.ManualSlotCount + 1];
     readonly string[] _slotTitles = new string[SaveSystem.ManualSlotCount + 1];
@@ -133,6 +136,7 @@ public class GameMenu : MonoBehaviour
         _slotMode = SlotMode.None;
         _pickedSlot = -1;
         _restartAskedAt = -10f;
+        _guide = false;
         GUIUtility.keyboardControl = 0; // 닫힌 화면의 글자 칸에 입력이 남지 않게
         RenderBudget.HideWorld(MainCamera, screen == Screen_.Main);
         if (screen == Screen_.Main) _cylinder.Show();
@@ -158,6 +162,20 @@ public class GameMenu : MonoBehaviour
         UpdateMusic();
         if (_loading.Showing) return;
         if (_screen == Screen_.Cutscene) return; // 컷신 중 입력(건너뛰기)은 GateEntrance · GunIntroCutscene · BossEntrance가 처리
+        if (_screen == Screen_.Guide)
+        {
+            // Space · ESC는 받지 않음: 연출을 건너뛰려고 연달아 누르던 키라서 안내를 못 보고 지나치게 됨
+            var keys = Keyboard.current;
+            if (keys != null && Time.unscaledTime - _guideAt > GuideKeyWait
+                && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame))
+                CloseGuide();
+            return;
+        }
+        if (_guide && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            _guide = false; // 맨 위에 보이는 "게임 방법"부터 닫음 (뒤에 열려 있던 화면은 그대로)
+            return;
+        }
 
         if (_screen == Screen_.Playing && _vitals.IsDead)
         {
@@ -230,7 +248,7 @@ public class GameMenu : MonoBehaviour
             return;
         }
         bool band = cutscene ? BossEntrance.Clock >= BossEntrance.RoarEnd : !boss.stunned; // 기절한 동안은 드럼과 베이스만
-        _music.Want(boss.music, boss.musicBar, band, band && boss.InDanger, _screen == Screen_.Pause ? PauseMusic : 1f);
+        _music.Want(boss.music, boss.musicBar, band, band && boss.InDanger, _screen == Screen_.Pause || _screen == Screen_.Guide ? PauseMusic : 1f);
     }
 
     /// <summary>메인메뉴의 설정 · 불러오기 판을 닫음. 탄이 약실에서 다시 빠져나옴</summary>
@@ -247,7 +265,8 @@ public class GameMenu : MonoBehaviour
 
     void OnApplicationQuit()
     {
-        if (_screen != Screen_.Main && _screen != Screen_.Result && GameSettings.AutoSave && !_vitals.IsDead && !BossTarget.AllDefeated) AutoSaveNow();
+        // 싸우기 전 안내(Guide)에서는 아직 진행한 것이 없으므로 저장하지 않음
+        if (_screen != Screen_.Main && _screen != Screen_.Result && _screen != Screen_.Guide && GameSettings.AutoSave && !_vitals.IsDead && !BossTarget.AllDefeated) AutoSaveNow();
         GameSettings.Save();
     }
 
@@ -451,8 +470,27 @@ public class GameMenu : MonoBehaviour
     {
         SetScreen(Screen_.Cutscene);
         FaceBoss(worm); // 연출이 끝나면 이 시점에서 시작
-        if (BossEntrance.Play(MainCamera, _player.transform, worm, StartPlaying)) Time.timeScale = 1f; // 돌 · 먼지가 움직이게
-        else StartPlaying();
+        if (BossEntrance.Play(MainCamera, _player.transform, worm, AfterEntrance)) Time.timeScale = 1f; // 돌 · 먼지가 움직이게
+        else AfterEntrance();
+    }
+
+    /// <summary>등장 연출 뒤: 처음 한 번은 싸우기 전에 게임 방법을 보여 줌 (게임은 멈춰 있음)</summary>
+    void AfterEntrance()
+    {
+        if (BeginnerGuide.Seen)
+        {
+            StartPlaying();
+            return;
+        }
+        SetScreen(Screen_.Guide);
+        _guideAt = Time.unscaledTime;
+        if (_camera) _camera.SnapToTarget();
+    }
+
+    void CloseGuide()
+    {
+        BeginnerGuide.Seen = true;
+        StartPlaying();
     }
 
     void StartPlaying()
@@ -656,8 +694,35 @@ public class GameMenu : MonoBehaviour
         return clicked;
     }
 
+    /// <summary>게임 방법: 싸우기 전에 처음 한 번(시작하기), 그 뒤에는 일시정지에서(뒤로)</summary>
+    void DrawGuide(float w, float h)
+    {
+        bool first = _screen == Screen_.Guide;
+        GUILayout.BeginArea(TitledPanel(w, h, "게임 방법", 1040, BeginnerGuide.Height + (first ? 160f : 130f), PaperCanvas.Suit.Spade, UiTheme.Crimson));
+        BeginnerGuide.Draw(GUILayoutUtility.GetRect(S(100f), S(BeginnerGuide.Height), GUILayout.ExpandWidth(true), GUILayout.Height(S(BeginnerGuide.Height))), _s);
+        GUILayout.FlexibleSpace();
+        if (first)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+            bool start = Button("시작하기 (Enter)", 52f, UiTheme.ButtonKind.Primary, 260f);
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+            Rect note = GUILayoutUtility.GetRect(S(100f), S(24f), GUILayout.ExpandWidth(true), GUILayout.Height(S(24f)));
+            UiTheme.Label(note, "ESC를 누르면 나오는 일시정지 메뉴의 \"게임 방법\"에서 다시 볼 수 있습니다", UiTheme.Style(UiTheme.Face.Bold, S(14f), TextAnchor.MiddleCenter), UiTheme.CardSub, 0f);
+            if (start) CloseGuide();
+        }
+        else if (BackButton()) _guide = false;
+        GUILayout.EndArea();
+    }
+
     void DrawPause(float w, float h)
     {
+        if (_guide || _screen == Screen_.Guide)
+        {
+            DrawGuide(w, h);
+            return;
+        }
         if (_slotMode != SlotMode.None)
         {
             GUILayout.BeginArea(TitledPanel(w, h, "일시정지", 560, SlotPanelHeight(), PaperCanvas.Suit.Spade, UiTheme.Crimson));
@@ -700,6 +765,7 @@ public class GameMenu : MonoBehaviour
         GUI.enabled = SaveSystem.HasAny;
         if (Button("불러오기", 52f)) OpenSlots(SlotMode.Load);
         GUI.enabled = true;
+        if (Button("게임 방법", 52f)) _guide = true;
 
         GUILayout.Space(S(8f));
         Divider();
