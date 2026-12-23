@@ -92,7 +92,7 @@ public class HurtStrokes : MonoBehaviour
     {
         if (!GameMenu.IsOpen && _age < Life) _age += Time.deltaTime;
         var camera = Camera.main;
-        bool shown = _age < Life && camera && !GameMenu.IsOpen && !BeamCutscene.Playing;
+        bool shown = _age < Life && camera && !GameMenu.IsOpen;
         _renderer.enabled = shown;
         if (!shown) return;
 

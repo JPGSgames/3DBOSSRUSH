@@ -4,11 +4,12 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Q: 총구에서 마른 붓 가닥이 꼬인 빔을 쏩니다.
-/// 1) 모으기: 총구로 붓결이 감겨 들어감 (컷인 BeamCutscene이 화면을 덮음)
-/// 2) 조준: 닿을 곳까지 점선. 왼쪽 클릭이나 시간이 지나면 쏨
+/// 1) 모으기: 총구로 붓결이 감겨 들어감. 총을 겨누면 닿을 곳까지 점선이 나옴
+/// 2) 조준: 다 모은 채 겨눔. 왼쪽 클릭이나 시간이 지나면 쏨
 /// 3) 뻗기 · 유지: 겨눈 곳(화면 가운데)을 따라가며, 벽 · 보스에 닿으면 거기서 멈춤
 /// 4) 사라지기: 가늘어지며 사라지고, 빔 끝에서 폭발 + 화면 흔들림
 /// 빔과 폭발의 모양은 SkillPaint가 그립니다 (시안 B, 2026-12-23 사용자 선택). 쏘는 순간의 흑백 화면과 집중선은 사용자 주문으로 뺐습니다.
+/// 컷신은 없고(2026-12-23 사용자 주문), 그동안 C의 동작은 BeamPose가 맡습니다.
 /// 플레이가 시작되면 플레이어에 자동으로 붙어 씬은 고치지 않습니다. 수치는 모두 임시 값입니다.
 /// </summary>
 [DefaultExecutionOrder(120)] // 팔 · 의상이 자리를 잡은 뒤의 총구 위치에서 그림
@@ -18,13 +19,8 @@ public class BeamSkill : MonoBehaviour
     public Key key = Key.Q;
     [Tooltip("켜면 이 스크립트가 직접 키를 받음. 랜덤 스킬(RandomSkill)이 붙으면 꺼지고 거기서 시작시킴")]
     public bool useOwnKey = true;
-    [Tooltip("빛 구슬을 모으는 시간 (블렌드 1~36프레임)")]
-    public float chargeTime = 35f / 24f;
-    [Tooltip("컷인(BeamCutscene.play)을 켰을 때 모으는 시간 배율. 1보다 크면 컷인이 그만큼 느려짐 (임시 값)")]
-    public float cutInSlow = 1.3f;
-    /// <summary>실제로 모으는 시간 (컷인을 켜면 조금 길어짐)</summary>
-    public float ChargeDuration => chargeTime * (_cutIn && _cutIn.play ? Mathf.Max(0.1f, cutInSlow) : 1f);
-    BeamCutscene _cutIn;
+    [Tooltip("모으는 시간. 이동안에도 화면이 보이고 겨눌 수 있음")]
+    public float chargeTime = 1.2f;
     [Tooltip("빔이 뻗어 나가는 시간 (블렌드 36~41프레임)")]
     public float extendTime = 3f / 24f;
     [Tooltip("빔이 다 뻗은 뒤 유지되는 시간")]
@@ -36,10 +32,11 @@ public class BeamSkill : MonoBehaviour
     [Tooltip("끝난 뒤 다시 쓸 수 있을 때까지")]
     public float cooldown = 0.5f;
 
-    // 컷인이 화면을 덮는 동안 보스가 움직여서, 컷인이 끝나자마자 나가는 빔은 맞히기 어려웠음 (플레이 의견)
     [Header("조준 (임시 값)")]
-    [Tooltip("다 모은 뒤(컷인이 끝나고 원래 화면으로 돌아온 뒤) 쏘기 전에 조준하는 시간 (초). 0이면 예전처럼 바로 쏨")]
-    public float aimTime = 1.2f;
+    [Tooltip("다 모은 뒤 쏘기 전에 기다리며 조준하는 시간 (초). 0이면 바로 쏨")]
+    public float aimTime = 0.8f;
+    [Tooltip("모으는 시간 중 점선이 나오기 시작하는 지점 (0~1): 총을 앞으로 겨눈 뒤")]
+    [Range(0f, 1f)] public float guideFrom = 0.55f;
     [Tooltip("조준하는 동안 왼쪽 클릭하면 기다리지 않고 바로 쏨")]
     public bool clickToFire = true;
     [Tooltip("조준하는 동안 총구에서 빔이 닿을 곳까지 점선을 긋고, 닿을 자리에 표시를 둠 (쏠 때가 다가올수록 빨리 깜빡이며 조여듦)")]
@@ -107,10 +104,12 @@ public class BeamSkill : MonoBehaviour
     enum Phase { Idle, Charge, Aim, Extend, Hold, Fade }
 
     public bool Active => _phase != Phase.Idle;
-    /// <summary>빛 구슬을 모으는 중 (컷신이 읽음)</summary>
-    public bool Charging => _phase == Phase.Charge;
-    /// <summary>모으기 진행 0~1</summary>
-    public float ChargeProgress => _phase == Phase.Charge ? Mathf.Clamp01(_phaseTime / Mathf.Max(0.01f, ChargeDuration)) : 1f;
+    /// <summary>모으기 진행 0~1 (동작이 읽음)</summary>
+    public float ChargeProgress => _phase == Phase.Charge ? Mathf.Clamp01(_phaseTime / Mathf.Max(0.01f, chargeTime)) : 1f;
+    /// <summary>다 모은 뒤 조준 진행 0~1</summary>
+    public float AimProgress => _phase == Phase.Aim ? Mathf.Clamp01(_phaseTime / Mathf.Max(0.01f, aimTime)) : _phase == Phase.Charge ? 0f : 1f;
+    /// <summary>빔이 나가기 시작한 뒤 지난 시간 (초). 쏘는 중이 아니면 -1</summary>
+    public float FireTime => _phase switch { Phase.Extend => _phaseTime, Phase.Hold => extendTime + _phaseTime, Phase.Fade => extendTime + holdTime + _phaseTime, _ => -1f };
     public Vector3 MuzzlePosition => Origin();
     public Vector3 BeamDirection => _dir;
     public Transform EffectRoot => _root;
@@ -157,8 +156,8 @@ public class BeamSkill : MonoBehaviour
         foreach (var t in GetComponentsInChildren<Transform>(true))
             if (t.name == "Muzzle") { _muzzle = t; break; }
         Build();
-        if (!TryGetComponent(out _cutIn)) _cutIn = gameObject.AddComponent<BeamCutscene>(); // 모으는 동안 컷신
-        if (!TryGetComponent(out TempleShotPose _)) gameObject.AddComponent<TempleShotPose>(); // 컷인 동안 총을 관자놀이에
+        var anim = GetComponentInChildren<CCharacterAnim>();
+        if (anim && !anim.TryGetComponent(out BeamPose _)) anim.gameObject.AddComponent<BeamPose>(); // 빔 전용 동작
     }
 
     void OnDisable()
@@ -172,7 +171,6 @@ public class BeamSkill : MonoBehaviour
         _phase = Phase.Idle;
         _camWeight = 0f;
         LockInput(false);
-        if (_cutIn) _cutIn.Stop(); // 메뉴가 열려 있으면 컷신이 스스로 끝나지 못하므로 바로 끊음
         SkillPaint.BeamEnd();
         _blastTime = -1f;
         _blastShakeAmount = 0f;
@@ -294,8 +292,8 @@ public class BeamSkill : MonoBehaviour
         if (_phase != Phase.Idle)
         {
             _phaseTime += dt;
-            // 다 모으면 컷인이 끝나고 조준 단계로. 조준 시간이 지나거나 왼쪽 클릭하면 쏨
-            if (_phase == Phase.Charge && _phaseTime >= ChargeDuration) Next(aimTime > 0f ? Phase.Aim : Phase.Extend);
+            // 다 모으면 조준 단계로. 조준 시간이 지나거나 왼쪽 클릭하면 쏨
+            if (_phase == Phase.Charge && _phaseTime >= chargeTime) Next(aimTime > 0f ? Phase.Aim : Phase.Extend);
             else if (_phase == Phase.Aim && (_phaseTime >= aimTime || FirePressed())) Next(Phase.Extend);
             else if (_phase == Phase.Extend && _phaseTime >= extendTime) Next(Phase.Hold);
             else if (_phase == Phase.Hold && _phaseTime >= holdTime) Next(Phase.Fade);
@@ -347,18 +345,19 @@ public class BeamSkill : MonoBehaviour
         return line;
     }
 
-    /// <summary>조준 단계에서만: 빔이 나갈 길을 점선으로, 닿을 자리를 표시. 쏠 때가 다가올수록 빨리 깜빡이고 표시가 조여듦</summary>
+    /// <summary>총을 겨눈 뒤부터 쏘기 전까지: 빔이 나갈 길을 점선으로, 닿을 자리를 표시. 쏠 때가 다가올수록 빨리 깜빡이고 표시가 조여듦</summary>
     void UpdateAimGuide(Vector3 origin)
     {
-        bool on = aimGuide && _phase == Phase.Aim && _guide && _guideMark;
+        float waited = _phase == Phase.Charge ? _phaseTime - chargeTime * guideFrom : _phase == Phase.Aim ? chargeTime * (1f - guideFrom) + _phaseTime : -1f;
+        bool on = aimGuide && waited >= 0f && _guide && _guideMark;
         if (_guide) _guide.gameObject.SetActive(on);
         if (_guideMark) _guideMark.gameObject.SetActive(on);
         if (!on) return;
 
-        float k = Mathf.Clamp01(_phaseTime / Mathf.Max(0.01f, aimTime));
-        float blink = 0.7f + 0.3f * Mathf.Sin(_phaseTime * Mathf.Lerp(10f, 30f, k));
+        float k = Mathf.Clamp01(waited / Mathf.Max(0.01f, chargeTime * (1f - guideFrom) + aimTime));
+        float blink = 0.7f + 0.3f * Mathf.Sin(waited * Mathf.Lerp(10f, 30f, k));
         Color color = aimGuideColor;
-        color.a *= blink;
+        color.a *= blink * Mathf.Clamp01(waited / 0.15f);
         Vector3 end = origin + _dir * _length;
 
         _guide.SetPosition(0, origin + _dir * Mathf.Min(chargeRadius, _length * 0.5f)); // 총구에 감기는 붓결 바깥에서 시작
@@ -406,12 +405,12 @@ public class BeamSkill : MonoBehaviour
         _length = CastLength(origin, _dir, out _hasHit, out _hitCollider);
 
         bool waiting = _phase == Phase.Charge || _phase == Phase.Aim;
-        float chargeSpan = ChargeDuration + extendTime;
+        float chargeSpan = chargeTime + extendTime;
         _charged = _phase switch
         {
             Phase.Charge => _phaseTime / chargeSpan,
-            Phase.Aim => ChargeDuration / chargeSpan,   // 다 모은 채로 기다림
-            Phase.Extend => (ChargeDuration + _phaseTime) / chargeSpan,
+            Phase.Aim => chargeTime / chargeSpan,   // 다 모은 채로 기다림
+            Phase.Extend => (chargeTime + _phaseTime) / chargeSpan,
             _ => 1f,
         };
         float grow = _phase switch

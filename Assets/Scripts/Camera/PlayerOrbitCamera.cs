@@ -71,7 +71,9 @@ public class PlayerOrbitCamera : MonoBehaviour
     [Tooltip("카메라 거리 배율")]
     public float beamDistanceScale = 1.6f;
     [Tooltip("카메라가 더 올라가는 높이 (m)")]
-    public float beamHeight = 1.6f;
+    public float beamHeight = 0.7f;
+    [Tooltip("카메라가 오른쪽으로 비켜서는 거리 (m). C가 화면 왼쪽에 서서 빔을 쏘는 동작과 보스가 함께 보임")]
+    public float beamSide = 1.15f;
     [Tooltip("빠지고 돌아오는 데 걸리는 시간 (초)")]
     public float beamViewTime = 0.35f;
     /// <summary>빔을 쏘는 중 (BeamSkill이 켬): 카메라를 위 · 뒤로 뺌</summary>
@@ -212,7 +214,7 @@ public class PlayerOrbitCamera : MonoBehaviour
 
         _beam = playing ? Mathf.MoveTowards(_beam, beamView ? 1f : 0f, Time.deltaTime / Mathf.Max(0.01f, beamViewTime)) : 0f;
         float beamK = Mathf.SmoothStep(0f, 1f, _beam);
-        Vector3 basePivot = target.position + targetOffset + Vector3.up * (beamHeight * beamK);
+        Vector3 basePivot = target.position + targetOffset + Vector3.up * (beamHeight * beamK) + BeamSide(beamK);
 
         if (playing && !inputLocked) AutoFollow(Time.deltaTime);
         pitch = Mathf.Clamp(pitch, lowestPitch, highestPitch);
@@ -252,6 +254,22 @@ public class PlayerOrbitCamera : MonoBehaviour
             UpdateInsideBoss();
         }
         else ApplyTransform(GetCollisionDistance(FreeDistance(baseDistance, _currentPitch)));
+    }
+
+    /// <summary>빔을 쏘는 동안 카메라의 중심을 오른쪽으로 옮김. 벽이 있으면 그 앞까지만 (보스는 벽으로 치지 않음)</summary>
+    Vector3 BeamSide(float amount)
+    {
+        if (amount <= 0f || beamSide == 0f) return Vector3.zero;
+        Vector3 right = Quaternion.Euler(0f, _currentYaw, 0f) * Vector3.right * Mathf.Sign(beamSide);
+        float room = Mathf.Abs(beamSide) * amount;
+        int count = Physics.SphereCastNonAlloc(target.position + targetOffset, collisionRadius, right, _hits, room, obstacleMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            var h = _hits[i];
+            if (h.transform.IsChildOf(target) || h.collider.GetComponentInParent<BossTarget>()) continue;
+            room = Mathf.Min(room, h.distance);
+        }
+        return right * room;
     }
 
     // ───────────────────────── Free camera (야숨 느낌) ─────────────────────────

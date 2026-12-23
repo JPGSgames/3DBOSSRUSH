@@ -334,7 +334,7 @@ public class PlayerVitals : MonoBehaviour
 
     void OnGUI()
     {
-        if (GameMenu.IsOpen || BeamCutscene.Playing || KillSilhouette.Playing || Event.current.type != EventType.Repaint) return;
+        if (GameMenu.IsOpen || KillSilhouette.Playing || Event.current.type != EventType.Repaint) return;
         float scale = Screen.height / 720f;
 
         // 쓰러지면 화면 가장자리가 붉은 채로 남음 (맞을 때의 붓질은 HurtStrokes)
