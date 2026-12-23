@@ -108,3 +108,17 @@
 |---|---|
 | card-place · card-slide · card-shove · card-fan-1 · cards-pack-open · cards-pack-take-out-1 | https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips |
 | chip-lay-1 · dice-shake-1 (저격 조준 소리 `Sniper_Notch`) | https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips |
+
+## 배경 음악 (Karoryfer Samples · dsmolken · VSCO 2)
+
+모두 GitHub 저장소에 CC0-1.0으로 표시되어 있습니다(2026-12-23 확인). `Resources/Music`의 곡은 이 녹음을 한 음씩 배치해 새로 쓴 곡입니다. 녹음은 용량이 커서 저장소에 넣지 않았습니다.
+
+| 곡 | 원본 녹음 | 페이지 |
+|---|---|---|
+| `Lobby` 기타 | Black And Green Guitars의 초록 그레치 기타 (`green/stac`, `green/ord`) | https://github.com/sfzinstruments/karoryfer.black-and-green-guitars |
+| `Lobby` 박자 (킥 · 하이햇) | Big Rusty Drums (`kick_24`, `hihat_14`) | https://github.com/sfzinstruments/karoryfer.big-rusty-drums |
+| `Lobby` 박자 (브러시 스네어) | Swirly Drums (`snare_dig`) | https://github.com/sfzinstruments/karoryfer.swirly-drums |
+| `Worm_Band` 기타 | Black And Green Guitars의 그레치 · 호프너 기타 (`green`과 `black`의 `ord` · `stac`) | https://github.com/sfzinstruments/karoryfer.black-and-green-guitars |
+| `Worm_Rhythm` 드럼, `Worm_Rush` 라이드 종 | Big Rusty Drums (킥 · 스네어 · 탐 · 하이햇 · 라이드 · 크래시) | https://github.com/sfzinstruments/karoryfer.big-rusty-drums |
+| `Worm_Rhythm` 베이스 | dsmolken Double Bass (`pizz`) | https://github.com/sfzinstruments/dsmolken.double-bass |
+| `Worm_Rush` 바이올린 · 탬버린 | VSCO 2 Community Edition (`Violin Section/Spic`, `Percussion/Tamb1`) | https://github.com/sgossner/VSCO-2-CE |

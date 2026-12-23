@@ -1119,6 +1119,7 @@ public class WormChase : MonoBehaviour
                     c.warned = true;
                     float seconds = left / Mathf.Max(1f, _speed * dt / Mathf.Max(1e-4f, Time.deltaTime));
                     Sfx.At("Boss_Warn", c.point, 1f, Mathf.Clamp(1.25f / Mathf.Max(0.1f, seconds), 0.75f, 1.35f));
+                    MusicPlayer.Dip(1.2f);
                 }
                 const float rumbleLead = 16f;
                 if (coming && left < rumbleLead) // 나오기 전에 그 자리가 흔들려 피할 틈을 줌
