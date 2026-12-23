@@ -307,6 +307,7 @@ public class GameMenu : MonoBehaviour
         _autoSaveTimer = 0f;
         _winScaled = _winUnscaled = 0f;
         RunStats.Reset();   // 결과 화면의 기록은 새 게임 · 다시 도전 · 불러오기 때마다 처음부터
+        DamagePopup.Clear();   // 떠 있던 피해 숫자도 지움
         _result.Hide();
     }
 

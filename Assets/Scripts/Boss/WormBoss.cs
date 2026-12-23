@@ -470,6 +470,7 @@ public class WormBoss : MonoBehaviour
         else if (_stunGauge >= StunThreshold && _points[0].y > Ground + bodyRadius + stunRise) Stun(dt);
         Target.stunShare = StunShare;
         Target.stunned = Stunned;
+        Target.stunLeft = _stunLeft;
     }
 
     /// <summary>힘이 빠져 쓰러짐: 땅 위에 나와 있던 몸만 털썩 넘어지고, 땅속 몸은 구멍에 박힌 채 둠 (WormChase가 멈춤)</summary>
