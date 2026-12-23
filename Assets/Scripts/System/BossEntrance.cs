@@ -10,11 +10,11 @@ using UnityEngine.Rendering;
 /// </summary>
 public class BossEntrance : MonoBehaviour
 {
-    const float BurstAt = 1.8f;    // 솟아오르는 순간
+    public const float BurstAt = 1.8f;    // 솟아오르는 순간
     const float SideAt = 2.2f;     // 솟은 몸을 옆에서 보는 구도로 바뀜
     const float FaceAt = 3.3f;     // 얼굴을 올려다보는 구도로 바뀜
     const float RoarAt = 4.3f;
-    const float RoarEnd = 5.7f;
+    public const float RoarEnd = 5.7f;
     const float ReturnAt = 5.9f;   // 게임 카메라로 돌아가기 시작
     const float EndAt = 6.9f;
     const float Letterbox = 0.11f;
