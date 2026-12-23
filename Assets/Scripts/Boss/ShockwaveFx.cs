@@ -176,6 +176,7 @@ public class ShockwaveFx : MonoBehaviour
         _renderer.sharedMaterial = _material;
         _renderer.shadowCastingMode = ShadowCastingMode.Off;
         _renderer.receiveShadows = false;
+        SeeThroughScreen.MarkAttack(_renderer);
         _renderer.enabled = false;
 
         for (int i = 0; i <= Segments; i++)

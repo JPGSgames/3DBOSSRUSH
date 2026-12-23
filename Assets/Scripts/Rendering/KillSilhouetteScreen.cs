@@ -109,10 +109,14 @@ public class KillSilhouetteScreen : ScriptableRenderPass
         }
     }
 
+    static bool UsesAlpha(Material m) =>
+        m.IsKeywordEnabled("_ALPHATEST_ON") || m.renderQueue >= (int)RenderQueue.AlphaTest
+        || (m.HasProperty("_AlphaClip") && m.GetFloat("_AlphaClip") > 0.5f);
+
     // 머리카락처럼 알파로 잘라 내는 재질은 같은 텍스처의 알파로 잘라 냄
     Material Cutout(Material source)
     {
-        if (!source || !OccludedSilhouette.UsesAlpha(source)) return _plain;
+        if (!source || !UsesAlpha(source)) return _plain;
         string tex = source.HasProperty("_BaseMap") ? "_BaseMap" : source.HasProperty("_MainTex") ? "_MainTex" : null;
         if (tex == null || !source.GetTexture(tex)) return _plain;
         var m = new Material(_shader) { hideFlags = HideFlags.HideAndDontSave };

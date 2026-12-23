@@ -29,13 +29,18 @@ Shader "Hidden/Stylized/CrayonScreen"
             // x: 따뜻한 테두리 어두움, y: 노을빛 번짐, z: 대비 변화
             float4 _GradeB;
 
+            // 신전 밖의 하늘을 검게 칠하는 중 (SeeThroughView)
+            float _DarkSky;
+
             half Luma(half3 c) { return dot(c, half3(0.299, 0.587, 0.114)); }
 
             // 창살 문 뒤의 어둠에는 아래의 바랜 검정 · 노을빛을 더하지 않음 (더하면 검정이 누렇게 뜸)
             half Lift(float2 uv)
             {
+                float depth = SampleSceneDepth(uv);
+                if (_DarkSky > 0 && depth == UNITY_RAW_FAR_CLIP_VALUE) return 0;
                 if (_GateDark.z <= 0) return 1;
-                float3 at = ComputeWorldSpacePosition(uv, SampleSceneDepth(uv), UNITY_MATRIX_I_VP);
+                float3 at = ComputeWorldSpacePosition(uv, depth, UNITY_MATRIX_I_VP);
                 half lift = GateLight(at.x);
                 // 문으로 들어오는 컷신: 문을 나왔어도 아직 어둠 속인 C에는 더하지 않음 (Toon.shader의 GateReveal과 같은 경계)
                 if (_GateReveal.w > 0 && abs(at.z) < 1.4 && at.y - _GateRevealB.x < 2.3) lift *= smoothstep(-0.3, 0.5, GateOut(at));

@@ -790,7 +790,7 @@ public partial class WormChase : MonoBehaviour
         _speed = 0f;
         _crossings.Clear();
         _boss.keepStun = true;   // 숨어도 경직 게이지는 그대로 두고 계속 채움
-        _boss.Hide();   // 길을 버리고 서 있는 동작으로 넘어감 (땅속에 숨음)
+        _boss.Hide(true);   // 길을 버리고 서 있는 동작으로 넘어감 (땅속에 숨음)
     }
 
     void Quake(float dt)
@@ -1204,6 +1204,18 @@ public partial class WormChase : MonoBehaviour
         if (_leaping) _leapTop = Mathf.Max(_leapTop, TopOf(_boss.headAt + MouthLength, path.End));
     }
 
+    // 충격파를 치러 가는 길이면 가운데 구멍을 씀: 흔들리던 자리가 그대로 솟는 자리로 이어짐
+    WormHole.Ring NewHole(Vector3 point) => _act == Act.ToQuake ? _hole.NextHome() : _hole.Take(point);
+
+    /// <summary>길을 새로 시작하기 전에 지금까지의 구멍을 모두 메움 (메우지 않고 잊으면 계속 뚫려 있음)</summary>
+    void LeaveCrossings()
+    {
+        foreach (var c in _crossings) if (c.ring != null) _hole.Close(c.ring);
+        _crossings.Clear();
+    }
+
+    const float TailLead = 2f; // 가는 꼬리 끝이 남았을 때부터 메워지기 시작함 (m, 몸 크기 배율 1일 때. BodyLength에는 꼬리 뒤의 여유 3 m가 들어 있음)
+
     void UpdateCrossings(float dt)
     {
         for (int i = _crossings.Count - 1; i >= 0; i--)
@@ -1225,12 +1237,12 @@ public partial class WormChase : MonoBehaviour
                 const float rumbleLead = 16f;
                 if (coming && left < rumbleLead) // 나오기 전에 그 자리가 흔들려 피할 틈을 줌
                 {
-                    c.ring ??= _hole.Take(c.point);
+                    c.ring ??= NewHole(c.point);
                     _hole.Rumble(c.ring, 1f - Mathf.Clamp01(left / rumbleLead));
                     CameraEffects.Current?.Rumble(c.point, 1f - Mathf.Clamp01(left / rumbleLead));
                 }
                 if (left > 0f) continue;
-                c.ring ??= _hole.Take(c.point);
+                c.ring ??= NewHole(c.point);
                 _hole.Burst(c.ring, coming ? 1f : 0.45f);
                 if (c.emerges) _burrow.EndWarn();
                 Sfx.At(coming || c.emerges ? "Boss_Erupt" : "Boss_Dive", c.point);
@@ -1245,7 +1257,7 @@ public partial class WormChase : MonoBehaviour
                 _boss.weight.Shock(_act == Act.Charge ? 0f : coming || c.emerges ? 0.6f : 1f); // 충격이 몸을 타고 지나감
                 c.rubbedAt = _boss.headAt;
             }
-            else if (_boss.headAt - c.at > _boss.BodyLength) // 꼬리까지 지나감
+            else if (_boss.headAt - c.at > _boss.BodyLength - TailLead * S) // 꼬리 끝이 막 지나감
             {
                 _hole.Close(c.ring);
                 _crossings.RemoveAt(i);

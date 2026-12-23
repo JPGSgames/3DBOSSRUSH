@@ -193,7 +193,7 @@ public class LoadingScreen : MonoBehaviour
     static readonly string[] Heavy =
     {
         GateEntrance.WalkPath, GateEntrance.LeadPath, GunIntroCutscene.ResourcePath, SniperSkill.ModelPath, "BeamParticle",
-        SkillPaint.ShaderPath, SkillPaint.DecoyShaderPath, TimeStopScreen.ShaderPath, "BrushHit", "SniperPaint", "SniperReadyWave", "OccluderBlack", "OccludedSilhouette", "WarningRing", "SoftDust", "HoleMask", "HoleGround", AcidFx.ShaderPath, ShockwaveFx.ShaderPath, RoarBlurScreen.ShaderPath, HurtStrokes.ShaderPath, KillSilhouetteScreen.ShaderPath, ManaGainFx.ShaderPath,
+        SkillPaint.ShaderPath, SkillPaint.DecoyShaderPath, TimeStopScreen.ShaderPath, "BrushHit", "SniperPaint", "SniperReadyWave", SeeThroughScreen.ShaderPath, BossCut.ShaderPath, "WarningRing", "SoftDust", "HoleMask", "HoleGround", AcidFx.ShaderPath, ShockwaveFx.ShaderPath, RoarBlurScreen.ShaderPath, HurtStrokes.ShaderPath, KillSilhouetteScreen.ShaderPath, ManaGainFx.ShaderPath,
         "BossBar/WormBody", "BossBar/WormBodyMask", "BossBar/WormBar", "Effects/FloorChunk", "Effects/FloorChunkBroken", "Sounds/ReloadStart", "Sounds/ReloadBullet", "Sounds/ReloadEnd", "Sounds/RevolverShot",
     };
 
@@ -201,7 +201,7 @@ public class LoadingScreen : MonoBehaviour
     static readonly Action[] Effects =
     {
         ShockwaveFx.Warm, ChargeFx.Warm, CrawlFx.Warm, EruptionFx.Warm, AcidFx.Warm, InkShotFx.Warm, BrushHitFx.Warm, ManaGainFx.Warm, HurtStrokes.Warm,
-        SkillPaint.Warm, HealPickup.Warm, () => _ = WormBar.Ready,
+        SkillPaint.Warm, HealPickup.Warm, () => _ = WormBar.Ready, GunIntroCutscene.Warm, UiTheme.Warm,
     };
 
     const float SoundPatience = 10f; // 소리를 이만큼(초) 기다려도 다 읽지 못하면 그냥 엶. 소리 때문에 게임이 안 켜지면 안 됨 (임시 값)

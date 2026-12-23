@@ -53,6 +53,16 @@ public static class UiTheme
         return _fonts[i];
     }
 
+    /// <summary>
+    /// 글꼴마다 처음 쓸 때 준비하느라 멈칫하지 않게 글자 폭을 한 번씩 재어 둠 (로딩 화면).
+    /// Display 글꼴에는 한글이 없어서, 한글을 넣으면 대신할 글꼴을 찾느라 오히려 오래 걸림
+    /// </summary>
+    public static void Warm()
+    {
+        for (int i = 0; i < _fonts.Length; i++)
+            Width((Face)i < Face.Display ? "건너뛰기 0123456789" : "Space / ESC 0123456789", Style((Face)i, 14f * Screen.height / 720f));
+    }
+
     static readonly Dictionary<long, GUIStyle> _styles = new Dictionary<long, GUIStyle>();
 
     /// <summary>글자 스타일 (글꼴 · 크기 · 정렬마다 하나를 만들어 다시 씀). 색은 Label에서 정함</summary>

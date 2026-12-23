@@ -17,6 +17,7 @@ static class HazardShapes
         var r = go.GetComponent<Renderer>();
         r.sharedMaterial = _warn;
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        SeeThroughScreen.MarkAttack(r);
         return go.transform;
     }
 
