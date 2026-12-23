@@ -17,7 +17,7 @@ public class ManaGainFx : MonoBehaviour
     const float HudFlight = 0.24f;       // 카드 · 막대로 꽂히는 붓자국이 나는 시간 (초). 불티가 몸에 닿을 때 같이 닿음
     const float FlowTime = 0.13f;        // 막대로 들어온 마나가 오른쪽 끝에서 찬 곳까지 흐르는 시간 (초). 그만큼 먼저 막대 끝에 닿음
     const float WispDelay = 0.60f, WispLife = 0.42f;   // 몸을 감아 오르는 붓줄
-    const float SoundDelay = 0.34f, SoundVolume = 0.7f;   // 들어오는 소리를 내는 때: 소리 안에서 0.2초부터 닿는 소리가 나 불티가 닿는 때와 맞음
+    const float SoundDelay = 0.34f, SoundVolume = 0.7f;   // 들어오는 소리를 내는 때: 소리는 0.3~0.4초 뒤에 가장 커져, 불티가 가장 많이 닿는 때와 맞음
     const int Steps = 26;
 
     struct Fleck
