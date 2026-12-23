@@ -58,7 +58,13 @@ public class WormBoss : MonoBehaviour
     public float stunTime = 8f;
 
     /// <summary>난이도를 곱한 기절 게이지 한도</summary>
-    float StunThreshold => stunThreshold * Difficulty.StunThreshold;
+    float StunThreshold => stunThreshold * Difficulty.StunThreshold * stunScale;
+    /// <summary>기절 게이지가 차야 하는 양의 추가 배율 (2페이즈)</summary>
+    [System.NonSerialized] public float stunScale = 1f;
+    /// <summary>헤드샷이 기절 게이지를 채우는 추가 배율 (2페이즈 똬리 중에는 절반)</summary>
+    [System.NonSerialized] public float headStunCut = 1f;
+    /// <summary>몸에 닿아도 피해 없이 밀어내기만 함 (2페이즈 똬리)</summary>
+    [System.NonSerialized] public bool harmless;
 
     /// <summary>기절해 땅에 누워 있음 (움직이지 않고, 닿아도 아프지 않음)</summary>
     public bool Stunned { get; private set; }
@@ -99,6 +105,8 @@ public class WormBoss : MonoBehaviour
     [System.NonSerialized] public WormEntranceAct act;
     /// <summary>몸에 닿았을 때 피해의 배수</summary>
     [System.NonSerialized] public float strike = 1f;
+    /// <summary>돌진에 마지막으로 맞힌 시각 (2페이즈 재돌진이 빗나갔는지 판단)</summary>
+    [System.NonSerialized] public float chargeHitAt;
 
     [Header("무게 · 힘 (보이는 몸과 판정이 함께 움직임, 임시 값)")]
     public WormWeight weight = new WormWeight();
@@ -125,6 +133,19 @@ public class WormBoss : MonoBehaviour
     [System.NonSerialized] public float headAt;
     /// <summary>머리 뼈에서 꼬리 끝까지</summary>
     public float BodyLength => _offset[_count - 1] + 3f;
+    /// <summary>늘이지 않은 몸 길이</summary>
+    public float BaseLength => _offset[_count - 1] / _stretch + 3f;
+    /// <summary>몸을 이 배율까지 늘임 (2페이즈 똬리). 1이 보통</summary>
+    [System.NonSerialized] public float stretchTo = 1f;
+    float _stretch = 1f;
+
+    void UpdateStretch(float dt)
+    {
+        float next = Mathf.MoveTowards(_stretch, Mathf.Max(1f, stretchTo), dt * 1.5f);
+        if (next == _stretch) return;
+        for (int i = 0; i < _count; i++) _offset[i] *= next / _stretch;
+        _stretch = next;
+    }
 
     public BossTarget Target { get; private set; }
     public Vector3 HeadPosition => _points[0];
@@ -273,7 +294,7 @@ public class WormBoss : MonoBehaviour
         // 헤드샷은 기절해 누워 있으면 1.5배. 몸통은 평소에 총알이 막히지만(PlayerGun.headshotOnly) 기절 중에는 헤드샷의 절반이 들어감
         Target.damageGate = _ => bodyDamage;
         Target.headDamageScale = () => Stunned ? headDamage * stunHeadDamage : headDamage;
-        Target.headStunScale = () => headStunBoost;
+        Target.headStunScale = () => headStunBoost * headStunCut;
         Target.openBody = () => Stunned ? headDamage * stunBodyDamage : 0f;
         foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>()) r.updateWhenOffscreen = true;
         Stand();
@@ -354,6 +375,16 @@ public class WormBoss : MonoBehaviour
     }
 
     /// <summary>서 있는 자세 그대로 길을 만들어 따라가기 시작함. groundAt = 길이 구멍을 지나는 거리</summary>
+    /// <summary>온몸이 땅속에 들어간 뒤, 다른 구멍 밑에서 길을 새로 시작함</summary>
+    public void Burrowed(Vector3 hole, float depth)
+    {
+        var path = new WormPath(hole + Vector3.down * (BodyLength + depth), Vector3.up, Vector3.forward);
+        path.LineTo(hole + Vector3.down * depth);
+        Path = path;
+        headAt = path.End;
+        weight.Reset();
+    }
+
     public void StartPath(out float groundAt)
     {
         Vector3 ground = transform.position;
@@ -1033,6 +1064,7 @@ public class WormBoss : MonoBehaviour
 
     void Pose()
     {
+        UpdateStretch(_poseDt);
         if (Path == null) PlaceStanding();
         else if (!Stunned && _flop < 0f)
         {
@@ -1282,7 +1314,7 @@ public class WormBoss : MonoBehaviour
         _mover.Shove(Vector3.ClampMagnitude(shove, pushSpeed * Time.deltaTime));
         // 가만히 서 있을 때(싸움 시작 직후)는 닿아도 아프지 않음
         // 기절해 누워 있으면 밀어내기만
-        if (Path == null || Stunned || !_vitals) return;
+        if (Path == null || Stunned || harmless || !_vitals) return;
         // 큰 공격: 돌진, 또는 땅에서 솟아나는 몸. 나머지 스침은 작은 공격
         Vector3 fromHole = _player.position - _eruptAt;
         fromHole.y = 0f;
@@ -1299,6 +1331,7 @@ public class WormBoss : MonoBehaviour
         int touch = Mathf.RoundToInt(touchDamage * strike * Difficulty.BossDamage);
         if (_vitals.TakeHit(touch, away, charged || erupted))
         {
+            if (charged) chargeHitAt = Time.time;
             if (!_chase) _chase = GetComponent<WormChase>();
             string how = charged ? "돌진에 부딪힘" : erupted ? "솟아오르는 몸에 맞음" : "몸에 스침";
             Debug.Log($"[보스 피해] {how} / 패턴: {(_chase ? _chase.PatternName : "?")} / 피해 {touch}");

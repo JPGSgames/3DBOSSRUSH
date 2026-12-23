@@ -53,6 +53,22 @@ public class WormPath
         }
     }
 
+    /// <summary>지금 길의 모양을 저장해 둠 (똬리를 조일 때)</summary>
+    public (List<Vector3> points, Vector3 up, float start) Snapshot() => (new List<Vector3>(_points), _ups[0], _start);
+
+    /// <summary>저장한 모양을 center 쪽으로 수평으로 k배 당겨 길을 다시 만듦. 점 간격은 그대로라 길이가 줄어듦</summary>
+    public void Squeeze((List<Vector3> points, Vector3 up, float start) shape, Vector3 center, float k)
+    {
+        Vector3 Pull(Vector3 p) => new Vector3(center.x + (p.x - center.x) * k, p.y, center.z + (p.z - center.z) * k);
+        _points.Clear();
+        _ups.Clear();
+        _start = shape.start;
+        _points.Add(Pull(shape.points[0]));
+        _ups.Add(shape.up);
+        EndDirection = (Pull(shape.points[1]) - _points[0]).normalized;
+        for (int i = 1; i < shape.points.Count; i++) LineTo(Pull(shape.points[i]));
+    }
+
     public Vector3 Position(float at)
     {
         int i = Index(at, out float k);

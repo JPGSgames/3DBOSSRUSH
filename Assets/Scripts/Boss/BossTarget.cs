@@ -81,6 +81,8 @@ public class BossTarget : MonoBehaviour
     public event System.Action<float> StruckShare;
     /// <summary>저장 불러오기 / 새 게임으로 체력이 바뀜</summary>
     public event System.Action Restored;
+    /// <summary>헤드샷을 맞음 (지렁이 2페이즈의 똬리를 푸는 데 씀)</summary>
+    public event System.Action HeadShot;
 
     public Vector3 LockPoint => _scripted ? _lockPoint : transform.position + lockOffset;
     // 카메라가 락온 구도를 잡을 때 쓰는 크기. 맞아서 젖혀져도 흔들리지 않게 원래 자세 기준
@@ -209,6 +211,7 @@ public class BossTarget : MonoBehaviour
     public bool TakeHit(int damage, Vector3 hitDirection, Collider part = null, bool head = false, float stunShare = -1f)
     {
         if (IsDead) return false;
+        if (head) HeadShot?.Invoke();
         // 기절 게이지에는 헤드샷이 더 많이 쌓임 (체력 피해 배율과 따로)
         // 경직 게이지: 헤드샷은 더 많이, 몸샷은 난이도 배율(매우 어려움 0.8배)
         if (stunShare >= 0f) StruckShare?.Invoke(stunShare);
