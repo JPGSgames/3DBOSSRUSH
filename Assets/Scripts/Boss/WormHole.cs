@@ -27,7 +27,7 @@ public class WormHole : MonoBehaviour
     const int BodyQueue = 1985, MouthQueue = 1999;
     const int MaxStones = 400;
     const float PuffsPerMeter = 0.42f, StonesPerMeter = 0.3f; // 몸이 구멍 둘레를 긁고 지나간 길이마다
-    const float SlumpPuffs = 26f;                             // 구멍이 메워지는 동안 1초에
+    const float SlumpPuffs = 26f;                             // 흙이 무너지는 동안 1초에
 
     static WormHole _current;
     Transform _root;
@@ -182,7 +182,7 @@ public class WormHole : MonoBehaviour
         const float step = 0.5f;
         for (; ring.rubbed > step; ring.rubbed -= step)
         {
-            Vector3 outward = Outward(Rand(0f, 1f)), edge = ring.crater.Center + outward * (Radius * Rand(0.84f, 1f));
+            Vector3 outward = Outward(Rand(0f, 1f)), edge = ring.crater.Center + outward * (Radius * ring.crater.Narrow * Rand(0.84f, 1f));
             float size = Scale / 3f;
             if (Rand(0f, 1f) < PuffsPerMeter * step) Puff(OnFloor(edge, 0f), outward * Rand(0.6f, 2.4f) + Vector3.up * Rand(0.3f, 1.2f), Rand(1f, 2f) * size, Rand(0.6f, 1.2f));
             if (Rand(0f, 1f) < StonesPerMeter * step) ShockwaveFx.Pebble(edge + Vector3.up * (0.5f * size), outward * Rand(0.5f, 3.5f) + Vector3.up * Rand(1.5f, 4.5f), Rand(0.06f, 0.2f));
