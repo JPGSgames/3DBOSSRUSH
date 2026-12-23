@@ -124,7 +124,7 @@ public class WormHole : MonoBehaviour
     public void Rumble(Ring ring, float strength)
     {
         if (ring == Home) PlaceHome();
-        ring.crater.Tremble(Mathf.Max(0.01f, strength));
+        ring.crater.Tremble(Mathf.Max(0.01f, strength), _craters);
         Vector3 at = ring.crater.Center;
         float reach = Radius * Mathf.Lerp(0.3f, 1.2f, strength), dt = Time.deltaTime;
         if (Rand(0f, 1f) < strength * dt * 26f) Puff(OnFloor(at, Rand(0.1f, 1f) * reach), Vector3.up * Rand(0.5f, 2.2f), Rand(0.7f, 1.5f), Rand(0.5f, 0.9f));
