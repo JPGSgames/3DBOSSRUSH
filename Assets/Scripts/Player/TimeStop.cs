@@ -1,9 +1,11 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// 시간 정지 스킬: 정해진 시간 동안 보스의 시간이 완전히 멈춥니다. 플레이어 · 총 · 카메라는 평소처럼 움직입니다.
 /// 보스 쪽은 TimeStop.WorldScale(멈추면 0)을 곱한 시간으로 움직입니다(WormChase · WormBoss · WormBurrow).
-/// Time.timeScale은 건드리지 않습니다(건드리면 총 발사 간격 등 플레이어도 같이 멈춤). 시간은 임시 값입니다.
+/// Time.timeScale은 건드리지 않습니다(건드리면 총 발사 간격 등 플레이어도 같이 멈춤).
+/// 멈춘 동안은 C가 선 자리에서부터 세상의 색이 빠지고 C만 색이 남습니다(TimeStopScreen, 시안 A). 시간은 임시 값입니다.
 /// </summary>
 public class TimeStop : MonoBehaviour
 {
@@ -32,6 +34,9 @@ public class TimeStop : MonoBehaviour
         _until = Time.time + duration;
         WorldScale = 0f;
         CameraEffects.Current?.Slam(0.5f);
+        SkillPaint.HangDust(transform.position, duration);
+        _screen ??= TimeStopScreen.Create();
+        _shown = 0f;
         _resumed = false;
         Sfx.Play("Time_Stop");
         Sfx.Play("Time_Tick");
@@ -46,12 +51,14 @@ public class TimeStop : MonoBehaviour
         _until = 0f;
         WorldScale = 1f;
         _resumed = true;
+        _shown = -1f;
     }
 
     void Update()
     {
         // 메뉴가 열려 있는 동안은 시간이 흐르지 않으므로 그대로 둠
         if (!GameMenu.IsOpen) WorldScale = Active ? 0f : 1f;
+        if (_shown >= 0f && (_shown += Time.deltaTime) > duration + ColorBack) _shown = -1f;
         if (!_resumed && Remaining <= ResumeLead)
         {
             _resumed = true;
@@ -60,18 +67,35 @@ public class TimeStop : MonoBehaviour
         }
     }
 
-    void OnDisable() => WorldScale = 1f;
+    // ───────────────────────── 화면 ─────────────────────────
 
-    // 정지 중: 화면이 살짝 푸르스름해지고 남은 시간 막대가 뜸
+    const float ColorOut = 0.38f, ColorBack = 0.30f;   // 색이 빠지는 시간, 풀린 뒤 색이 돌아오는 시간 (초)
+    TimeStopScreen _screen;
+    float _shown = -1f;   // 멈춘 뒤 지난 시간 (화면에 그릴 것이 없으면 -1)
+
+    void OnEnable() => RenderPipelineManager.beginCameraRendering += OnCamera;
+
+    void OnDisable()
+    {
+        RenderPipelineManager.beginCameraRendering -= OnCamera;
+        WorldScale = 1f;
+        _shown = -1f;
+    }
+
+    void OnDestroy() => _screen?.Dispose();
+
+    void OnCamera(ScriptableRenderContext context, Camera camera)
+    {
+        if (_shown < 0f || _screen == null || camera != Camera.main) return;
+        float drain = 1f - Mathf.Pow(1f - Mathf.Clamp01(_shown / ColorOut), 2.4f), back = Mathf.Pow(Mathf.Clamp01((_shown - duration) / ColorBack), 1.5f);
+        _screen.Enqueue(camera, transform.position, drain * (1f - back));
+    }
+
+    // 정지 중: 남은 시간 막대가 뜸
     void OnGUI()
     {
         if (!Active || GameMenu.IsOpen || KillSilhouette.Playing) return;
         float scale = Screen.height / 720f;
-        var old = GUI.color;
-        GUI.color = new Color(0.55f, 0.75f, 1f, 0.12f);
-        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-
-        GUI.color = old;
         float w = 240f * scale, h = 6f * scale;
         var bar = new Rect((Screen.width - w) * 0.5f, Screen.height * 0.24f, w, h);
         var tint = new Color(0.75f, 0.88f, 1f, 0.95f);

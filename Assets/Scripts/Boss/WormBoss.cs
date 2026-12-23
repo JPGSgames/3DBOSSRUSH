@@ -1438,7 +1438,7 @@ public class WormBoss : MonoBehaviour
     }
 
     /// <summary>눈알의 가운데 (뼈는 눈 뒤쪽에 있음)</summary>
-    Vector3 EyeCenter => _eye.position + _eye.rotation * Quaternion.Inverse(_eyeRest) * Vector3.forward * (0.35f * scale);
+    public Vector3 EyeCenter => _eye.position + _eye.rotation * Quaternion.Inverse(_eyeRest) * Vector3.forward * (0.35f * scale);
 
     void OnDrawGizmosSelected()
     {

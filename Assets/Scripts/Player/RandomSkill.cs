@@ -50,7 +50,6 @@ public class RandomSkill : MonoBehaviour
     [Range(0f, 1f)] public float veryHardReviveShare = 0.75f;
     [Tooltip("이 시간(초) 동안 조금씩 회복")]
     public float healTime = 1.5f;
-    public Color healColor = new Color(0.35f, 1f, 0.5f, 1f);
 
     [Header("환영 분신 (임시 값)")]
     [Tooltip("분신이 서 있는 시간 (초). 아무도 안 건드리면 폭발 없이 사라짐")]
@@ -90,8 +89,6 @@ public class RandomSkill : MonoBehaviour
     bool _healing;
     readonly List<BossTarget> _healTargets = new List<BossTarget>();
     readonly List<float> _healCarry = new List<float>();
-    readonly List<ParticleSystem> _healFx = new List<ParticleSystem>();
-    Material _fxMaterial;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Install()
@@ -351,7 +348,7 @@ public class RandomSkill : MonoBehaviour
             {
                 _healPlayer = true;
                 _playerHealCarry = 0f;
-                _healFx.Add(MakeFx());
+                SkillPaint.HealMe(transform, healTime);
                 Sfx.Play("Heal_Player");
                 _healElapsed = 0f;
                 _healing = true;
@@ -372,7 +369,7 @@ public class RandomSkill : MonoBehaviour
             }
             _healTargets.Add(boss);
             _healCarry.Add(0f);
-            _healFx.Add(MakeFx());
+            SkillPaint.HealBoss(boss, healTime);
         }
 
         // 보스를 되살렸으면 쿨타임은 원래대로 (마나도 다시 듦)
@@ -398,15 +395,6 @@ public class RandomSkill : MonoBehaviour
                 int whole = Mathf.FloorToInt(_playerHealCarry);
                 if (whole > 0) { _vitals.Heal(whole); _playerHealCarry -= whole; }
             }
-            if (_healFx.Count > 0 && _healFx[0] != null)
-            {
-                var fx = _healFx[0];
-                var shape = fx.shape;
-                shape.radius = 0.7f;
-                fx.transform.position = transform.position;
-                var main = fx.main;
-                main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 2.6f);
-            }
             if (_healElapsed >= healTime) EndHeal(true);
             return;
         }
@@ -423,16 +411,6 @@ public class RandomSkill : MonoBehaviour
                 boss.Heal(whole);
                 _healCarry[i] -= whole;
             }
-
-            var fx = _healFx[i];
-            if (fx != null)
-            {
-                var shape = fx.shape;
-                shape.radius = Mathf.Max(0.8f, boss.Radius);
-                fx.transform.position = boss.Feet;
-                var main = fx.main;
-                main.startSpeed = new ParticleSystem.MinMaxCurve(Mathf.Max(1.5f, boss.Height * 0.9f), Mathf.Max(2.5f, boss.Height * 1.4f));
-            }
         }
 
         if (_healElapsed >= healTime) EndHeal(true);
@@ -448,6 +426,7 @@ public class RandomSkill : MonoBehaviour
         _cooldownUntil = 0f;
         _deniedAt = -100f;
         if (PhantomDecoy.Current != null) Destroy(PhantomDecoy.Current.gameObject);
+        SkillPaint.Clear();
         if (TryGetComponent(out TimeStop stop)) stop.End();
         if (TryGetComponent(out SniperSkill sniper)) sniper.ResetState();
         Sfx.StopAll();
@@ -455,83 +434,11 @@ public class RandomSkill : MonoBehaviour
 
     void EndHeal(bool cooldown)
     {
-        foreach (var fx in _healFx)
-            if (fx != null)
-            {
-                fx.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-                Destroy(fx.gameObject, 2f);   // 남은 알갱이가 사라질 때까지
-            }
-        _healFx.Clear();
         _healTargets.Clear();
         _healCarry.Clear();
         _healing = false;
         _healPlayer = false;
         if (cooldown) _nextReady = Time.time + healCooldown;
-    }
-
-    /// <summary>보스 발밑에서 초록 빛 알갱이가 피어올라 사라지는 파티클</summary>
-    ParticleSystem MakeFx()
-    {
-        if (_fxMaterial == null)
-            _fxMaterial = new Material(Shader.Find("Sprites/Default")) { mainTexture = MakeDot() };
-
-        var go = new GameObject("BossHealFx");
-        var ps = go.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-
-        var main = ps.main;
-        main.loop = true;
-        main.playOnAwake = false;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.4f);
-        main.startSpeed = 3f;
-        main.startSize = new ParticleSystem.MinMaxCurve(0.15f, 0.4f);
-        main.startColor = new ParticleSystem.MinMaxGradient(healColor, new Color(0.85f, 1f, 0.9f));
-        main.maxParticles = 400;
-
-        var emission = ps.emission;
-        emission.rateOverTime = 90f;
-
-        var shape = ps.shape;
-        shape.shapeType = ParticleSystemShapeType.Cone;
-        shape.angle = 3f;
-        shape.radius = 1f;
-        shape.radiusThickness = 1f;
-        shape.rotation = new Vector3(-90f, 0f, 0f);   // 바닥에 눕힌 원에서 알갱이가 위로 날아감
-
-        var fade = ps.colorOverLifetime;
-        fade.enabled = true;
-        var gradient = new Gradient();
-        gradient.SetKeys(
-            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
-        fade.color = gradient;
-
-        var size = ps.sizeOverLifetime;
-        size.enabled = true;
-        size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.3f));
-
-        var renderer = go.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = _fxMaterial;
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-
-        ps.Play();
-        return ps;
-    }
-
-    static Texture2D MakeDot()
-    {
-        const int Size = 64;
-        var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-        for (int y = 0; y < Size; y++)
-            for (int x = 0; x < Size; x++)
-            {
-                float dx = (x + 0.5f) / Size * 2f - 1f, dy = (y + 0.5f) / Size * 2f - 1f;
-                texture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01((1f - Mathf.Sqrt(dx * dx + dy * dy)) * 2f)));
-            }
-        texture.Apply();
-        return texture;
     }
 
     // ───────────────────────── Q 카드 ─────────────────────────
