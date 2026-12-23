@@ -109,11 +109,14 @@ Shader "Stylized/AnimeSurface"
         }
 
         #include "SeeThroughCut.hlsl"
-        // 풍경 벽 · 기둥만 (바닥과 보스는 비우지 않음)
+        #include "BossCut.hlsl"
+        // 풍경은 벽 · 기둥만 (바닥은 비우지 않음), 보스는 카메라에 붙은 몸만
         void ScenerySeeThrough(float3 positionWS, float2 pixel)
         {
         #if defined(_SCENERY)
             SeeThroughCut(positionWS, pixel, _SceneryKind);
+        #else
+            BossCut(positionWS, pixel, _SceneryKind);
         #endif
         }
         ENDHLSL
@@ -314,6 +317,7 @@ Shader "Stylized/AnimeSurface"
             half4 frag(Varyings input) : SV_Target
             {
                 NearSeeThrough(input.positionWS, input.positionCS.xy);
+                BossCut(input.positionWS, input.positionCS.xy, _SceneryKind);
                 return half4(MixFog(_OutlineColor.rgb, input.fog), 1);
             }
             ENDHLSL

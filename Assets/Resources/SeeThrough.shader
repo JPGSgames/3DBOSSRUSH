@@ -9,6 +9,7 @@ Shader "Hidden/C/SeeThrough"
 
     float4 _SeeThrough;   // x: 나타난 정도 (0~1), y: 이보다 얕게 가린 것은 무시 (m), z: 이 높이 아래는 땅속이라 뺌
     #include "SeeThroughCut.hlsl"
+    #include "BossCut.hlsl"
     float _SeeThroughKind;    // 표시하는 벽의 종류 (_SceneryKind)
 
     struct Attributes { float4 positionOS : POSITION; };
@@ -39,7 +40,12 @@ Shader "Hidden/C/SeeThrough"
         clip(_SeeThrough.x - frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715)))) - 0.001);
     }
 
-    half4 Mark(Varyings i) : SV_Target { return 0; }
+    // 잘라 내서 안 보이는 보스 몸은 뺌
+    half4 Body(Varyings i) : SV_Target
+    {
+        BossCut(i.positionWS, i.positionCS.xy, -1);
+        return 0;
+    }
 
     // 비워서 안 보이는 자리는 뺌
     half4 Wall(Varyings i) : SV_Target
@@ -53,6 +59,12 @@ Shader "Hidden/C/SeeThrough"
         clip(i.positionWS.y - _SeeThrough.z);
         Dither(i.positionCS.xy);
         return 0;
+    }
+
+    half4 HiddenBody(Varyings i) : SV_Target
+    {
+        BossCut(i.positionWS, i.positionCS.xy, -1);
+        return Hidden(i);
     }
 
     // 화면 전체를 덮는 가장 먼 삼각형
@@ -79,7 +91,7 @@ Shader "Hidden/C/SeeThrough"
             Stencil { Ref 32 WriteMask 32 Comp Always Pass Replace }
             HLSLPROGRAM
             #pragma vertex Plain
-            #pragma fragment Mark
+            #pragma fragment Body
             ENDHLSL
         }
 
@@ -90,7 +102,7 @@ Shader "Hidden/C/SeeThrough"
             Stencil { Ref 96 ReadMask 32 WriteMask 64 Comp Equal Pass Replace }
             HLSLPROGRAM
             #pragma vertex Pulled
-            #pragma fragment Hidden
+            #pragma fragment HiddenBody
             ENDHLSL
         }
 

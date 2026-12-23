@@ -115,10 +115,10 @@ public class PlayerOrbitCamera : MonoBehaviour
     public bool seeThroughWalls = true;
     [Tooltip("이보다 위를 향한 면(바닥)에는 여전히 막힘 (법선 y)")]
     [Range(0f, 1f)] public float groundNormalY = 0.6f;
-    [Tooltip("보스 몸이 카메라에서 이 거리 안으로 들어오면 낀 것으로 보고 캐릭터 · 공격 범위를 보스 몸 위에 보여 줌 (SeeThroughView) (임시 값)")]
+    [Tooltip("보스 몸이 카메라에서 이 거리 안으로 들어오면 낀 것으로 보고 앞을 막은 그 몸을 잘라 냄 (SeeThroughView, BossCut) (임시 값)")]
     public float bossClearance = 0.5f;
 
-    /// <summary>카메라가 보스 몸속에 들어갔거나 bossClearance 안으로 붙음 (SeeThroughView가 캐릭터 · 공격 범위를 그 위에 보여 줌)</summary>
+    /// <summary>카메라가 보스 몸속에 들어갔거나 bossClearance 안으로 붙음 (SeeThroughView가 앞을 막은 몸을 잘라 내고, 그래도 가려진 캐릭터 · 공격 범위는 그 위에 보여 줌)</summary>
     public bool InsideBoss { get; private set; }
     /// <summary>카메라가 바라보며 도는 중심 (캐릭터 상체 근처)</summary>
     public Vector3 Pivot => _pivot;
@@ -450,14 +450,14 @@ public class PlayerOrbitCamera : MonoBehaviour
         Vector3 eye = transform.position;
         float keep = bossClearance + 0.4f, limit = InsideBoss ? keep : bossClearance;
         bool inside = false;
-        int count = Physics.OverlapSphereNonAlloc(eye, keep, _near, obstacleMask, QueryTriggerInteraction.Ignore);
+        int count = Physics.OverlapSphereNonAlloc(eye, keep + WormBoss.HeadBulge, _near, obstacleMask, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count && !inside; i++)
         {
             var c = _near[i];
             if (!c.GetComponentInParent<BossTarget>()) continue;
             bool convex = !(c is MeshCollider mc) || mc.convex; // ClosestPoint는 볼록한 충돌체만
             float gap = Vector3.Distance(eye, convex ? c.ClosestPoint(eye) : c.bounds.ClosestPoint(eye)); // 몸속이면 0
-            inside = gap < limit;
+            inside = gap - WormBoss.Bulge(c) < limit;
         }
         InsideBoss = inside;
     }

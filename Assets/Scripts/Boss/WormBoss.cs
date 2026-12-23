@@ -1415,13 +1415,18 @@ public class WormBoss : MonoBehaviour
         return null;
     }
 
+    /// <summary>머리 모델(볼 · 뿔)이 머리 판정보다 튀어나온 폭 (m, 임시 값). 카메라가 머리에 붙었는지 볼 때만 씀</summary>
+    public const float HeadBulge = 1.2f;
+    public static float Bulge(Collider c) => c.name == HeadHitName ? HeadBulge : 0f;
+    const string HeadHitName = "HeadHit";
+
     void BuildColliders()
     {
         for (int i = 0; i < _colliders.Length && i < _count; i++)
         {
             // 첫 몸 마디는 머리와 같은 자리
             if (i > 0 && _offset[i] - _offset[i - 1] < 0.01f) continue;
-            var go = new GameObject(i == 0 ? "HeadHit" : "BodyHit" + i);
+            var go = new GameObject(i == 0 ? HeadHitName : "BodyHit" + i);
             go.transform.SetParent(transform, false);
             var c = go.AddComponent<CapsuleCollider>();
             c.direction = 2;

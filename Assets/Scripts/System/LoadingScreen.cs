@@ -193,7 +193,7 @@ public class LoadingScreen : MonoBehaviour
     static readonly string[] Heavy =
     {
         GateEntrance.WalkPath, GateEntrance.LeadPath, GunIntroCutscene.ResourcePath, SniperSkill.ModelPath, "BeamParticle",
-        SkillPaint.ShaderPath, SkillPaint.DecoyShaderPath, TimeStopScreen.ShaderPath, "BrushHit", "SniperPaint", "SniperReadyWave", SeeThroughScreen.ShaderPath, "WarningRing", "SoftDust", "HoleMask", "HoleGround", AcidFx.ShaderPath, ShockwaveFx.ShaderPath, RoarBlurScreen.ShaderPath, HurtStrokes.ShaderPath, KillSilhouetteScreen.ShaderPath, ManaGainFx.ShaderPath,
+        SkillPaint.ShaderPath, SkillPaint.DecoyShaderPath, TimeStopScreen.ShaderPath, "BrushHit", "SniperPaint", "SniperReadyWave", SeeThroughScreen.ShaderPath, BossCut.ShaderPath, "WarningRing", "SoftDust", "HoleMask", "HoleGround", AcidFx.ShaderPath, ShockwaveFx.ShaderPath, RoarBlurScreen.ShaderPath, HurtStrokes.ShaderPath, KillSilhouetteScreen.ShaderPath, ManaGainFx.ShaderPath,
         "BossBar/WormBody", "BossBar/WormBodyMask", "BossBar/WormBar", "Effects/FloorChunk", "Effects/FloorChunkBroken", "Sounds/ReloadStart", "Sounds/ReloadBullet", "Sounds/ReloadEnd", "Sounds/RevolverShot",
     };
 
