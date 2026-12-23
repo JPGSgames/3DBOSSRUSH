@@ -192,6 +192,7 @@ public partial class WormChase : MonoBehaviour
         public bool open;
         public bool emerges; // 머리가 땅속에서 뚫고 나오는 자리
         public bool warned;  // 예고 소리를 냈는지
+        public float rubbedAt; // 몸이 구멍 둘레를 긁은 것을 여기까지 셈함
     }
 
     readonly List<Crossing> _crossings = new List<Crossing>();
@@ -626,9 +627,8 @@ public partial class WormChase : MonoBehaviour
         if (_dustTime >= 0.06f && _crossings.Count > 0)
         {
             _dustTime = 0f;
-            Vector3 hole = _crossings[_crossings.Count - 1].point;
-            _hole.Dust(1, 2.5f, 1f, 2.2f, hole);
-            if (Random.value < 0.6f) _hole.Pebbles(1, hole);
+            var hole = _crossings[_crossings.Count - 1].ring;
+            if (hole != null) _hole.Rub(hole, 0.9f); // 움츠리며 떠는 몸이 흙을 긁음
         }
         if (k >= 1f)
         {
@@ -811,7 +811,7 @@ public partial class WormChase : MonoBehaviour
             Shockwave.Spawn(_homePos, quakeSpeed * Difficulty.HazardSpeed, quakeRadius, quakeWidth, quakeHeight,
                 Mathf.Max(1, Mathf.RoundToInt(quakeDamage * Difficulty.BossDamage)), _player);
             CameraEffects.Current?.Slam(1f);
-            _hole.Dust(6, 5f * S, 1.5f, 3f, _homePos);
+            _hole.Dust(6, 5f * S, 1.5f, 3f, _homePos, _hole.radius * S);
         }
         if (t >= roarEnd + quakeRecover)
         {
@@ -1189,6 +1189,7 @@ public partial class WormChase : MonoBehaviour
                 if (left > 0f) continue;
                 c.ring ??= _hole.Take(c.point);
                 _hole.Burst(c.ring, coming ? 1f : 0.45f);
+                if (c.emerges) _burrow.EndWarn();
                 Sfx.At(coming || c.emerges ? "Boss_Erupt" : "Boss_Dive", c.point);
                 if (c.emerges)
                 {
@@ -1199,11 +1200,17 @@ public partial class WormChase : MonoBehaviour
                 CameraEffects.Current?.Quake(c.point, coming ? 1f : 0.45f);
                 c.open = true;
                 _boss.weight.Shock(_act == Act.Charge ? 0f : coming || c.emerges ? 0.6f : 1f); // 충격이 몸을 타고 지나감
+                c.rubbedAt = _boss.headAt;
             }
             else if (_boss.headAt - c.at > _boss.BodyLength) // 꼬리까지 지나감
             {
                 _hole.Close(c.ring);
                 _crossings.RemoveAt(i);
+            }
+            else if (c.ring != null)
+            {
+                if (c.rubbedAt > 0f) _hole.Rub(c.ring, Mathf.Min(3f, Mathf.Abs(_boss.headAt - c.rubbedAt)));
+                c.rubbedAt = _boss.headAt;
             }
         }
     }
@@ -1220,7 +1227,7 @@ public partial class WormChase : MonoBehaviour
         _dustTime = 0f;
         Vector3 head = _boss.HeadPosition;
         if (_under && head.y > transform.position.y - 2.5f) return;
-        head.y = transform.position.y;
+        head.y = ShockwaveFx.FloorAt(head, transform.position.y);
         _hole.Dust(1, 1.5f, 1f, 2.4f, head);
         if (Random.value < 0.35f) _hole.Pebbles(1, head);
     }

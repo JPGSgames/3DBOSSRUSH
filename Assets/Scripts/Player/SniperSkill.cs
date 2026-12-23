@@ -161,7 +161,8 @@ public class SniperSkill : MonoBehaviour
     float _savedRotateSpeed;
     bool _savedAutoFollow;
     readonly List<Renderer> _hidden = new List<Renderer>();
-    readonly List<Renderer> _rubble = new List<Renderer>();   // 쏜 순간 놓여 있던 구멍 둘레 돌 · 튀어 오른 돌덩이
+    readonly List<Renderer> _rubble = new List<Renderer>();   // 쏜 순간 놓여 있던 튀어 오른 돌덩이
+    WormHole _hole;                                           // 쏜 순간의 구멍들 (둘레의 바닥판 · 부스러기를 같이 감춤)
     Texture2D _mask;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -594,15 +595,15 @@ public class SniperSkill : MonoBehaviour
         // 어깨 옆 카메라 바로 앞의 돌은 맞는 것을 가리므로 그동안만 안 보이게
         foreach (var rock in _rubble)
             if (rock) rock.forceRenderingOff = rock.bounds.SqrDistance(cam.position) < (rock.forceRenderingOff ? 6.3f : 4f);
+        if (_hole) _hole.ClearView(cam.position, 2.2f);
     }
 
     void FindRubble()
     {
         ShowRubble();
-        var hole = FindFirstObjectByType<WormHole>();
-        if (!hole) return;
-        foreach (var f in FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
-            if (f.sharedMesh == hole.Rock && f.TryGetComponent(out MeshRenderer r)) _rubble.Add(r);
+        _hole = FindFirstObjectByType<WormHole>();
+        foreach (var rock in FindObjectsByType<BossRock>(FindObjectsSortMode.None))
+            if (rock.TryGetComponent(out MeshRenderer r)) _rubble.Add(r);
     }
 
     void ShowRubble()
@@ -610,6 +611,8 @@ public class SniperSkill : MonoBehaviour
         foreach (var rock in _rubble)
             if (rock) rock.forceRenderingOff = false;
         _rubble.Clear();
+        if (_hole) _hole.ClearView(Vector3.zero, 0f);
+        _hole = null;
     }
 
     // pivot에서 arm만큼 가는 동안 벽 · 기둥 · 바닥에 막히지 않는 비율 (위를 겨누면 카메라가 바닥 밑으로 내려가지 않게). C는 지나침.
