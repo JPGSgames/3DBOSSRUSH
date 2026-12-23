@@ -88,8 +88,23 @@ public partial class WormChase
         UpdateCoilExtras();
     }
 
+    float _refill;
+
+    int HalfHealth => (_boss.Target.maxHealth + 1) / 2;
+
+    /// <summary>2페이즈를 여는 소리를 지르는 동안 체력이 절반까지 차오름</summary>
+    void Refill(float dt)
+    {
+        var target = _boss.Target;
+        _refill += target.maxHealth * 0.25f * dt;   // 1초에 최대 체력의 25%
+        int amount = Mathf.Min((int)_refill, HalfHealth - target.Health);
+        _refill -= (int)_refill;
+        target.Heal(amount);
+    }
+
     void FinishEnrage()
     {
+        _boss.Target.Heal(HalfHealth - _boss.Target.Health);   // 다 못 찬 만큼 마저
         _enraging = false;
         _phase2 = true;
         Debug.Log("[보스] 2페이즈 시작");
@@ -233,11 +248,36 @@ public partial class WormChase
         _speed = Mathf.Max(_speed, 9f);
     }
 
+    /// <summary>하던 공격이 끝나 머리가 땅에 들어가면: 몸을 마저 다 묻고 곧바로 2페이즈 시작</summary>
+    void StartEnrageBurrow()
+    {
+        var path = _boss.Path;
+        float mouth = _boss.headAt + MouthLength + 1f;
+        if (mouth < path.End) path.Cut(mouth);   // 입 앞에 남은 길까지만 (방금 닿은 구멍은 그대로 지나감)
+        // 아직 안 닿은 구멍은 버림
+        for (int i = _crossings.Count - 1; i >= 0; i--)
+        {
+            if (_crossings[i].open || _crossings[i].at <= mouth) continue;
+            if (_crossings[i].ring != null) _hole.Close(_crossings[i].ring);
+            _crossings.RemoveAt(i);
+        }
+        _act = Act.Retreat;
+        _pattern = Pattern.None;
+        _leaping = _trackLeg = false;
+        ClearMarks();
+        Vector3 end = path.EndPoint;
+        float floor = Mathf.Min(end.y, transform.position.y);
+        path.CurveTo(new Vector3(end.x, floor - 8f, end.z) + Flat(path.EndDirection) * 4f, Vector3.down, 3f, 3f);
+        path.LineTo(path.EndPoint + Vector3.down * (_boss.BodyLength + 4f));
+        _speed = Mathf.Max(_speed, 9f);
+    }
+
     /// <summary>다 들어갔으면 새 구멍 밑에서 다시 시작: 평소처럼 솟은 뒤 다음 공격을 고름</summary>
     void Retreat(float dt)
     {
         _boss.roar = Mathf.MoveTowards(_boss.roar, 0f, dt * 3f);
         if (!Advance(dt, retreatSpeed)) return;
+        if (EnragePending && !_boss.StunFull) { StartQuake(); return; }   // 맵 가운데에서 소리를 지르며 2페이즈 시작
         Vector3 hole = PickMarker(Marker, false);
         _boss.Burrowed(hole, diveDepth);
         _crossings.Clear();
@@ -485,9 +525,9 @@ public partial class WormChase
         if (!_locked && _clock >= coilHold - 0.9f)
         {
             _locked = true;
-            Vector3 d = _player.position - _center;
+            Vector3 d = Focus - _center;
             d.y = 0f;
-            _aim = d.magnitude < ringRadius ? Ground(_player.position) : _center;
+            _aim = d.magnitude < ringRadius ? Ground(Focus) : _center;
             ClearMarks();
             _marks.Add(HazardShapes.Disc(_aim));
             _boss.Voice("Boss_Feint");
