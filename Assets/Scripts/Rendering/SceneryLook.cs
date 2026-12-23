@@ -52,6 +52,14 @@ public class SceneryLook : ScriptableObject
     [Range(0f, 2f)] public float bloomIntensity = 0.35f;
     [Range(0.5f, 2f)] public float bloomThreshold = 1.0f;
 
+    [Header("창살 문 뒤의 어둠")]
+    [Tooltip("닫힌 입구 뒤 복도가 안쪽으로 갈수록 어두워져 완전히 안 보이게 함. 켜면 통로 끝 빛 번짐은 꺼짐")]
+    public bool gateDark = true;
+    [Tooltip("어두워지기 시작하는 곳 (월드 x, 창살 바로 뒤). 복도는 -X 쪽으로 뻗음")]
+    public float gateX = -63.1f;
+    [Tooltip("이만큼 들어가면 완전히 검정 (m)")]
+    [Range(1f, 100f)] public float gateDarkLength = 16f;
+
     // ---------------- 크레파스 룩 (docs/intent/crayon-look.md) ----------------
     // 기본값은 확정안 C(노을빛 따뜻한 종말, 사용자가 시안 중 고름). 다른 안은 메뉴 Tools > RE:VOLVER > Crayon Look 에서 눌러 봅니다(Off = PR 43 모습).
     // 효과를 하나씩 끄는 곳: 이 에셋의 6~10번 체크박스 (docs/intent/crayon-look.md).

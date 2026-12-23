@@ -13,6 +13,8 @@ public class SceneryDriver : MonoBehaviour
     static readonly int Main = Shader.PropertyToID("_SceneryMain");
     // x: 선 두께(px), y: 옅어지기 시작(m), z: 사라짐(m)
     static readonly int Line = Shader.PropertyToID("_SceneryLine");
+    // x: 어두워지기 시작하는 월드 x, y: 완전히 검어지는 거리(m), z: 켬 (셰이더 GateDark.hlsl)
+    static readonly int GateDark = Shader.PropertyToID("_GateDark");
     // 크레파스 룩: 풍경 결(전역)과 화면 패스(머티리얼)
     static readonly int CrayonMain = Shader.PropertyToID("_CrayonMain");
     static readonly int CrayonLook = Shader.PropertyToID("_CrayonLook");
@@ -58,6 +60,7 @@ public class SceneryDriver : MonoBehaviour
         RenderPipelineManager.beginCameraRendering -= OnCamera;
         Shader.SetGlobalVector(Main, Vector4.zero);
         Shader.SetGlobalVector(CrayonMain, Vector4.zero);
+        Shader.SetGlobalVector(GateDark, Vector4.zero);
         // 메뉴에서 플레이를 끝내면 꺼진 채 에셋에 남지 않게
         if (_look && _look.ambientOcclusion) _look.ambientOcclusion.SetActive(_look.corners);
     }
@@ -100,6 +103,7 @@ public class SceneryDriver : MonoBehaviour
             _look.lines ? _look.lineStrength : 0f,
             _look.surface ? _look.edgeWear : 0f));
         Shader.SetGlobalVector(Line, new Vector4(_look.lineWidth, _look.lineFadeStart, _look.lineFadeEnd, 0f));
+        Shader.SetGlobalVector(GateDark, new Vector4(_look.gateX, _look.gateDarkLength, _look.gateDark ? 1f : 0f, 0f));
         Shader.SetGlobalVector(CrayonMain, new Vector4(
             _look.colorVariation ? _look.variationStrength : 0f,
             _look.midTone ? _look.midToneStrength : 0f,
@@ -128,7 +132,10 @@ public class SceneryDriver : MonoBehaviour
         var key = (_look.archPosition, _look.shaftDirection, _look.shaftLength, _look.archWidth, _look.dustCount, _look.glowPosition);
         if (!_air || !key.Equals(_built)) { Build(); _built = key; }
         if (_air.gameObject.activeSelf != _look.shafts) _air.gameObject.SetActive(_look.shafts);
-        // 빛줄기만 따로 끔 (먼지 · 통로 끝 번짐은 그대로)
+        // 문 뒤가 어두우면 통로 끝의 빛 번짐도 끔
+        var glow = _air.Find("Glow");
+        if (glow && glow.gameObject.activeSelf == _look.gateDark) glow.gameObject.SetActive(!_look.gateDark);
+        // 빛줄기만 따로 끔 (먼지는 그대로)
         var beams = _air.Find("Shafts");
         if (beams && beams.gameObject.activeSelf != _look.shaftBeams) beams.gameObject.SetActive(_look.shaftBeams);
         if (_shaftMaterial) _shaftMaterial.SetFloat("_Intensity", 0.36f * _look.shaftStrength);
