@@ -364,7 +364,7 @@ public partial class WormChase : MonoBehaviour
         _boss.stare = Mathf.MoveTowards(_boss.stare, _act == Act.Rear || _act == Act.Windup || _act == Act.Feint || _act == Act.Spit || _act == Act.Quake || _act > Act.Stunned ? 1f : 0f, dt * 4f);
         if (_act != Act.Windup && _act != Act.Spit && _act != Act.Quake && _act <= Act.Stunned) _boss.roar = Mathf.MoveTowards(_boss.roar, 0f, dt * 3f);
 
-        FeelWeight();
+        FeelWeight(dt);
         TrackPlayer(dt);
         UpdateCrossings(dt);
         TrailDust(dt);
@@ -451,10 +451,14 @@ public partial class WormChase : MonoBehaviour
     }
 
     /// <summary>몸에 무게를 얼마나 실을지: 뛰어넘고 파고들 때는 쏠림 · 출렁임, 솟아 노려볼 때는 버티기. 기어가기 · 돌진은 예전 그대로</summary>
-    void FeelWeight()
+    void FeelWeight(float dt)
     {
         bool crawling = !_under && !_leaping;
         bool roaming = _act == Act.ToCharge || _act == Act.ToQuake || (_act == Act.Roam && !crawling);
+        // 솟아서 노려보는 동안: 목을 둥글게 숙임 (2페이즈에서 염산 뒤에 돌진으로 이어지는 틈까지)
+        bool rearing = _act == Act.Rear || _act == Act.Windup || _act == Act.Feint || _act == Act.Spit
+            || (_act == Act.TurnWait && _pattern == Pattern.TripleAcid);
+        _boss.weight.arch = Mathf.MoveTowards(_boss.weight.arch, rearing ? 1f : 0f, dt * 4f);
         _boss.sway = roaming || _act == Act.Rear ? 1f : 0f;
         _boss.brace = _act == Act.Windup || _act == Act.Spit || _act == Act.TurnWait || _act == Act.CoilHold ? 1f
             : _act == Act.Feint ? 0.4f
