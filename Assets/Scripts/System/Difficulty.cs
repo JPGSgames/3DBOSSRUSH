@@ -61,10 +61,12 @@ public static class Difficulty
     /// <summary>충격파 수에서 빼는 개수 (보통은 1개 적음)</summary>
     public static int QuakeWaveCut => Current == Level.Normal ? 1 : 0;
 
-    /// <summary>보스 패턴 · 공격 속도 (쉬움 33% 느림 · 어려움 33% 빠름 · 매우 어려움 40% 빠름)</summary>
-    public static float BossSpeed => Pick(0.67f, 1f, 1.33f, 1.49f);
+    /// <summary>보스 패턴 · 공격 속도 (쉬움 33% 느림 · 보통 15% 빠름 · 어려움 33% 빠름 · 매우 어려움 40% 빠름)</summary>
+    public static float BossSpeed => Pick(0.67f, 1.15f, 1.33f, 1.49f);
     /// <summary>보스가 플레이어에게 주는 피해 (쉬움 33% 감소 · 어려움 33% 증가)</summary>
     public static float BossDamage => Pick(0.67f, 1f, 1.33f, 1.5f);
+    /// <summary>지렁이 돌진에 부딪힌 피해 (쉬움 · 보통 · 어려움 · 매우 어려움, 임시 값)</summary>
+    public static int ChargeDamage => Mathf.RoundToInt(Pick(20f, 25f, 30f, 35f));
     /// <summary>기절(경직) 게이지가 차야 하는 양 (쉬움 33% 감소 · 어려움 33% 증가)</summary>
     public static float StunThreshold => Pick(0.67f, 1f, 1.33f);
     /// <summary>보스 체력 (어려움 50% 증가 · 매우 어려움 2배)</summary>

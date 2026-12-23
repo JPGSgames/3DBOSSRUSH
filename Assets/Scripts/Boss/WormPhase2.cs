@@ -21,7 +21,7 @@ public partial class WormChase
     [Tooltip("양옆 염산이 가운데에서 벌어지는 각도")]
     public float tripleSpread = 28f;
     [Tooltip("세 갈래일 때 염산 크기 배율 (피할 틈을 주려고 33% 줄임)")]
-    public float tripleSizeScale = 0.67f;
+    [System.NonSerialized] public float tripleSizeScale = 0.6f;
 
     [Header("2페이즈: 되돌아 재돌진")]
     [Tooltip("돌아서는 원의 반지름 (m)")]
@@ -111,6 +111,16 @@ public partial class WormChase
     }
 
     int Scaled(int damage) => Mathf.Max(1, Mathf.RoundToInt(damage * Difficulty.BossDamage));
+
+    // ── 2페이즈 피해 (임시 값). 보통 · 어려움은 정한 값, 쉬움 · 매우 어려움은 난이도 배수(fallback) ──
+    static int ByLevel(int normal, int hard, int fallback) =>
+        Difficulty.Current == Difficulty.Level.Normal ? normal : Difficulty.Current == Difficulty.Level.Hard ? hard : fallback;
+
+    int TripleHitDamage => ByLevel(5, 10, Scaled(acidDamage));
+    int PoisonDamage => _phase2 ? ByLevel(3, 4, Scaled(acidPoison)) : Scaled(acidPoison);
+    int CoilHitDamage => ByLevel(32, 42, Scaled(coilDamage));
+    /// <summary>2페이즈에서 돌진이 아닌 몸 스침의 피해 (fallback = 원래 값)</summary>
+    public int GrazeDamage(int fallback) => _phase2 ? ByLevel(15, 18, fallback) : fallback;
 
     /// <summary>시험 키: 체력을 절반 바로 아래로 깎고, 가던 길을 버리고 곧장 맵 가운데에서 2페이즈를 시작</summary>
     bool TestPhase2Pressed()
@@ -321,7 +331,15 @@ public partial class WormChase
         if (TurnBlocked(end, side) && !TurnBlocked(end, -side)) side = -side;
         float r = turnRadius, h = r * 0.55f;
         path.CurveTo(end + (d + side) * r, side, h, h);
-        path.CurveTo(end + side * (r * 2f), -d, h, h);
+        Vector3 turned = end + side * (r * 2f);
+        path.CurveTo(turned, -d, h, h);
+        // 돌아선 뒤 머리를 높이 들어 내려다봄: 몸에 가려지지 않고, 위에서 내리꽂듯 다시 돌진
+        Vector3 floor = Ground(turned);
+        Vector3 gap = Focus - floor;
+        gap.y = 0f;
+        Vector3 toward = Flat(gap);
+        float reach = Mathf.Clamp(gap.magnitude - 4f * S, 0f, 6f * S);   // 플레이어 4S m 앞까지 다가가 내려다봄
+        path.CurveTo(floor + Vector3.up * (7f * S) + toward * reach, (toward - Vector3.up * 0.9f).normalized, 4f * S, 3f * S);   // 목을 활처럼 굽혀 눈이 아래를 향함
         _act = Act.Turn;
         _wait = Random.Range(rechargeMin, rechargeMax);
         _boss.Voice("Boss_Growl");
@@ -374,7 +392,7 @@ public partial class WormChase
         var vitals = HazardShapes.VitalsOf(_player);
         if (moved.magnitude < trailGap || !vitals) return;
         _lastDrop = floor;
-        AcidPuddle.Create(floor, trailRadius, trailLife, _player, vitals, Scaled(acidPoison));
+        AcidPuddle.Create(floor, trailRadius, trailLife, _player, vitals, PoisonDamage);
     }
 
     /// <summary>2페이즈: 지금 자리가 아니라 가려는 자리를 노림 (날아가는 시간만큼 앞)</summary>
@@ -483,7 +501,7 @@ public partial class WormChase
         _boss.stunScale = _phase2 ? phase2Stun : 1f;
         _boss.headStunCut = _pattern == Pattern.Coil ? coilHeadStun : 1f;
         // 똬리는 마지막 덮치기만 아프게: 감고 · 조이고 · 빠지는 동안에는 몸에 닿아도 밀리기만 함
-        _boss.harmless = _act == Act.Coil || _act == Act.CoilHold || _act == Act.Open || _act == Act.Retreat;
+        _boss.harmless = _act == Act.Coil || _act == Act.CoilHold || _act == Act.CoilLunge || _act == Act.Open || _act == Act.Retreat;
         ChargeTrail();
         _boss.stretchTo = _pattern == Pattern.Coil || _untangle ? Mathf.Max(1f, _stretch * _radius / ringHoldRadius) : 1f;
         bool inside = Time.time < _ringUntil || _untangle
@@ -532,8 +550,11 @@ public partial class WormChase
             _marks.Add(HazardShapes.Disc(_aim));
             _boss.Voice("Boss_Feint");
         }
+        // 고리 안에 있으면 덮치기는 피할 수 없음: 경고 원이 끝까지 따라감
+        if (_locked && InsideCoil()) _aim = Ground(_player.position);
         if (_locked && _marks.Count > 0)
         {
+            _marks[0].position = _aim + Vector3.up * 0.1f;
             float size = 10f * Mathf.Clamp01((_clock - (coilHold - 0.9f)) / 0.9f);
             _marks[0].localScale = new Vector3(size, 0.01f, size);
         }
@@ -554,17 +575,25 @@ public partial class WormChase
         _speed = 0f;
         CameraEffects.Current?.Slam(1f);
         _hole.Dust(8, 5f * S, 1.5f, 3f, _aim);
-        Vector3 away = _player.position - _aim;
+        Vector3 away = _player.position - _center;
         away.y = 0f;
         var vitals = HazardShapes.VitalsOf(_player);
-        if (away.magnitude < 5f && vitals && vitals.TakeHit(Scaled(coilDamage), away.normalized, true, true)) Debug.Log("[보스 피해] 똬리 조이기에 맞음");
+        int damage = CoilHitDamage;
+        if (InsideCoil() && vitals && vitals.TakeHit(damage, away.normalized, true, true, unavoidable: true)) Debug.Log($"[보스 피해] 똬리 조이기에 맞음 / 피해 {damage}");
         ClearMarks();
         StartOpen(1f);
     }
 
+    bool InsideCoil()
+    {
+        Vector3 d = _player.position - _center;
+        d.y = 0f;
+        return d.magnitude < ringRadius;
+    }
+
     void OnHeadShot()
     {
-        if (_act != Act.Coil && _act != Act.CoilHold) return;
+        if (_act != Act.Coil && _act != Act.CoilHold && _act != Act.CoilLunge) return;   // 덮쳐 오는 머리를 맞혀도 셈
         _hits2++;
         Debug.Log($"[보스] 똬리 중 헤드샷 {_hits2}/{coilBreakHits}");
         if (_hits2 < coilBreakHits) return;

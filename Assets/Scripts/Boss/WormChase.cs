@@ -892,13 +892,12 @@ public partial class WormChase : MonoBehaviour
         Vector3 aim = Focus + Lead(_boss.MouthPoint, acidSpeed * Difficulty.HazardSpeed) + Vector3.up * 1f;
         Vector3 from = _boss.MouthPoint;   // 벌린 입에서 나옴
         from += (aim - from).normalized * (0.4f * S);
-        float damage = Difficulty.BossDamage;
         _boss.Voice("Boss_Spit");
         int side = _pattern == Pattern.TripleAcid ? 1 : 0;   // 2페이즈 세 갈래: 가운데와 양옆
         for (int i = -side; i <= side; i++)
             AcidShot.Fire(from, from + Quaternion.Euler(0f, i * tripleSpread, 0f) * (aim - from), acidSpeed * Difficulty.HazardSpeed, _player,
-                Mathf.Max(1, Mathf.RoundToInt(acidDamage * damage)),
-                Mathf.Max(1, Mathf.RoundToInt(acidPoison * damage)), acidPoisonTime, acidSize * Difficulty.AcidSize * (side == 1 ? tripleSizeScale : 1f), acidPuddleTime);
+                side == 1 ? TripleHitDamage : Scaled(acidDamage),
+                PoisonDamage, acidPoisonTime, acidSize * Difficulty.AcidSize * (side == 1 ? tripleSizeScale : 1f), acidPuddleTime);
         _boss.weight.Shock(last ? 0.7f : 0.45f);   // 뱉은 반동이 머리에서 꼬리로 지나감
         CameraEffects.Current?.Slam(last ? 0.35f : 0.2f);
     }
@@ -1215,6 +1214,8 @@ public partial class WormChase : MonoBehaviour
         _crossings.Clear();
     }
 
+    const float TailLead = 2f; // 가는 꼬리 끝이 남았을 때부터 메워지기 시작함 (m, 몸 크기 배율 1일 때. BodyLength에는 꼬리 뒤의 여유 3 m가 들어 있음)
+
     void UpdateCrossings(float dt)
     {
         for (int i = _crossings.Count - 1; i >= 0; i--)
@@ -1256,7 +1257,7 @@ public partial class WormChase : MonoBehaviour
                 _boss.weight.Shock(_act == Act.Charge ? 0f : coming || c.emerges ? 0.6f : 1f); // 충격이 몸을 타고 지나감
                 c.rubbedAt = _boss.headAt;
             }
-            else if (_boss.headAt - c.at > _boss.BodyLength) // 꼬리까지 지나감
+            else if (_boss.headAt - c.at > _boss.BodyLength - TailLead * S) // 꼬리 끝이 막 지나감
             {
                 _hole.Close(c.ring);
                 _crossings.RemoveAt(i);

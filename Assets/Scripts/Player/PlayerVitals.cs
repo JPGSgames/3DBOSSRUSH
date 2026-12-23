@@ -135,9 +135,11 @@ public class PlayerVitals : MonoBehaviour
     /// <param name="pushed">맞고 밀려나는 쪽. 큰 공격이면 이 방향으로 날아감</param>
     /// <param name="heavy">날아갔다가 일어나는 큰 공격인지</param>
     /// <param name="flying">밀어내지 않는 공격(염산)이 날아온 방향. 화면에 맞은 쪽을 보여 주는 데만 씀</param>
-    public bool TakeHit(int damage, Vector3 pushed = default, bool heavy = false, bool ignoreSlideSafe = false, Vector3 flying = default)
+    public bool TakeHit(int damage, Vector3 pushed = default, bool heavy = false, bool ignoreSlideSafe = false, Vector3 flying = default, bool unavoidable = false)
     {
-        if (damage <= 0 || IsDead || Knocked || _safeFor > 0f || (_slideSafeFor > 0f && !ignoreSlideSafe) || GameMenu.IsOpen) return false;
+        // unavoidable: 맞은 뒤의 잠깐 무적도 통하지 않음
+        if (damage <= 0 || IsDead || Knocked || GameMenu.IsOpen) return false;
+        if (!unavoidable && (_safeFor > 0f || (_slideSafeFor > 0f && !ignoreSlideSafe))) return false;
         // 마법 빔을 쓰는 동안은 무적 (스킬이 끊기지 않게)
         if (BeamSkill.AnyActive) return false;
         RunStats.Damaged(Mathf.Min(damage, Health));
