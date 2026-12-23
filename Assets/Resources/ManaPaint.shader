@@ -28,7 +28,7 @@ Shader "Hidden/C/ManaPaint"
             float _ZTest, _Screen;
 
             // a = 폭(-1~1) · 길이(0 꼬리 ~ 1 머리) · 씨앗 · 길이/폭
-            // c = 밝기 · 마른 정도 · 모양(1 = 불티, 아니면 붓줄이고 값은 털의 촘촘함) · 진하기
+            // c = 밝기 · 마른 정도 · 모양(1 = 불티, 0 = 붓줄) · 진하기
             struct In { float4 p : POSITION; float4 c : COLOR; float4 a : TEXCOORD0; };
             struct V { float4 p : SV_POSITION; float4 c : COLOR; float4 a : TEXCOORD0; };
             V vert(In i)
@@ -60,11 +60,11 @@ Shader "Hidden/C/ManaPaint"
             float4 frag(V i) : SV_Target
             {
                 float x = i.a.x, y = saturate(i.a.y), seed = i.a.z, dry = i.c.g;
-                bool fleck = i.c.b > 0.9;
+                bool fleck = i.c.b > 0.5;
                 // 털은 길이를 따라 길게 이어지고 폭으로는 촘촘함
-                float fine = fleck ? 1 : 1 + i.c.b * 7, along = y * i.a.w;
-                float hair = Noise(float3(x * 4.5 * fine + seed, along * 0.10 * fine, seed)) * 0.50
-                           + Noise(float3(x * 11 * fine + seed, along * 0.22 * fine, seed + 7)) * 0.32
+                float along = y * i.a.w;
+                float hair = Noise(float3(x * 4.5 + seed, along * 0.10, seed)) * 0.50
+                           + Noise(float3(x * 11 + seed, along * 0.22, seed + 7)) * 0.32
                            + Noise(float3(x * 2, along * 0.5, seed + 3)) * 0.18;
                 float body = fleck ? sin(3.1416 * pow(y, 1.5)) : smoothstep(0, 0.45, y) * sqrt(saturate((1 - y) * 4.5));
                 float v = (body * 0.98 - abs(x)) * 1.15 + (hair - 0.5) * (1.1 + dry * 1.2) - (fleck ? 0.06 : (1 - y) * 0.28) - dry * 0.5;

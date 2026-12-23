@@ -17,7 +17,6 @@ public class ManaGainFx : MonoBehaviour
     const float HudFlight = 0.24f;       // 카드 · 막대로 꽂히는 붓자국이 나는 시간 (초). 불티가 몸에 닿을 때 같이 닿음
     const float FlowTime = 0.13f;        // 막대로 들어온 마나가 오른쪽 끝에서 찬 곳까지 흐르는 시간 (초). 그만큼 먼저 막대 끝에 닿음
     const float WispDelay = 0.60f, WispLife = 0.42f;   // 몸을 감아 오르는 붓줄
-    const float SplashDelay = 0.56f, SplashLife = 0.55f;   // 카드와 막대 뒤를 쓸고 가는 붓질
     const int Steps = 26;
 
     struct Fleck
@@ -30,11 +29,11 @@ public class ManaGainFx : MonoBehaviour
         public float Landing => hang + fly;
     }
 
-    // 한 번 맞힐 때마다 하나: 몸을 감는 붓줄과 카드 · 막대 뒤의 붓질
+    // 한 번 맞힐 때마다 하나: 몸을 감는 붓줄
     struct Gain
     {
         public float age, seed;
-        public bool big, card;
+        public bool big;
     }
 
     static ManaGainFx _instance;
@@ -70,8 +69,7 @@ public class ManaGainFx : MonoBehaviour
     // ───────────────────────── 부르는 곳 ─────────────────────────
 
     /// <summary>보스를 맞혀 마나를 얻음. mana는 불티가 닿는 대로 나누어 vitals.ReceiveMana로 넘김. 그릴 수 없으면 false</summary>
-    /// <param name="ready">Q를 이미 쓸 수 있으면 카드 뒤의 붓질은 생략 (다 찬 카드를 계속 흔들지 않게)</param>
-    public static bool Play(PlayerVitals vitals, Vector3 point, bool headshot, float mana, bool ready)
+    public static bool Play(PlayerVitals vitals, Vector3 point, bool headshot, float mana)
     {
         var camera = Camera.main;
         if (!camera) return false;
@@ -82,7 +80,7 @@ public class ManaGainFx : MonoBehaviour
             _instance = new GameObject("ManaGainFx").AddComponent<ManaGainFx>();
             _instance.Build(shader);
         }
-        _instance.Begin(camera, vitals, point, headshot, mana, ready);
+        _instance.Begin(camera, vitals, point, headshot, mana);
         return true;
     }
 
@@ -120,7 +118,7 @@ public class ManaGainFx : MonoBehaviour
 
     float Range(float from, float to) => from + (float)_random.NextDouble() * (to - from);
 
-    void Begin(Camera camera, PlayerVitals vitals, Vector3 point, bool headshot, float mana, bool ready)
+    void Begin(Camera camera, PlayerVitals vitals, Vector3 point, bool headshot, float mana)
     {
         _vitals = vitals;
         Vector3 right = camera.transform.right, up = camera.transform.up, back = (camera.transform.position - point).normalized;
@@ -144,7 +142,7 @@ public class ManaGainFx : MonoBehaviour
                 from = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * Range(80f, 150f),
             });
         }
-        _gains.Add(new Gain { seed = Range(0f, 150f), big = headshot, card = !ready });
+        _gains.Add(new Gain { seed = Range(0f, 150f), big = headshot });
     }
 
     // ───────────────────────── 그리기 ─────────────────────────
@@ -182,10 +180,9 @@ public class ManaGainFx : MonoBehaviour
         {
             var g = _gains[i];
             g.age += dt;
-            if (g.age > SplashDelay + SplashLife + 0.1f) { _gains.RemoveAt(i); continue; }
+            if (g.age > WispDelay + WispLife + 0.2f) { _gains.RemoveAt(i); continue; }
             _gains[i] = g;
             if (world) DrawWisps(g);
-            if (camera) DrawSplash(g);
         }
 
         _renderer.enabled = _vertices.Count > 0;
@@ -272,37 +269,6 @@ public class ManaGainFx : MonoBehaviour
             _path[i] = Vector2.Lerp(Vector2.Lerp(from, (from + to) * 0.5f + side, s), Vector2.Lerp((from + to) * 0.5f + side, to, s), s);
         }
         Ribbon(12, f.size, f.seed + 5f, new Color(0.9f, 0.1f, 0f, Mathf.Clamp01(k * 5f)), _hud);
-    }
-
-    void DrawSplash(in Gain g)
-    {
-        float big = g.big ? 1.2f : 0.95f;
-        if (g.card && CardShown)
-        {
-            // 넓은 붓이 한 번 비스듬히 쓸고, 작은 붓질이 엇갈려 따라감
-            Vector2 card = Spot(_cardAt);
-            Splash(g, 0f, card + new Vector2(4f, 8f), 34f + g.seed % 16f - 8f, 112f * big, 46f * big, 18f, 0.4f);
-            Splash(g, 0.06f, card + new Vector2(-6f, -26f), -14f + g.seed % 13f - 6f, 84f * big, 25f * big, 18f, 0.2f);
-        }
-        if (BarShown)
-        {
-            // 오른쪽에서 막대 속으로 쓸고 들어감. 위는 스태미나 막대가 가리므로 아래로 조금 내려옴
-            Splash(g, -0.06f, Spot(_barAt) + new Vector2(4f, -5f), 184f + g.seed % 7f - 3f, 92f * big, 24f * big, 5f, 0.3f);
-        }
-    }
-
-    void Splash(in Gain g, float delay, Vector2 centre, float lean, float half, float width, float bow, float fine)
-    {
-        float k = (g.age - SplashDelay - delay) / SplashLife;
-        if (k <= 0f || k >= 1f) return;
-        float drawn = 1f - Mathf.Pow(1f - Mathf.Min(1f, k * 3.4f), 2.4f), angle = lean * Mathf.Deg2Rad;
-        Vector2 along = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)), across = new Vector2(-along.y, along.x);
-        for (int i = 0; i <= 18; i++)
-        {
-            float s = drawn * i / 18f * 2f - 1f;
-            _path[i] = centre + along * (half * s) + across * (bow * (1f - s * s));
-        }
-        Ribbon(18, width * Mathf.Min(1f, 0.15f + drawn * 1.3f), g.seed + width, new Color(0.5f - 0.22f * k, 0.1f + 1.2f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 1f, k)), fine, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1f, k))), _hud);
     }
 
     // ───────────────────────── 도형 ─────────────────────────

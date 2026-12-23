@@ -209,9 +209,8 @@ public class PlayerVitals : MonoBehaviour
         if (IsDead || percent <= 0f) return;
         float gained = Mathf.Min(maxMana - _mana, maxMana * percent / 100f);
         if (gained <= 0f) return;   // 가득 참: 들어올 마나가 없으니 이펙트도 없음
-        bool ready = CanCast;
         _mana += gained;
-        if (effect && ManaGainFx.Play(this, from, headshot, gained, ready)) _manaComing += gained;
+        if (effect && ManaGainFx.Play(this, from, headshot, gained)) _manaComing += gained;
         else _manaFlash = 1f;
     }
 
