@@ -16,6 +16,7 @@ public class WormCrater
     const float OpenTime = 0.16f, SettleTime = 0.7f;                     // 뚫리는 시간, 바닥판이 들썩이다 멎을 때까지 (초)
     const float SlumpTime = 1.3f, ScarTime = 3.2f, SinkTime = 1.4f;      // 흙이 무너져 메워짐 → 메워진 자국이 남음 → 바닥으로 돌아감 (초)
     const float CoverTime = 0.5f;                                        // 메워진 자리에 흩어진 흙이 덮이는 시간 (초)
+    const float CalmTime = 0.6f;                                         // 솟으려다 만 자리의 금과 들썩임이 잦아드는 시간 (초)
 
     // 흙의 단면: 중심에서의 거리(구멍 반지름의 배수)와 높이(m)
     static readonly float[] Out = { 0.42f, 0.63f, 0.69f, 0.74f, 0.79f, 0.85f, 0.90f, 0.96f, 1.03f, 1.12f, 1.22f, 1.34f };
@@ -55,6 +56,7 @@ public class WormCrater
     readonly Vector3[] _brokenAt = new Vector3[Pieces * PieceVertices], _brokenNormals = new Vector3[Pieces * PieceVertices];
     readonly Vector3[] _earthAt = new Vector3[Turns * Out.Length + 1], _lidAt = new Vector3[Turns * Lid.Length + 1];
     float _scale, _seed, _age, _from, _shut;    // _age: 뚫린 뒤, _shut: 닫기 시작한 뒤 지난 시간 (음수 = 아직)
+    float _calm;                                // 솟으려다 만 자리가 잦아든 정도 (0 = 아직 흔들림, 1 = 다 잦아듦)
     float _cutBy;                               // 마지막으로 모양을 만들 때 옆 구멍들이 뚫려 있던 정도
     bool _eyeSet, _falling;
 
@@ -62,6 +64,10 @@ public class WormCrater
 
     /// <summary>뚫려 있는 정도 (0~1). 겹친 옆 구멍의 흙을 이만큼 깎아 내고, 메워지는 만큼 옆 구멍의 벽이 되살아남</summary>
     float Depth => !Used || _age < 0f ? 0f : (1f - Square(1f - Mathf.Clamp01(_age / OpenTime))) * (1f - Mathf.SmoothStep(0f, 1f, _shut / SlumpTime));
+    /// <summary>한 번이라도 뚫렸는지 (메워지는 중이거나 자국만 남은 것도)</summary>
+    public bool Opened => Used && _age >= 0f;
+    /// <summary>뚫린 채로 있는지 (아직 메워지기 시작하지 않음)</summary>
+    public bool Standing => Opened && _shut < 0f;
     /// <summary>위에 놓인 것이 빠질 만큼 뚫려 있는지</summary>
     bool Hollow => Used && _age >= 0f && _shut < SlumpTime * 0.6f;
     /// <summary>흙이 무너져 내리며 메워지는 중인지</summary>
@@ -118,7 +124,7 @@ public class WormCrater
         _scale = scale;
         Strain = 0f;
         _age = _shut = -1f;
-        _from = 0f;
+        _from = _calm = 0f;
         _root.transform.position = center;
         _root.SetActive(false);
         _seed = Rand(0f, 500f);
@@ -150,8 +156,9 @@ public class WormCrater
     public void Tremble(float strength, List<WormCrater> all)
     {
         if (_age >= 0f) return;
-        Strain = strength;
-        _root.SetActive(strength > 0f);
+        Strain = Mathf.Max(Strain, strength); // 이미 뻗은 금이 도로 줄지 않게
+        _calm = 0f;
+        _root.SetActive(Strain > 0f);
         Rebuild(all);
     }
 
@@ -164,25 +171,34 @@ public class WormCrater
         _root.SetActive(true);
     }
 
-    /// <summary>흙이 무너져 내리며 메워지고, 자국이 남았다가 사라짐</summary>
+    /// <summary>흙이 무너져 내리며 메워지고, 자국이 남았다가 사라짐. 아직 뚫리기 전이면 금과 들썩임이 잦아듦</summary>
     public void Close()
     {
-        if (_age < 0f) Free();
-        else if (_shut < 0f) _shut = 0f;
+        if (!Used) return;
+        if (_age >= 0f) { if (_shut < 0f) _shut = 0f; }
+        else if (Strain <= 0f) Free();
+        else if (_calm <= 0f) _calm = 1e-4f;
     }
 
     public void Free()
     {
         Used = false;
         _age = _shut = -1f;
-        Strain = 0f;
+        Strain = _calm = 0f;
         _root.SetActive(false);
     }
 
     /// <summary>시간을 보냄. 모양이 바뀌었으면 메시를 다시 만듦</summary>
     public void Tick(float dt, List<WormCrater> all)
     {
-        if (!Used || _age < 0f) return;
+        if (!Used) return;
+        if (_age < 0f)
+        {
+            if (_calm <= 0f || dt <= 0f) return;
+            if ((_calm += dt / CalmTime) >= 1f) Free();
+            else Rebuild(all);
+            return;
+        }
         bool moving = _age < SettleTime || _shut >= 0f && (_shut < SlumpTime + CoverTime || _shut > ScarTime);
         _age += dt;
         if (_shut >= 0f && (_shut += dt) > ScarTime + SinkTime) { Free(); return; }
@@ -303,7 +319,7 @@ public class WormCrater
         _look.SetFloat(CrackId, _age < 0f ? Strain * 1.35f : 2.3f);
         _look.SetFloat(SoilId, _age < 0f ? 0f : Mathf.Clamp01(_age / 0.25f));
         _look.SetFloat(MouthId, _age < 0f ? 0f : 0.95f * (1f - Mathf.Clamp01((_shut - SlumpTime * 1.05f) / (CoverTime * 0.8f)))); // 다 메워지면 흙이 가운데까지 덮음
-        _look.SetFloat(FadeId, sink);
+        _look.SetFloat(FadeId, _age < 0f ? _calm : sink);
         _groundRenderer.SetPropertyBlock(_look);
     }
 
@@ -363,7 +379,7 @@ public class WormCrater
         Quaternion turn = Quaternion.LookRotation(new Vector3(d.x, 0f, d.y)) * Quaternion.Euler(slope, 0f, 0f);
         if (plate)
         {
-            float shiver = _age < 0f ? Strain * (0.45f + 0.45f * Mathf.Sin(Time.time * 31f + i * 2.3f)) : 0f; // 솟기 전에는 조금만 들썩 (경고 원을 가리지 않게)
+            float shiver = _age < 0f ? Strain * (1f - _calm) * (0.45f + 0.45f * Mathf.Sin(Time.time * 31f + i * 2.3f)) : 0f; // 솟기 전에는 조금만 들썩 (경고 원을 가리지 않게)
             float raised = open * (1f - 0.86f * slump);
             y += (-0.03f + 0.05f * open + p.lift * raised + 0.35f * Mathf.Max(0f, kick) * open - sink * (p.size * 0.12f + 0.25f)) * unit;
             turn *= Quaternion.Euler(p.tilt * raised * (1f + 0.9f * kick) + shiver, p.yaw * raised, p.roll * raised * (1f + kick));
