@@ -412,7 +412,7 @@ public class OccludedSilhouette : MonoBehaviour
         return m;
     }
 
-    static bool UsesAlpha(Material m) =>
+    public static bool UsesAlpha(Material m) =>
         m.IsKeywordEnabled("_ALPHATEST_ON") || m.renderQueue >= (int)RenderQueue.AlphaTest
         || (m.HasProperty("_AlphaClip") && m.GetFloat("_AlphaClip") > 0.5f);
 

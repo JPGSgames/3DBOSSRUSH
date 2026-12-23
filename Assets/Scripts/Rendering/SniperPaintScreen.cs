@@ -23,11 +23,18 @@ public class SniperPaintScreen : ScriptableRenderPass
     static readonly int PuffTex = Shader.PropertyToID("_SpPuffTex"), FloorTex = Shader.PropertyToID("_SpFloorTex");
     static readonly int PuffRaw = Shader.PropertyToID("_SpPuffRaw"), FloorRaw = Shader.PropertyToID("_SpFloorRaw");
     static readonly int Blur1 = Shader.PropertyToID("_SpBlur1"), Blur2 = Shader.PropertyToID("_SpBlur2");
-    static readonly int Size = Shader.PropertyToID("_SpSize");
+    static readonly int Size = Shader.PropertyToID("_SpSize"), InkId = Shader.PropertyToID("_SpInk");
     static readonly Vector4 Full = new Vector4(1f, 1f, 0f, 0f);
 
     class MeshData { public Mesh mesh; public Material material; public int pass; }
-    class ScreenData { public Material material; public int pass; public TextureHandle source; }
+    class ScreenData { public Material material; public int pass; public float ink; public TextureHandle source; }
+
+    /// <summary>이번 프레임에 고리 · 불꽃 · 불티가 화면을 덮은 정도. 처치 실루엣이 나오는 동안에만 만들고 KillSilhouetteScreen이 읽음</summary>
+    public class Ink : ContextItem
+    {
+        public TextureHandle texture;
+        public override void Reset() => texture = TextureHandle.nullHandle;
+    }
 
     public SniperPaintScreen(Shader shader)
     {
@@ -129,11 +136,23 @@ public class SniperPaintScreen : ScriptableRenderPass
             }
         }
 
+        if (shot && KillSilhouette.Playing)
+        {
+            var ink = Target(graph, like, 1, UnityEngine.Experimental.Rendering.GraphicsFormat.R8_UNorm, "SniperInk");
+            Compose(ink, "Sniper Ink", 1f);
+            frame.GetOrCreate<Ink>().texture = ink;
+        }
+
         like.name = "SniperPaint";
         like.clearBuffer = false;
         var target = graph.CreateTexture(like);
-        using (var builder = graph.AddRasterRenderPass<ScreenData>("Sniper Compose", out var data))
+        Compose(target, "Sniper Compose", 0f);
+        resources.cameraColor = target;
+
+        void Compose(TextureHandle to, string name, float inkOnly)
         {
+            using var builder = graph.AddRasterRenderPass<ScreenData>(name, out var data);
+            data.ink = inkOnly;
             data.material = material; data.pass = 7; data.source = source;
             builder.UseTexture(source);
             builder.UseTexture(resources.cameraDepthTexture);
@@ -147,9 +166,13 @@ public class SniperPaintScreen : ScriptableRenderPass
                 builder.UseTexture(puffTex);
                 builder.UseTexture(floorTex);
             }
-            builder.SetRenderAttachment(target, 0);
-            builder.SetRenderFunc((ScreenData d, RasterGraphContext c) => Blitter.BlitTexture(c.cmd, d.source, Full, d.material, d.pass));
+            builder.SetRenderAttachment(to, 0);
+            builder.AllowGlobalStateModification(true);
+            builder.SetRenderFunc((ScreenData d, RasterGraphContext c) =>
+            {
+                c.cmd.SetGlobalFloat(InkId, d.ink);
+                Blitter.BlitTexture(c.cmd, d.source, Full, d.material, d.pass);
+            });
         }
-        resources.cameraColor = target;
     }
 }

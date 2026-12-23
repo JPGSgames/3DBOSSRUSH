@@ -231,7 +231,7 @@ public class GrapplingHook : MonoBehaviour
 
     void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || _state != State.Idle || GameMenu.IsOpen || !CanUse) return;
+        if (Event.current.type != EventType.Repaint || _state != State.Idle || GameMenu.IsOpen || KillSilhouette.Playing || !CanUse) return;
         var camera = View;
         if (camera == null) return;
 

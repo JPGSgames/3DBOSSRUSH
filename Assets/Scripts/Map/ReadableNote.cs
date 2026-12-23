@@ -31,7 +31,7 @@ public class ReadableNote : MonoBehaviour
 
     void OnGUI()
     {
-        if (!_near || GameMenu.IsOpen) return;
+        if (!_near || GameMenu.IsOpen || KillSilhouette.Playing) return;
         float k = Screen.height / 1080f;
         if (_titleStyle == null)
         {
