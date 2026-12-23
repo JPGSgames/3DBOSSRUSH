@@ -550,14 +550,22 @@ public class RandomSkill : MonoBehaviour
         bool front = _cardUp >= 0.5f;
 
         float deny = UiTheme.DenyFlash(_deniedAt);
-        var at = new Vector2(Screen.width - 276f * scale + UiTheme.DenyShake(_deniedAt, scale), Screen.height - Mathf.Lerp(60f, 94f, up) * scale);
+        // 마나가 들어오는 동안 카드가 살짝 떠오르며 보라로 물듦
+        float glow = _vitals == null ? 0f : _vitals.ManaGlow, lift = glow * glow, tall = 92f * scale * (1f + 0.07f * lift), lean = -6f * up - 4f * lift;
+        var at = new Vector2(Screen.width - 276f * scale + UiTheme.DenyShake(_deniedAt, scale), Screen.height - (Mathf.Lerp(60f, 94f, up) + 10f * lift) * scale);
+        ManaGainFx.CardAt(at);
         var old = GUI.matrix;
-        if (front) UiTheme.PlayingCard(at, 92f * scale, -6f * up, turn, Color.Lerp(UiTheme.Text, UiTheme.Danger, deny * 0.6f), UiTheme.Ink, UiTheme.Hot, scale);
-        else UiTheme.PlayingCard(at, 92f * scale, -6f * up, turn, UiTheme.Ink, Color.Lerp(UiTheme.Muted, UiTheme.Danger, deny), UiTheme.Fade(UiTheme.Ink, 0.5f), scale);
+        if (front) UiTheme.PlayingCard(at, tall, lean, turn, Color.Lerp(Color.Lerp(UiTheme.Text, ManaPaper, glow * 0.7f), UiTheme.Danger, deny * 0.6f), UiTheme.Ink, UiTheme.Hot, scale);
+        else UiTheme.PlayingCard(at, tall, lean, turn, Color.Lerp(UiTheme.Ink, ManaInk, glow * 0.8f), Color.Lerp(Color.Lerp(UiTheme.Muted, ManaPaper, glow), UiTheme.Danger, deny), UiTheme.Fade(UiTheme.Ink, 0.5f), scale);
         var suit = at + new Vector2(0f, 5f * scale);
         float size = 42f * scale;
         UiTheme.DrawSuit(PaperCanvas.Suit.Spade, suit, size, front ? UiTheme.Hot : UiTheme.Trough);
-        if (!front) UiTheme.DrawSuitPart(PaperCanvas.Suit.Spade, suit, size, cooling ? UiTheme.Fade(FillingSpade, 0.55f) : FillingSpade, share);
+        if (!front)
+        {
+            // 방금 찬 윗부분은 밝게
+            if (glow > 0f) UiTheme.DrawSuitPart(PaperCanvas.Suit.Spade, suit, size, UiTheme.Fade(Color.Lerp(FillingSpade, Color.white, glow), cooling ? 0.7f : 1f), share);
+            UiTheme.DrawSuitPart(PaperCanvas.Suit.Spade, suit, size, cooling ? UiTheme.Fade(FillingSpade, 0.55f) : FillingSpade, share - 0.16f * glow);
+        }
         var corner = UiTheme.Style(UiTheme.Face.Display, 18f * scale, TextAnchor.MiddleCenter);
         UiTheme.Label(new Rect(at.x - 32f * scale, at.y - 43f * scale, 24f * scale, 22f * scale), key.ToString(), corner, front ? UiTheme.Ink : UiTheme.Muted, 0f);
         if (cooling)
@@ -567,6 +575,7 @@ public class RandomSkill : MonoBehaviour
     }
 
     static readonly Color FillingSpade = new Color32(138, 104, 216, 255);
+    static readonly Color ManaInk = new Color32(77, 46, 140, 255), ManaPaper = new Color32(214, 190, 255, 255);   // 마나가 들어올 때의 카드 바탕 (뒷면 · 앞면과 테두리)
 
     /// <summary>스킬을 쓸 수 없을 때: 빈 총 소리가 나고 카드가 흔들림. 모자란 것(마나 · 탄)은 그쪽 막대와 실린더가 깜빡임</summary>
     void Deny()
