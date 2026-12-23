@@ -161,7 +161,7 @@ Shift 달리기가 달리기 클립의 배속으로만 보여 만든 전용 클�
 
 `Assets/Scripts/Player/CPoseInertia.cs`가 동작이 바뀌는 곳에서 자세와 속도가 튀지 않게 최종 자세를 잇습니다. `CCharacterAnim`이 시작할 때 모델에 붙입니다. 설계와 측정 값은 [`intent/pose-inertia.md`](intent/pose-inertia.md). 수치는 모두 임시 값입니다.
 
-- 자세를 고치는 순서(`LateUpdate`): `CCharacterAnim` 50 → `AimWalkPose` 55 → `CardFlickPose` 57 → `GunFirePose` 60 → `CGunArmSteady` 75 → `TempleShotPose` 80 → **`CPoseInertia` 90** → `CFootSounds` 95(자세는 안 고치고 읽기만 함) → `CCostumeSprings` 100 → `CArmSkirtClear` 105 → `ReloadAnim` 110 → `EyeCardThrow` 120(자세는 안 고치고 손끝에 카드를 놓음).
+- 자세를 고치는 순서(`LateUpdate`): `CCharacterAnim` 50 → `AimWalkPose` 55 → `CardFlickPose` 57 → `BeamPose` 58 → `GunFirePose` 60 → `CGunArmSteady` 75 → **`CPoseInertia` 90** → `CFootSounds` 95(자세는 안 고치고 읽기만 함) → `CCostumeSprings` 100 → `CArmSkirtClear` 105 → `ReloadAnim` 110 → `EyeCardThrow` 120(자세는 안 고치고 손끝에 카드를 놓음).
 - 동작을 새로 바꾸는 코드를 넣을 때, 자세가 한 프레임에 바뀔 수 있으면 `Kick()`을 부릅니다. `CCharacterAnim.Cross` · `Cut`으로 바꾸면 따로 부를 것이 없습니다. 클립이 처음부터 빠르게 움직이면 `Follow(초)`로 더 오래 따라가게 합니다.
 - 디딘 발은 닿은 자리에 붙들고, 바닥 아래로 내려간 발은 들어 올립니다.
 - Inspector에서 컴포넌트를 끄면 이전 동작 그대로입니다. `halfLife`(기본 0.04초)를 키우면 부드럽지만 늦게 따라옵니다.
@@ -275,3 +275,28 @@ Shift 달리기가 달리기 클립의 배속으로만 보여 만든 전용 클�
 - 재생: `CardFlickPose`가 애니메이션이 끝난 뒤(실행 순서 57) `AnimationClip.SampleAnimation`으로 클립을 찍어 허리 · 목 · 머리 · 왼팔 · 왼손만 섞습니다. 다리와 골반은 걸음이 멈춘 뒤에만 따라갑니다. 오른팔 · 의상 · 머리카락은 건드리지 않아, 카드를 쏠 때는 평소처럼 `GunFirePose`가 오른팔을 겨눕니다.
 - 카드의 자리(`CardFlickPose.Hold`): 검지와 중지 끝마디 사이에 놓고, 두 손가락이 뻗은 쪽을 위로 삼습니다. 카드 높이의 아래 40%가 손가락 사이에 물립니다.
 - 확인한 것: 발 미끄러짐 0.0027(모델 단위, 게임에서 4 mm), 튐 없음, 팔만 움직이는 프레임 · 팔꿈치 뒤집힘 · 손목 꺾임 없음, 끝난 뒤 손가락이 원래 자세로 돌아옴.
+
+## 빔 쏘기 클립
+
+`Assets/Resources/Beam/BeamShot.fbx` 하나입니다(60 fps, 317프레임, 5.3초). C.fbx와 Animator Controller는 건드리지 않았습니다. 총을 가슴께로 끌어안아 기운을 모으고, 왼발을 내디디며 두 손으로 내밀어 빔의 힘을 버팁니다(시안 A "두 손으로 버티기", 2026-12-23 사용자 선택). 빔을 쏠 때만 나옵니다.
+
+- 골반 → 가슴 → 팔 순서로 늦게 떠나고 늦게 도착합니다. 그래서 `build_beam.py`의 표(`KEYS`)는 부위마다 키 프레임이 다릅니다.
+- 떨림을 손으로 넣지 않았습니다. 빔이 총을 미는 힘(`pressure`)을 정하고, 팔 · 가슴 · 골반 · 머리가 서로 다른 용수철로 밀려났다 돌아오게 계산합니다.
+- 버티는 2초 동안 멈춘 구간이 없습니다. 힘이 불쑥 세지는 순간(`SURGE`)마다 몸이 밀리고 발이 조금 미끄러지며, 몸은 차츰 앞으로 기웁니다.
+
+| 프레임 | 내용 |
+| --- | --- |
+| 0 ~ 29 | 총을 가슴께로 끌어안으며 오른발에 실어 감음 |
+| 29 ~ 44 | 왼발을 내디디며 두 손으로 내밂 |
+| 44 ~ 120 | 겨눈 채 기다림 (72 = 다 모음, 120 = 발사) |
+| 120 ~ 242 | 빔에 밀리며 버팀 |
+| 242 ~ 316 | 총구가 튀어 오르고, 총을 거두며 대기 자세로 |
+
+`Assets/Scripts/Player/BeamPose.cs`가 재생합니다. `BeamSkill`이 시작할 때 모델에 붙입니다.
+
+- 빔의 단계(모으기 · 조준 · 쏘기)를 클립의 프레임에 맞추므로, `BeamSkill`에서 시간을 바꿔도 발사와 끝이 동작과 맞습니다. 프레임 값은 `BeamPose`의 `ChargedAt` · `FireAt` · `StopAt`과 `build_beam.py`의 `CHARGE` · `FIRE` · `STOP`이 같아야 합니다.
+- 클립은 정면 수평으로 쏩니다. 위아래로 겨눈 만큼은 게임에서 허리와 두 팔을 굽혀 맞추고, 왼손은 총에서 떨어지지 않게 다시 맞춥니다.
+- 다 모은 뒤 클릭해 일찍 쏘면 그 사이를 0.09초 동안 섞습니다. 끝난 뒤 총을 거두는 동안 움직이면 다리가, 쏘거나 구르면 몸 전체가 풀립니다.
+- 빔이 나가는 동안 망토와 머리카락에 바람(`blastWind` · `beamWind`)을 보냅니다.
+
+다시 만들기 · 그림으로 보기 · 점검은 `Tools/Blender/build_beam.py` 맨 위의 명령을 봅니다. `check`는 발 미끄러짐, 튐, 팔꿈치 뒤집힘, 손목이 꺾인 정도를 잽니다.

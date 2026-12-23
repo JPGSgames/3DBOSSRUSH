@@ -868,7 +868,7 @@ public class PlayerGun : MonoBehaviour
 
     void OnGUI()
     {
-        if (GameMenu.IsOpen || BeamCutscene.Playing || KillSilhouette.Playing) return;
+        if (GameMenu.IsOpen || KillSilhouette.Playing) return;
         float scale = Screen.height / 720f;
         if ((!_mover || !_mover.Dead) && !SniperSkill.Scoped) DrawCrosshair(scale);   // 조준경 안에서는 조준경의 십자선만
         if (Event.current.type == EventType.Repaint) DrawAmmo(scale);

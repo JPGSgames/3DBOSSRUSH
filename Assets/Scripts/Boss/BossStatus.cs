@@ -31,7 +31,8 @@ public class BossStatus : MonoBehaviour
     BossTarget _target;
     float _slowUntil, _burnUntil, _bleedUntil, _stunUntil;
     float _burnTick, _bleedTick;
-    ParticleSystem _fire, _ice, _bleed, _stun;
+    float _stoneUntil;   // 경직 중에서 땅 속성으로 걸린 것 (돌 껍질이 덮임)
+    ParticleSystem _stun;
     static Material _fxMaterial;
 
     public bool Slowed => Time.time < _slowUntil;
@@ -70,7 +71,7 @@ public class BossStatus : MonoBehaviour
                 if (!Bleeding) _bleedTick = tickInterval;
                 _bleedUntil = Time.time + bleedTime;
                 break;
-            case Element.Earth: _stunUntil = Time.time + stunTime; break;
+            case Element.Earth: _stunUntil = _stoneUntil = Time.time + stunTime; break;
         }
     }
 
@@ -83,9 +84,10 @@ public class BossStatus : MonoBehaviour
 
     void Clear()
     {
-        _slowUntil = _burnUntil = _bleedUntil = _stunUntil = 0f;
+        _slowUntil = _burnUntil = _bleedUntil = _stunUntil = _stoneUntil = 0f;
         if (_target != null) _target.SpeedScale = 1f;
-        Show(_fire, false); Show(_ice, false); Show(_bleed, false); Show(_stun, false);
+        Show(_stun, false);
+        SkillPaint.Status(_target, false, false, false, false);
     }
 
     void Update()
@@ -117,31 +119,19 @@ public class BossStatus : MonoBehaviour
         }
     }
 
-    // ───────────────────────── 이펙트 (임시) ─────────────────────────
+    // ───────────────────────── 이펙트 ─────────────────────────
 
+    // 속성 탄환의 상태는 SkillPaint가 보스의 살 위에 그림. 저격에 맞은 경직만 머리 위에서 별이 돎
     void UpdateFx()
     {
-        Vector3 center = _target.LockPoint;
-        float radius = Mathf.Max(0.7f, _target.Radius * 0.9f);
+        bool stone = Time.time < _stoneUntil;
+        SkillPaint.Status(_target, Burning, Slowed, Bleeding, stone);
 
-        if (Burning && _fire == null)
-            _fire = MakeFx("BurnFx", new Color(1f, 0.45f, 0.1f), new Color(1f, 0.85f, 0.25f), 45f, 0.5f, 3.5f * 0.3f, 0.35f, 0.9f, -0.35f);
-        if (Slowed && _ice == null)
-            _ice = MakeFx("SlowFx", new Color(0.5f, 0.9f, 1f), new Color(0.9f, 1f, 1f), 22f, 0.2f, 0.4f, 0.2f, 1.2f, 0.05f);
-        if (Bleeding && _bleed == null)
-            _bleed = MakeFx("BleedFx", new Color(0.85f, 0.05f, 0.08f), new Color(0.55f, 0f, 0.05f), 26f, 0.6f, 0.2f, 0.15f, 1.0f, 1.6f);
-        if (Stunned && _stun == null)
-            _stun = MakeFx("StunFx", new Color(1f, 0.95f, 0.3f), new Color(1f, 0.8f, 0.2f), 7f, 0f, 0.5f, 0.22f, 0.9f, 0f, stars: true);
-
-        Place(_fire, Burning, center, radius);
-        Place(_ice, Slowed, center, radius);
-        Place(_bleed, Bleeding, center, radius);
-        if (_stun != null)
-        {
-            // 경직: 머리 위에서 별이 빙글빙글 돎
-            Place(_stun, Stunned, center + Vector3.up * (_target.Radius * 1.3f + 0.5f), radius);
-            _stun.transform.Rotate(0f, 200f * Time.deltaTime, 0f);
-        }
+        bool dazed = Stunned && !stone;
+        if (dazed && _stun == null) _stun = MakeStars();
+        if (_stun == null) return;
+        Place(_stun, dazed, _target.LockPoint + Vector3.up * (_target.Radius * 1.3f + 0.5f), Mathf.Max(0.7f, _target.Radius * 0.9f));
+        _stun.transform.Rotate(0f, 200f * Time.deltaTime, 0f);
     }
 
     static void Place(ParticleSystem ps, bool on, Vector3 at, float radius)
@@ -160,33 +150,32 @@ public class BossStatus : MonoBehaviour
         emission.enabled = on;
     }
 
-    ParticleSystem MakeFx(string name, Color a, Color b, float rate, float speed, float speedRange, float size, float life, float gravity, bool stars = false)
+    ParticleSystem MakeStars()
     {
         if (_fxMaterial == null)
             _fxMaterial = new Material(Shader.Find("Sprites/Default")) { mainTexture = MakeDot() };
 
-        var go = new GameObject(name);
+        var go = new GameObject("StunFx");
         var ps = go.AddComponent<ParticleSystem>();
         ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
         var main = ps.main;
         main.loop = true;
         main.playOnAwake = false;
-        main.simulationSpace = stars ? ParticleSystemSimulationSpace.Local : ParticleSystemSimulationSpace.World;
-        main.startLifetime = life;
-        main.startSpeed = new ParticleSystem.MinMaxCurve(speed, speed + speedRange);
-        main.startSize = new ParticleSystem.MinMaxCurve(size, size * 2f);
-        main.startColor = new ParticleSystem.MinMaxGradient(a, b);
-        main.gravityModifier = gravity;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.startLifetime = 0.9f;
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0f, 0.5f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.44f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.95f, 0.3f), new Color(1f, 0.8f, 0.2f));
         main.maxParticles = 300;
 
         var emission = ps.emission;
-        emission.rateOverTime = rate;
+        emission.rateOverTime = 7f;
 
         var shape = ps.shape;
-        shape.shapeType = stars ? ParticleSystemShapeType.Circle : ParticleSystemShapeType.Sphere;
+        shape.shapeType = ParticleSystemShapeType.Circle;
         shape.radius = 1f;
-        if (stars) shape.rotation = new Vector3(90f, 0f, 0f);   // 가로로 누운 고리
+        shape.rotation = new Vector3(90f, 0f, 0f);   // 가로로 누운 고리
 
         var fade = ps.colorOverLifetime;
         fade.enabled = true;
