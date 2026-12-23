@@ -152,7 +152,7 @@ public class GameMenu : MonoBehaviour
     void Update()
     {
         if (_loading.Showing) return;
-        if (_screen == Screen_.Cutscene) return; // 컷신 중 입력(건너뛰기)은 GunIntroCutscene · BossEntrance가 처리
+        if (_screen == Screen_.Cutscene) return; // 컷신 중 입력(건너뛰기)은 GateEntrance · GunIntroCutscene · BossEntrance가 처리
 
         if (_screen == Screen_.Playing && _vitals.IsDead)
         {
@@ -368,10 +368,11 @@ public class GameMenu : MonoBehaviour
     {
         Restore(_initialState);
 
-        // 게임 시작 전에 총 컷신 → 보스 등장 연출 → 플레이 시작
+        // 게임 시작 전에 문으로 들어오는 컷신 → 총 컷신 → 보스 등장 연출 → 플레이 시작
         var worm = FindFirstObjectByType<WormBoss>();
-        if (worm) worm.Hide(); // 총 컷신 뒤로 보이지 않게
-        PlayIntro(() => PlayBossEntrance(worm), fromShot);
+        if (worm) worm.Hide(); // 컷신 뒤로 보이지 않게
+        void Boss() => PlayBossEntrance(worm);
+        if (!PlayGate(Boss, fromShot)) PlayIntro(Boss, fromShot);
     }
 
     /// <summary>쓰러진 뒤: 처음 상태로 되돌려 연출 없이 바로 시작</summary>
@@ -394,6 +395,21 @@ public class GameMenu : MonoBehaviour
 
     /// <summary>현재 위치에서 컷신만 다시 재생 (카메라 조정 확인용)</summary>
     public void ReplayIntro() => PlayIntro(StartPlaying);
+
+    /// <summary>문으로 들어오는 컷신. 끊지 않고 총 컷신까지 이어진 뒤 then을 부름. 에셋이 없으면 false</summary>
+    bool PlayGate(System.Action then, bool fromShot)
+    {
+        if (_screen == Screen_.Cutscene || GunIntroCutscene.IsPlaying) return false;
+        var before = _screen;
+        SetScreen(Screen_.Cutscene);
+        if (!GateEntrance.Play(MainCamera, _player.transform, then, fromShot))
+        {
+            SetScreen(before);
+            return false;
+        }
+        Time.timeScale = 1f; // 먼지가 움직이게
+        return true;
+    }
 
     void PlayIntro(System.Action then, bool fromShot = false)
     {

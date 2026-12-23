@@ -35,7 +35,11 @@ Shader "Hidden/Stylized/CrayonScreen"
             half Lift(float2 uv)
             {
                 if (_GateDark.z <= 0) return 1;
-                return GateLight(ComputeWorldSpacePosition(uv, SampleSceneDepth(uv), UNITY_MATRIX_I_VP).x);
+                float3 at = ComputeWorldSpacePosition(uv, SampleSceneDepth(uv), UNITY_MATRIX_I_VP);
+                half lift = GateLight(at.x);
+                // 문으로 들어오는 컷신: 문을 나왔어도 아직 어둠 속인 C에는 더하지 않음 (Toon.shader의 GateReveal과 같은 경계)
+                if (_GateReveal.w > 0 && abs(at.z) < 1.4 && at.y - _GateRevealB.x < 2.3) lift *= smoothstep(-0.3, 0.5, GateOut(at));
+                return lift;
             }
 
             half3 Grade(half3 c, float2 uv)
