@@ -280,7 +280,7 @@ public partial class WormChase
         if (EnragePending && !_boss.StunFull) { StartQuake(); return; }   // 맵 가운데에서 소리를 지르며 2페이즈 시작
         Vector3 hole = PickMarker(Marker, false);
         _boss.Burrowed(hole, diveDepth);
-        _crossings.Clear();
+        LeaveCrossings();
         Marker = hole;
         _boss.Path.CurveTo(hole, Vector3.up, 2f, 2f);
         AddCrossing();

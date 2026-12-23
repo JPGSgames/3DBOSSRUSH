@@ -15,8 +15,8 @@ public class WormHole : MonoBehaviour
     /// <summary>구멍 하나</summary>
     public class Ring { internal WormCrater crater; internal float rubbed; }
 
-    /// <summary>보스가 처음 솟아오르는 자리의 구멍</summary>
-    public Ring Home { get { Build(); return _rings[0]; } }
+    /// <summary>맵 가운데(보스가 처음 솟아오르는 자리)의 구멍</summary>
+    public Ring Home { get { Build(); return _home; } }
 
     /// <summary>깨진 돌 하나의 모양 · 재질 (땅속 흙더미가 같이 씀)</summary>
     public Mesh Rock { get { Build(); return _stones[0]; } }
@@ -33,6 +33,7 @@ public class WormHole : MonoBehaviour
     Transform _root;
     WormBoss _boss;
     readonly List<Ring> _rings = new List<Ring>();
+    Ring _home;
     readonly List<WormCrater> _craters = new List<WormCrater>();
     readonly System.Random _random = new System.Random(23); // 게임의 난수를 건드리지 않음
     readonly Mesh[] _stones = new Mesh[4];
@@ -56,11 +57,30 @@ public class WormHole : MonoBehaviour
     /// <summary>흙이 무너져 메워지고, 자국은 조금 남았다가 사라짐</summary>
     public void Close(Ring ring) => ring.crater.Close();
 
-    /// <summary>처음 자리만 남기고 모두 없앰</summary>
+    /// <summary>가운데에서 새로 솟을 구멍. 전에 뚫린 것이 아직 있으면 그것은 메워지게 두고 다른 것을 씀 (이어서 쓰면 한 프레임 만에 메워졌다가 다시 뚫림)</summary>
+    public Ring NextHome()
+    {
+        Build();
+        if (!_home.crater.Opened) return _home;
+        _home.crater.Close();
+        return _home = _rings.Find(r => !r.crater.Used) ?? NewRing();
+    }
+
+    /// <summary>싸우는 중에 보스가 땅속으로 숨을 때: 남은 구멍을 모두 메움. 지우지 않고 평소처럼 무너지게 둠</summary>
+    public void CloseAll()
+    {
+        Ring next = NextHome(); // 솟으려고 흔들리던 가운데 자리는 그대로 이어짐
+        foreach (var r in _rings) if (r != next) r.crater.Close();
+    }
+
+    /// <summary>처음 자리만 남기고 모두 바로 없앰. 화면이 가려져 있거나 새로 시작할 때만 (싸우는 중에는 CloseAll)</summary>
     public void ResetAll(float homeOpen)
     {
         Build();
-        foreach (var r in _rings) r.crater.Free();
+        // 등장 장면에서 뚫린 구멍은 그대로 이어 씀 (다시 만들면 바닥판이 한 프레임 만에 바뀜)
+        bool keep = homeOpen > 0f && Home.crater.Standing && Mathf.Approximately(Home.crater.Radius, Radius);
+        foreach (var r in _rings) if (!keep || r != Home) r.crater.Free();
+        if (keep) return;
         _debris.Clear();
         if (homeOpen <= 0f) return;
         PlaceHome();
@@ -243,7 +263,7 @@ public class WormHole : MonoBehaviour
                 }
 
         for (int i = 0; i < _stones.Length; i++) _stones[i] = StoneMesh(new System.Random(3 + i));
-        NewRing();
+        _home = NewRing();
         _debris = BuildDebris();
     }
 

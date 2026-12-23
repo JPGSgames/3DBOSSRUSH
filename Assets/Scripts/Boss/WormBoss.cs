@@ -340,15 +340,16 @@ public class WormBoss : MonoBehaviour
 
     // ───────────────────────── 상태 ─────────────────────────
 
-    /// <summary>땅속에 숨음 (등장 전)</summary>
-    public void Hide()
+    /// <summary>땅속에 숨음 (등장 전). fighting = 싸우는 중이라 뚫려 있던 구멍을 바로 지우지 않고 무너지게 둠</summary>
+    public void Hide(bool fighting = false)
     {
         if (!_ready) return;
         LeavePath();
         extension = HiddenLength;
         curl = spin = roar = 0f;
         model.gameObject.SetActive(false);
-        _hole.ResetAll(0f);
+        if (fighting) _hole.CloseAll();
+        else _hole.ResetAll(0f);
         FacePlayer(360f);
         Pose();
     }
