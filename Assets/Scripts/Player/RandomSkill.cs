@@ -578,6 +578,6 @@ public class RandomSkill : MonoBehaviour
     void OnGUI()
     {
         if (GameMenu.IsOpen || Event.current.type != EventType.Repaint) return;
-        if (!BeamCutscene.Playing) DrawSkillCard(Screen.height / 720f);
+        if (!BeamCutscene.Playing && !KillSilhouette.Playing) DrawSkillCard(Screen.height / 720f);
     }
 }

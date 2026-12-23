@@ -776,7 +776,7 @@ public class SniperSkill : MonoBehaviour
     // 렌즈와 조준선은 화면 패스가 그리지만 체력바 같은 UI는 그 위에 그려지므로, 렌즈 바깥을 한 번 더 검게 덮음
     void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || !_scoped || GameMenu.IsOpen) return;
+        if (Event.current.type != EventType.Repaint || !_scoped || GameMenu.IsOpen || KillSilhouette.Playing) return;
         GUI.depth = -30;
         if (!_mask) MakeMask();
         Lens(out float radius, out float outside, out float shade, out _);
