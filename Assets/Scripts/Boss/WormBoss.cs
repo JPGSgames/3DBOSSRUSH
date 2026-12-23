@@ -493,6 +493,7 @@ public class WormBoss : MonoBehaviour
         stare = 0f;
         roar = 1f; // 비명: 눈을 부릅뜸
         weight.Reset(); // 흔들리던 자리 그대로 쓰러짐
+        _stunHead = _headFrame;
         Hush();
         Voice("Boss_Stun");
         _hole.Dust(6, 4f, 1.5f, 3f, _points[0]);
@@ -575,6 +576,8 @@ public class WormBoss : MonoBehaviour
     }
 
     float StunElapsed => stunTime - _stunLeft;
+    Quaternion _stunHead;                // 기절하는 순간 머리가 향하던 쪽
+    const float StunSnapTime = 0.18f;    // 거기서 비명을 지르며 젖혀지기까지 (초). 한 프레임에 돌아가 튀지 않게
 
     bool IsStunObstacle(Collider c) => !c.transform.IsChildOf(transform) && !(c is CharacterController) && !c.attachedRigidbody && c != _wallProbe;
 
@@ -601,7 +604,7 @@ public class WormBoss : MonoBehaviour
     /// <summary>쏠린 몸이 길 위의 자리보다 벽 · 기둥에 더 깊이 파고들지 않게, 파고드는 마디와 그 옆 마디의 쏠림을 부드럽게 줄임</summary>
     void KeepSwayOffWalls()
     {
-        float r = ReadyWallProbe();
+        float r = ReadyWallProbe(), least = 1f;
         for (int i = 0; i < _count; i++)
         {
             _swayFit[i] = 1f;
@@ -619,6 +622,7 @@ public class WormBoss : MonoBehaviour
                 else low = middle;
             }
             _swayFit[i] = low;
+            least = Mathf.Min(least, low);
         }
         for (int i = 0; i < _count; i++)
         {
@@ -629,6 +633,8 @@ public class WormBoss : MonoBehaviour
                 if (i >= step) fit = Mathf.Min(fit, Mathf.Lerp(_swayFit[i - step], 1f, ease));
                 if (i + step < _count) fit = Mathf.Min(fit, Mathf.Lerp(_swayFit[i + step], 1f, ease));
             }
+            // 숙인 목은 온몸을 같은 비율로 펴야 한 마디만 꺾이지 않음
+            fit = Mathf.Lerp(fit, least, weight.arch);
             // 줄일 때는 빨리, 풀릴 때는 천천히 (켜졌다 꺼졌다 하며 떨지 않게)
             float keep = _swayKeep[i];
             _swayKeep[i] = Mathf.Lerp(keep, fit, 1f - Mathf.Exp((fit < keep ? -30f : -2f) * _poseDt));
@@ -644,7 +650,7 @@ public class WormBoss : MonoBehaviour
         for (int j = 0; j < n; j++)
         {
             var c = _wallHits[j];
-            if (!IsStunObstacle(c)) continue;
+            if (!IsStunObstacle(c) || c.GetComponentInParent<BossRock>()) continue;   // 솟으며 튀긴 돌덩이는 벽이 아님
             if (!Physics.ComputePenetration(_wallProbe, p, Quaternion.identity, c, c.transform.position, c.transform.rotation, out Vector3 dir, out float depth)) continue;
             dir.y = 0f;
             if (dir.sqrMagnitude >= 0.09f) deepest = Mathf.Max(deepest, dir.magnitude * depth);
@@ -1093,9 +1099,10 @@ public class WormBoss : MonoBehaviour
         else if (!Stunned && _flop < 0f)
         {
             for (int i = 0; i < _count; i++) _points[i] = Path.Position(headAt - _offset[i]);
+            if (_player) weight.gaze = LookAt + Vector3.up;
             weight.Apply(Path, headAt, _offset, _points, _count, Ground, bodyRadius, MouthDepth + 0.8f * scale, scale,
                 sway, brace, _poseDt);
-            if (weight.Moving) KeepSwayOffWalls();
+            if (weight.Moving || weight.arch > 0f) KeepSwayOffWalls();
         }
         else for (int i = 0; i < _count; i++) weight.Girth[i] = Mathf.MoveTowards(weight.Girth[i], 1f, _poseDt * 0.3f);
         if (Path != null && !Stunned && _flop < 0f && Mathf.Abs(_struck) > 0.001f) Shove();
@@ -1126,8 +1133,17 @@ public class WormBoss : MonoBehaviour
                 if (_eyeJolt != 0f) frame = Quaternion.AngleAxis(-_eyeJolt, frame * Vector3.right) * frame;
                 if (stare > 0f && _player && !Target.IsDead)
                     frame = Quaternion.RotateTowards(frame, Quaternion.LookRotation(LookAt + Vector3.up - _points[0], up), 40f * stare);
+                // 솟아서 숙일 때는 목이 이미 플레이어 쪽으로 휘어 있으므로, 머리는 목 끝에서 조금만 더 꺾음
+                if (weight.arch > 0f && _player && Path != null && !Stunned && _flop < 0f && !Target.IsDead && _count > 2)
+                {
+                    // 향하는 쪽만 돌림 (틀끼리 돌리면 위에서 내려다볼 때 머리가 옆으로 비틀리다 한순간에 뒤집힘)
+                    Vector3 neck = (_points[1] - _points[2]).normalized;
+                    Vector3 look = Vector3.RotateTowards(neck, (LookAt + Vector3.up - _points[0]).normalized, weight.headTurn * Mathf.Deg2Rad, 0f);
+                    frame = Quaternion.Slerp(frame, Quaternion.FromToRotation(neck, look) * Quaternion.LookRotation(neck, up), Mathf.SmoothStep(0f, 1f, weight.arch));
+                }
                 if (Path != null && Mathf.Abs(_struck) > 0.001f)   // 머리도 맞은 쪽으로 젖혀짐
                     frame = Quaternion.AngleAxis(sniperBend * 0.7f * _struck * Mathf.Clamp01((_points[0].y - Ground) / 2f), Vector3.Cross(Vector3.up, _struckTo)) * frame;
+                if (Stunned && StunElapsed < StunSnapTime) frame = Quaternion.Slerp(_stunHead, frame, Mathf.SmoothStep(0f, 1f, StunElapsed / StunSnapTime));
                 _headFrame = frame;
             }
             _joints[i].SetPositionAndRotation(_points[i], frame * _rest[i]);

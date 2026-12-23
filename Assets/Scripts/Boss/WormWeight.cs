@@ -5,6 +5,7 @@ using UnityEngine;
 /// - 관성: 휘는 길을 빠르게 지나면 몸이 바깥으로 쏠리고, 느려지면 무게로 처짐. 옆 마디로 번져 출렁임
 /// - 충격: 땅에 파고들거나 솟는 순간의 울림이 몸을 타고 머리에서 꼬리로 지나감 (그 자리가 불룩해짐)
 /// - 뱉기: 목을 뒤로 젖혀 모았다가 밑동부터 휘둘러 채찍처럼 던짐. 뱉을 덩어리가 목을 타고 올라옴
+/// - 숙이기: 솟아서 노려볼 때 목 한 마디만 꺾이지 않고, 윗몸 전체를 고르게 휘어 숙임
 /// - 버티기: 높이 솟아 멈추면 무게에 눌려 내려앉았다가 힘으로 밀어 올리고, 힘주는 동안 떪. 밑동은 조여져 굵어짐
 /// 땅을 드나드는 자리에서는 흔들림이 0이라 몸이 구멍을 벗어나지 않습니다. 수치는 모두 임시 값입니다.
 /// </summary>
@@ -40,6 +41,20 @@ public class WormWeight
     [Tooltip("뱉을 덩어리가 목을 타고 올라올 때 굵어지는 비율")]
     [Range(0f, 0.4f)] public float gulp = 0.2f;
 
+    /// <summary>솟아서 플레이어를 노려보며 둥글게 숙이는 정도 (0~1)과 바라보는 곳. WormChase · WormBoss가 정함</summary>
+    [System.NonSerialized] public float arch;
+    [System.NonSerialized] public Vector3 gaze;
+    [Tooltip("숙일 때 목 끝이 향하는 각도의 한계 (도, 0 = 똑바로 위, 90 = 수평)")]
+    [System.NonSerialized] public float archMost = 105f;
+    [Tooltip("솟은 길이 가운데 아래쪽 이만큼은 숙이지 않고 서 있음 (0~1). 클수록 머리가 높음")]
+    [System.NonSerialized] public float archFrom = 0.4f;
+    [Tooltip("휘는 구간의 길이(크기 배율 1 기준 1 m)마다 휘는 각도의 한계 (도). 작을수록 완만함")]
+    [System.NonSerialized] public float archPer = 20f;
+    [Tooltip("플레이어가 옆으로 움직일 때 목이 좌우로 따라 도는 한계 (도)")]
+    [System.NonSerialized] public float archSide = 25f;
+    [Tooltip("목 끝에서 머리가 더 꺾일 수 있는 각도 (도)")]
+    [System.NonSerialized] public float headTurn = 26f;
+
     const float WaveSpeed = 38f;    // 충격이 몸을 타고 가는 속도 (m/초)
     const float MaxSpeed = 20f;     // 쏠림을 셈할 때 치는 가장 빠른 속도 (순간적으로 튀는 동작에서 몸이 날아가지 않게)
 
@@ -56,6 +71,8 @@ public class WormWeight
     float _spitAt = -1f, _spitFirst, _spitGap;   // 뱉기 시작하고 흐른 시간 (음수 = 뱉지 않음)
     int _spitShots;
     bool _spitFed;
+    float _bearing;                 // 숙이는 쪽 (도, 월드 기준)
+    bool _archFresh = true;
 
     /// <summary>지금 몸이 길에서 벗어나 있는지</summary>
     public bool Moving => _live > 0.001f;
@@ -79,6 +96,7 @@ public class WormWeight
         for (int i = 0; i < _pulses.Length; i++) _pulses[i].strength = 0f;
         _speed = _live = _braceFor = _brace = 0f;
         _spitAt = -1f;
+        arch = 0f;
         _fresh = true;
     }
 
@@ -137,8 +155,57 @@ public class WormWeight
     }
 
     /// <summary>
+    /// 길의 모양 대신, 아랫몸은 세우고 윗몸은 마디마다 같은 각도로 조금씩 휘어 플레이어 쪽으로 숙임 (마디 길이는 그대로).
+    /// 길을 그대로 따르면 솟는 구간과 앞으로 뻗는 구간이 만나는 마디 하나가 크게 접힘
+    /// </summary>
+    void Arch(WormPath path, float headAt, float[] along, Vector3[] points, int count, int root, float ground, float scale, float dt)
+    {
+        Vector3 ahead = path.EndDirection;
+        ahead.y = 0f;
+        if (arch <= 0f || root < 2 || ahead.sqrMagnitude < 1e-4f) { _archFresh = true; return; }
+        // 땅 위로 나온 길이 (root는 땅보다 조금 위일 수 있으므로 땅에 닿는 마디까지 봄)
+        float outside = along[root];
+        for (int i = 1; i < count; i++)
+        {
+            if (_rail[i].y > ground) continue;
+            outside = Mathf.Lerp(along[i], along[i - 1], Mathf.InverseLerp(_rail[i].y, _rail[i - 1].y, ground));
+            break;
+        }
+        if (outside < 0.1f) return;
+
+        Vector3 to = gaze - _rail[0];
+        float want = Mathf.Atan2(ahead.x, ahead.z) * Mathf.Rad2Deg;
+        if (to.x * to.x + to.z * to.z > 1f)
+            want += Mathf.Clamp(Mathf.DeltaAngle(want, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg), -archSide, archSide);
+        _bearing = _archFresh ? want : Mathf.LerpAngle(_bearing, want, 1f - Mathf.Exp(-6f * dt));
+        _archFresh = false;
+
+        Vector3 axis = Quaternion.Euler(0f, _bearing, 0f) * Vector3.right;
+        Vector3 foot = path.Direction(headAt - outside * (1f - archFrom));   // 휘기 시작하는 곳의 몸 방향
+        float leaning = Mathf.Atan2(Vector3.Dot(foot, Vector3.Cross(axis, Vector3.up)), foot.y) * Mathf.Rad2Deg; // 거기서 이미 기운 각도
+        float most = Mathf.Max(0f, Mathf.Min(Vector3.Angle(foot, to), archMost - leaning, archPer * outside * (1f - archFrom) / scale));
+        Vector3 was = points[root], at = was;
+        for (int i = root - 1; i >= 0; i--)
+        {
+            Vector3 d = points[i] - was, rail = _rail[i] - _rail[i + 1];
+            was = points[i];
+            float up = Mathf.InverseLerp(archFrom, 1f, 1f - (along[i] + along[i + 1]) * 0.5f / outside);
+            if (up > 0f && rail.sqrMagnitude > 1e-6f)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, arch) * _hold[i];
+                Vector3 goal = Quaternion.AngleAxis(most * up, axis) * foot;
+                d = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(rail, goal), k) * d;
+                // 무게로 처진 만큼은 반만 남김 (다 얹으면 목 끝이 다시 접힘)
+                d = Vector3.Slerp(d, goal * d.magnitude, 0.5f * k);
+            }
+            at += d;
+            points[i] = at;
+        }
+    }
+
+    /// <summary>
     /// 구멍을 축으로 몸을 앞뒤로 휘두름 (마디 길이는 그대로). 밑동이 먼저 움직이고 머리가 마지막에 따라와 채찍처럼 보임.
-    /// 모을 때는 윗목이 앞으로 말려 S자가 되고, 뱉을 때는 윗목까지 앞으로 풀림
+    /// 모을 때는 윗목이 앞으로 말려 S자가 되고(이미 숙인 목은 더 말지 않음), 뱉을 때는 윗목까지 앞으로 풀림(이미 숙인 목은 플레이어를 덮치지 않게 덜 휘두름)
     /// </summary>
     void Swing(Vector3[] points, int root, Vector3 lean, float ground, float scale)
     {
@@ -151,7 +218,7 @@ public class WormWeight
             float high = Mathf.Clamp01((_rail[i].y - ground) / (6f * scale));
             float lash = Lash(_spitAt + 0.09f * (1f - high), _spitFirst, _spitGap, _spitShots);
             float neck = Mathf.SmoothStep(0f, 1f, (high - 0.45f) / 0.5f);
-            float angle = lash < 0f ? lash * spitDraw * (1f - 1.7f * neck) : lash * spitThrow * (0.75f + 0.75f * neck);
+            float angle = lash < 0f ? lash * spitDraw * (1f - Mathf.Lerp(1.7f, 0.9f, arch) * neck) : lash * spitThrow * (0.75f + 0.75f * neck) * Mathf.Lerp(1f, 0.7f, arch);
             Vector3 d = points[i] - was;
             was = points[i];
             at += Quaternion.AngleAxis(angle * _hold[i] * _hold[0] * amount, axis) * d;
@@ -290,6 +357,8 @@ public class WormWeight
             if (length < 1e-3f || d.sqrMagnitude < 1e-6f) { points[i] = points[i + 1]; continue; }
             points[i] = Vector3.Lerp(points[i], points[i + 1] + d.normalized * length, _hold[0]);
         }
+
+        Arch(path, headAt, along, points, count, root, ground, scale, dt);
 
         if (_spitAt >= 0f)
         {
