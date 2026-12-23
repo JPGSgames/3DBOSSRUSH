@@ -448,8 +448,23 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     // ───────────────────────── Camera placement ─────────────────────────
 
+    /// <summary>이 원(수평) 밖으로 카메라가 나가지 않음. 0이면 끔. 지렁이 똬리 동안 몸속에 파묻히지 않게 씀</summary>
+    [System.NonSerialized] public Vector3 ringCenter;
+    [System.NonSerialized] public float ringRadius;
+
+    float InsideRing(float desired)
+    {
+        if (ringRadius <= 0f) return desired;
+        Vector3 dir = Rotation * Vector3.back;
+        Vector2 d = new Vector2(dir.x, dir.z), p = new Vector2(_pivot.x - ringCenter.x, _pivot.z - ringCenter.z);
+        float a = d.sqrMagnitude, b = Vector2.Dot(p, d), c = p.sqrMagnitude - ringRadius * ringRadius;
+        if (a < 1e-4f || c >= 0f) return desired;   // 이미 원 밖이면 건드리지 않음
+        return Mathf.Min(desired, Mathf.Max((-b + Mathf.Sqrt(b * b - a * c)) / a, 0.5f));
+    }
+
     float GetCollisionDistance(float desired)
     {
+        desired = InsideRing(desired);
         if (!avoidObstacles) return desired;
         Vector3 dir = Rotation * Vector3.back;
         // 빔으로 카메라를 뒤로 뺀 동안은 벽 밖으로 나가면 화면이 검게 덮이므로 벽 앞에서 멈춤 (보스는 벽으로 치지 않음)

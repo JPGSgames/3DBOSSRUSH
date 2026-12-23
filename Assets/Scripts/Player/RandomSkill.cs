@@ -36,7 +36,7 @@ public class RandomSkill : MonoBehaviour
     [Tooltip("Q를 돌리지 않고 저격총을 바로 꺼내는 키 (마나 · 쿨타임 · 탄환 없이) (임시)")]
     public Key sniperKey = Key.F6;
     [Tooltip("물 속성 탄환 2발을 바로 받는 시험 키 (임시)")]
-    public Key waterKey = Key.F5;
+    public Key waterKey = Key.F7;
     [Tooltip("Q를 돌리지 않고 빔을 바로 쏘는 시험 키 (마나 · 쿨타임 없이) (임시)")]
     public Key beamKey = Key.F8;
     [Tooltip("보스 회복이 끝난 뒤 다시 쓸 수 있을 때까지 (초)")]
