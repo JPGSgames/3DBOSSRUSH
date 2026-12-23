@@ -4,8 +4,8 @@ using UnityEngine;
 public static class GameSettings
 {
     public static float MasterVolume = 0.8f;
-    /// <summary>배경 음악만의 크기 (전체 음량에 곱함). 기본값은 임시 값</summary>
-    public static float MusicVolume = 0.7f;
+    /// <summary>배경 음악만의 크기 (전체 음량에 곱함)</summary>
+    public static float MusicVolume = 0.5f;
     public static float MouseSensitivity = 0.15f;
     public static bool InvertY = false;
     public static bool Fullscreen = false;
@@ -20,7 +20,7 @@ public static class GameSettings
     public static void Load()
     {
         MasterVolume = PlayerPrefs.GetFloat("volume", 0.8f);
-        MusicVolume = PlayerPrefs.GetFloat("musicVolume", 0.7f);
+        MusicVolume = PlayerPrefs.GetFloat("musicVolume", 0.5f);
         MouseSensitivity = PlayerPrefs.GetFloat("sensitivity", 0.15f);
         InvertY = PlayerPrefs.GetInt("invertY", 0) == 1;
         Fullscreen = PlayerPrefs.GetInt("fullscreen", Screen.fullScreen ? 1 : 0) == 1;

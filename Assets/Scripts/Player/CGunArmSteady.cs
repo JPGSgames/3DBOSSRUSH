@@ -59,6 +59,9 @@ public class CGunArmSteady : MonoBehaviour
 
     void OnEnable() => _ready = false;
 
+    /// <summary>평균 자세를 버리고 이번 프레임의 자세에서 다시 시작. 화면이 바뀌며 자세를 한 번에 갈아 끼울 때 부름</summary>
+    public void Restart() => _ready = false;
+
     void LateUpdate()
     {
         float dt = Time.deltaTime;

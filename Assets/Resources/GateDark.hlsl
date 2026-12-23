@@ -16,4 +16,26 @@ half GateLight(float x)
     return t * t;
 }
 
+// 문으로 들어오는 컷신(GateEntrance)에서만: C가 어둠 속에서는 검게, 햇빛이 드는 자리로 나오면 발부터 밝아짐
+// _GateReveal   x: 빛이 시작되는 월드 x, y: 1 m 높을 때마다 더 나와야 하는 거리, z: 경계의 부드러움 (m), w: 켬(1)
+// _GateRevealB  x: 바닥 높이, y: 어둠 속의 밝기, z: 그 밝기까지 가는 거리 (m)
+float4 _GateReveal, _GateRevealB;
+
+// 빛의 경계에서 나온 거리 (m). 음수면 아직 어둠 속
+float GateOut(float3 positionWS)
+{
+    return positionWS.x - _GateReveal.x - _GateReveal.y * (positionWS.y - _GateRevealB.x);
+}
+
+half3 GateReveal(half3 color, float3 positionWS)
+{
+    if (_GateReveal.w <= 0) return color;
+    float d = GateOut(positionWS);
+    half dim = _GateRevealB.y * saturate(1 + d / max(_GateRevealB.z, 0.1));
+    half lit = smoothstep(-_GateReveal.z, _GateReveal.z, d);
+    // 어둠 속에서는 색이 빠지고 푸르스름함 (그냥 어둡게만 하면 화면 색 보정에서 주황으로 뜸)
+    half3 night = dot(color, half3(0.3, 0.59, 0.11)) * half3(0.62, 0.68, 1);
+    return lerp(night, color, smoothstep(0.1, 0.75, lit)) * lerp(dim, 1, lit);
+}
+
 #endif

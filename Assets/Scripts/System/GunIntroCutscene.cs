@@ -6,6 +6,7 @@ using UnityEngine.InputSystem;
 /// 새 게임 시작 시 Resources/Cutscenes/GunIntro.fbx 애니메이션을 컷신으로 재생합니다.
 /// 플레이어 모델 자리에 컷신용 모델을 띄우고 메인 카메라로 연출한 뒤, 끝나면 원래대로 돌려놓고 onFinished를 호출합니다.
 /// 게임은 멈춘 상태(timeScale 0)이므로 시간은 모두 unscaledDeltaTime으로 계산합니다.
+/// 새 게임에서는 문 컷신(GateEntrance)이 이 모델로 앞 동작을 먼저 보여 주고, 끊지 않고 첫 프레임으로 넘어옵니다(Prepare → Go).
 /// </summary>
 public class GunIntroCutscene : MonoBehaviour
 {
@@ -45,12 +46,19 @@ public class GunIntroCutscene : MonoBehaviour
     // 좌우 반전: 캐릭터가 서 있는 세로 면(캐릭터 오른쪽이 법선)을 거울로 삼아 모델과 카메라를 함께 뒤집음
     bool _mirror;
     Vector3 _mirrorOrigin, _mirrorNormal;
+    Quaternion _homeTurn;
+    Vector3 _homeScale;
 
     float _time;
     float _skipAt = -1f;
     bool _done;
     float _returnFade = -1f;
     Texture2D _black;
+
+    bool _waiting;                      // 앞의 컷신이 이 모델과 카메라를 대신 움직이는 중
+    Matrix4x4 _moved = Matrix4x4.identity; // 다른 자리에서 할 때: 씬에 놓은 카메라도 모델과 함께 옮기고 줄임
+    Quaternion _turned = Quaternion.identity;
+    float _flutter;
 
     bool _fromShot; // 메인메뉴의 발사 연출에 이어서 시작: 검은 화면 없이 바로 보임
 
@@ -60,7 +68,15 @@ public class GunIntroCutscene : MonoBehaviour
     /// </summary>
     public static bool Play(Camera cam, Transform player, Action onFinished, bool fromShot = false)
     {
-        if (cam == null || player == null) return false;
+        var cs = Create(cam, player, onFinished);
+        if (!cs) return false;
+        cs._fromShot = fromShot;
+        return true;
+    }
+
+    static GunIntroCutscene Create(Camera cam, Transform player, Action onFinished)
+    {
+        if (cam == null || player == null) return null;
 
         var prefab = Resources.Load<GameObject>(ResourcePath);
         AnimationClip clip = null;
@@ -69,14 +85,65 @@ public class GunIntroCutscene : MonoBehaviour
         if (prefab == null || clip == null)
         {
             Debug.LogWarning($"[GunIntroCutscene] Resources/{ResourcePath} 에셋을 찾지 못해 컷신을 건너뜁니다.");
-            return false;
+            return null;
         }
 
         var go = new GameObject("GunIntroCutscene");
         var cs = go.AddComponent<GunIntroCutscene>();
-        cs._fromShot = fromShot;
         cs.Begin(prefab, clip, cam, player, onFinished);
+        return cs;
+    }
+
+    // ───────────── 앞에 붙는 컷신(GateEntrance)이 씀 ─────────────
+
+    /// <summary>모델만 만들어 두고 기다림. Go를 부를 때까지 자세 · 바람 · 카메라는 부른 쪽이 움직임</summary>
+    public static GunIntroCutscene Prepare(Camera cam, Transform player, Action onFinished)
+    {
+        var cs = Create(cam, player, onFinished);
+        if (cs) cs._waiting = true;
+        return cs;
+    }
+
+    public GameObject Rig => _rig;
+
+    /// <summary>모델을 다른 자리로 옮기고 size배로 바꿈. 씬에 놓은 카메라도 같은 비율로 따라가 화면 속 모습은 그대로임</summary>
+    public void Place(Vector3 position, Quaternion rotation, float size)
+    {
+        var t = _rig.transform;
+        Vector3 scale = _homeScale * size;
+        _moved = Matrix4x4.TRS(position, rotation, Vector3.one * size) * Matrix4x4.TRS(_mirrorOrigin, _homeTurn, Vector3.one).inverse;
+        _turned = rotation * Quaternion.Inverse(_homeTurn);
+        t.SetPositionAndRotation(position, rotation);
+        t.localScale = scale;
+    }
+
+    /// <summary>k: 이 컷신의 바람과 망토 펄럭임을 받는 정도 (0~1). 나머지는 other 바람</summary>
+    public void Wind(float k, Vector3 other)
+    {
+        if (!_springs) return;
+        _springs.flutterBoost = _flutter * k;
+        _springs.breeze = Vector3.Lerp(other, -Forward() * _breeze, k);
+    }
+
+    /// <summary>첫 프레임에서 fromFirst초 지난 때(앞이면 음수)의 카메라. 씬에 놓은 카메라가 없으면 false</summary>
+    public bool ShotAt(float fromFirst, out Vector3 position, out Quaternion rotation, out float fov)
+    {
+        position = default;
+        rotation = Quaternion.identity;
+        fov = 40f;
+        if (!_shot) return false;
+        SceneShot(Mathf.Max(0f, FadeInTime + PreRoll + fromFirst), out position, out rotation, out fov);
         return true;
+    }
+
+    /// <summary>기다림을 끝내고 시작. joined면 페이드 인과 멈춤 없이 첫 프레임부터</summary>
+    public void Go(bool joined)
+    {
+        _waiting = false;
+        _time = joined ? FadeInTime + PreRoll : 0f;
+        Wind(1f, Vector3.zero);
+        _clip.SampleAnimation(_rig, 0f);
+        _smoothLook = LookTarget();
     }
 
     void Begin(GameObject prefab, AnimationClip clip, Camera cam, Transform player, Action onFinished)
@@ -103,12 +170,14 @@ public class GunIntroCutscene : MonoBehaviour
         _mirror = !mirrorShot || mirrorShot.mirror;
         _mirrorOrigin = _rig.transform.position;
         _mirrorNormal = _rig.transform.right;
+        _homeTurn = _rig.transform.rotation;
         if (_mirror)
         {
             var scale = _rig.transform.localScale;
             scale.x = -scale.x;
             _rig.transform.localScale = scale;
         }
+        _homeScale = _rig.transform.localScale;
 
         // 옷 · 망토 · 치마 · 머리카락 흔들림: 플레이어와 같은 설정으로, 멈춘 게임 시간이 아닌 실제 시간으로 계산
         var playerSprings = player.GetComponentInChildren<CCostumeSprings>(true);
@@ -126,7 +195,7 @@ public class GunIntroCutscene : MonoBehaviour
 
         // 망토 펄럭임: 달릴 때의 물결을 제자리에서도 켜고, 세기와 움직일 수 있는 속도를 키움
         float flutter = shot ? shot.cloakFlutter : 0.7f;
-        springs.flutterBoost = flutter;
+        springs.flutterBoost = _flutter = flutter;
         if (springs.cloak != null)
         {
             springs.cloak.flutter *= Mathf.Lerp(1f, 10f, flutter);
@@ -240,7 +309,7 @@ public class GunIntroCutscene : MonoBehaviour
             if (_returnFade >= ReturnFadeTime) Destroy(gameObject);
             return;
         }
-        if (_done) return;
+        if (_done || _waiting) return;
 
         _time += Time.unscaledDeltaTime;
 
@@ -258,7 +327,7 @@ public class GunIntroCutscene : MonoBehaviour
 
     void LateUpdate()
     {
-        if (!_done && _rig) UpdateCamera(false);
+        if (!_done && !_waiting && _rig) UpdateCamera(false);
     }
 
     bool WantsSkip()
@@ -299,11 +368,7 @@ public class GunIntroCutscene : MonoBehaviour
         // 씬에 배치한 컷신 카메라(GunIntroCameraShot)가 있으면 그대로 사용
         if (_shot)
         {
-            float cutAt = FadeInTime + PreRoll
-                + Mathf.Clamp((_shot.cutFrame - GunIntroCameraShot.FirstFrame) / _clip.frameRate, 0f, _clip.length);
-            bool face = _shot.Evaluate(_time, cutAt, TotalLength, out var pos, out var rot, out var fov);
-            pos = MirrorPoint(pos); // 씬에 놓은 카메라도 캐릭터와 같은 거울로 뒤집음
-            rot = MirrorRotation(rot);
+            bool face = SceneShot(_time, out var pos, out var rot, out var fov);
             if (!face && _shot.followGun > 0f && (_smoothLook - pos).sqrMagnitude > 1e-6f)
                 rot = Quaternion.Slerp(rot, Quaternion.LookRotation(_smoothLook - pos, Vector3.up), _shot.followGun);
             _cam.transform.SetPositionAndRotation(pos, rot);
@@ -323,6 +388,17 @@ public class GunIntroCutscene : MonoBehaviour
         _cam.transform.position = basePos + fwd * dist + right * side + Vector3.up * lift;
         _cam.transform.rotation = Quaternion.LookRotation(_smoothLook - _cam.transform.position, Vector3.up);
         _cam.fieldOfView = 40f;
+    }
+
+    /// <summary>씬에 놓은 카메라. 얼굴 컷이면 true</summary>
+    bool SceneShot(float time, out Vector3 pos, out Quaternion rot, out float fov)
+    {
+        float cutAt = FadeInTime + PreRoll
+            + Mathf.Clamp((_shot.cutFrame - GunIntroCameraShot.FirstFrame) / _clip.frameRate, 0f, _clip.length);
+        bool face = _shot.Evaluate(time, cutAt, TotalLength, out pos, out rot, out fov);
+        pos = _moved.MultiplyPoint3x4(MirrorPoint(pos)); // 씬에 놓은 카메라도 캐릭터와 같은 거울로 뒤집음
+        rot = _turned * MirrorRotation(rot);
+        return face;
     }
 
     Vector3 MirrorPoint(Vector3 p)
@@ -365,6 +441,7 @@ public class GunIntroCutscene : MonoBehaviour
 
     void OnGUI()
     {
+        if (_waiting) return;
         GUI.depth = -50;
         float w = Screen.width, h = Screen.height;
 
