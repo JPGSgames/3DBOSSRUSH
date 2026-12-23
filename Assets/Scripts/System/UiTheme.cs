@@ -334,6 +334,13 @@ public static class UiTheme
             if (!_elements[i]) _elements[i] = PaperCanvas.BakeElement((Element)i);
     }
 
+    /// <summary>카드 무늬의 흰 그림 (월드에 놓는 카드가 재질로 씀)</summary>
+    public static Texture2D SuitPicture(PaperCanvas.Suit suit)
+    {
+        PrepareSuits();
+        return _suits[(int)suit];
+    }
+
     /// <summary>카드 무늬. upsideDown이면 카드 오른쪽 아래 귀퉁이처럼 뒤집음</summary>
     public static void DrawSuit(PaperCanvas.Suit suit, Vector2 centre, float size, Color color, bool upsideDown = false)
     {
