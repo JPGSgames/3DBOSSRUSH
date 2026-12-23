@@ -1351,7 +1351,10 @@ public class WormBoss : MonoBehaviour
             away += ahead.normalized;
         }
         else if (erupted && fromHole.sqrMagnitude > 0.01f) away = fromHole.normalized;
-        int touch = Mathf.RoundToInt(touchDamage * strike * Difficulty.BossDamage);
+        // 돌진은 난이도마다 정한 값, 나머지 접촉은 touchDamage에 난이도 배수
+        if (!_chase) _chase = GetComponent<WormChase>();
+        int touch = charged ? Difficulty.ChargeDamage : Mathf.RoundToInt(touchDamage * strike * Difficulty.BossDamage);
+        if (!charged && _chase) touch = _chase.GrazeDamage(touch);
         if (_vitals.TakeHit(touch, away, charged || erupted))
         {
             if (charged) chargeHitAt = Time.time;

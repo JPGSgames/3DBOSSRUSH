@@ -781,7 +781,7 @@ public class PlayerGun : MonoBehaviour
                 var boss = hit.collider.GetComponentInParent<BossTarget>();
                 if (boss == null) { end = hit.point; HitAt(hit, bullet.direction, Element.Water); return true; }
                 if (boss.IsDead || !bullet.Pierced(boss)) continue;
-                HitAt(hit, bullet.direction, Element.Water);
+                HitAt(HeadFirst(boss, hit, bullet.direction, count), bullet.direction, Element.Water);
             }
             return false;
         }
@@ -792,6 +792,15 @@ public class PlayerGun : MonoBehaviour
             return true;
         }
         return false;
+    }
+
+    /// <summary>관통탄은 몸을 먼저 뚫었어도 지나가는 길에 머리(눈) 판정이 있으면 헤드샷 (저격탄과 같음)</summary>
+    RaycastHit HeadFirst(BossTarget boss, RaycastHit first, Vector3 direction, int count)
+    {
+        for (int i = 0; i < count; i++)
+            if (_pierceHits[i].collider.GetComponentInParent<BossTarget>() == boss && boss.IsHeadHit(_pierceHits[i], direction))
+                return _pierceHits[i];
+        return first;
     }
 
     /// <summary>물 속성: 줄기가 보스를 뚫고 지나가며 닿은 보스마다 한 번씩 피해. 벽 · 바닥에서는 멈춤</summary>
@@ -813,7 +822,7 @@ public class PlayerGun : MonoBehaviour
                 break;
             }
             if (boss.IsDead || !_pierced.Add(boss)) continue;
-            HitAt(hit, direction, Element.Water);
+            HitAt(HeadFirst(boss, hit, direction, count), direction, Element.Water);
         }
         return end;
     }
