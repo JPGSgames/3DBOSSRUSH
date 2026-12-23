@@ -310,7 +310,7 @@ public class BossTarget : MonoBehaviour
         {
             _dropsGiven++;
             var mover = FindFirstObjectByType<SimplePlayerMover>();
-            if (mover) HealPickup.DropNear(mover.transform);
+            if (mover) HealPickup.DropNear(mover.transform, this);
         }
     }
 
@@ -412,7 +412,7 @@ public class BossTarget : MonoBehaviour
     /// <summary>화면 위쪽 가운데의 보스 체력바. 보스는 한 번에 하나라 자리를 나누지 않음</summary>
     void OnGUI()
     {
-        if ((GameMenu.IsOpen && !BossEntrance.IsPlaying) || BeamCutscene.Playing || KillSilhouette.Playing) return;
+        if ((GameMenu.IsOpen && !BossEntrance.IsPlaying) || KillSilhouette.Playing) return;
         float alpha = _barFade * Mathf.Clamp01(barReveal * 3f);
         if (alpha <= 0f) return;
 

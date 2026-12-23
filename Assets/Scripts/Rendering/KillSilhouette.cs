@@ -27,7 +27,7 @@ public class KillSilhouette : MonoBehaviour
     /// <summary>처치한 순간 한 번 부름. 땅속에서 쓰러져 보일 몸이 없거나 빔 컷신이 화면을 덮고 있으면 아무 일도 없음</summary>
     public static void Play(WormBoss boss, Transform character)
     {
-        if (!boss || !character || !AboveGround(boss) || BeamCutscene.Playing) return;
+        if (!boss || !character || !AboveGround(boss)) return;
         if (!_current) _current = new GameObject("KillSilhouette").AddComponent<KillSilhouette>();
         if (_current._screen == null) return;
         _current._screen.SetShapes(boss.model, boss.Ground, character);

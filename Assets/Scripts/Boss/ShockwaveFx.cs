@@ -57,6 +57,9 @@ public class ShockwaveFx : MonoBehaviour
 
     static ShockwaveFx Current => _current ? _current : _current = new GameObject("ShockwaveFx").AddComponent<ShockwaveFx>();
 
+    /// <summary>로딩 화면 동안 미리 만들어 둠. 싸우다 처음 쓸 때 만들면 화면이 멈칫함</summary>
+    public static void Warm() => _ = Current;
+
     // ───────────────────────── 부르는 곳 ─────────────────────────
 
     /// <summary>충격파가 하나 나감: 그릴 준비를 하고 바닥 높이를 재 둠</summary>

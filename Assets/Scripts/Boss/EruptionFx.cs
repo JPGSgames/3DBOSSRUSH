@@ -29,10 +29,13 @@ public class EruptionFx : MonoBehaviour
     static EruptionFx _current;
     static EruptionFx Current => _current ? _current : _current = new GameObject("EruptionFx").AddComponent<EruptionFx>();
 
+    /// <summary>로딩 화면 동안 미리 만들어 둠. 싸우다 처음 쓸 때 만들면 화면이 멈칫함</summary>
+    public static void Warm() => _ = Current;
+
     readonly List<Slab> _slabs = new List<Slab>();
     readonly System.Random _random = new System.Random(5); // 게임의 난수를 건드리지 않음
     readonly Mesh[] _rockShapes = new Mesh[Shapes], _slabShapes = new Mesh[Shapes];
-    readonly Material[] _materials = new Material[2];      // 다듬은 윗면, 깨진 옆면과 아랫면
+    readonly Material[] _materials = new Material[2];      // 다듬은 윗면, 깨진 옆면과 아랫면. 구멍 입구(HoleMask)보다 먼저 그려 구멍 안으로 빠지는 것이 보임
     Vector3 _hole;
     float _burstLeft, _owed, _size; // _size: 지금 터지는 먼지의 크기 (1 = 큰 공격)
 
@@ -144,9 +147,10 @@ public class EruptionFx : MonoBehaviour
             var slab = _slabs[i];
             if (dt > 0f)
             {
+                if (slab.lain > 0f && WormHole.Over(slab.at)) slab.lain = 0f; // 누운 자리가 새로 뚫리면 떨어짐
                 if (slab.lain > 0f) slab.lain += dt;
                 else Fly(ref slab, dt);
-                if (slab.lain > Rest + SinkTime)
+                if (slab.lain > Rest + SinkTime || slab.at.y < slab.floor - 12f)
                 {
                     _slabs.RemoveAt(i);
                     continue;
@@ -163,7 +167,7 @@ public class EruptionFx : MonoBehaviour
         slab.at += slab.velocity * dt;
         slab.turn = Quaternion.AngleAxis(slab.spin * dt, slab.axis) * slab.turn;
         if (slab.hits == 0 && Rand(0f, 1f) < 8f * dt) ShockwaveFx.Puff(slab.at, slab.velocity * 0.15f, Rand(0.9f, 1.8f), Rand(0.4f, 0.8f));
-        if (slab.velocity.y < 0f)
+        if (slab.velocity.y < 0f && slab.at.y > slab.floor - 0.5f && !WormHole.Over(slab.at)) // 뚫린 구멍 위로 떨어지면 그대로 빠짐
         {
             slab.floor = ShockwaveFx.FloorAt(slab.at, slab.floor);
             if (slab.at.y < slab.floor + slab.thick) Hit(ref slab);
@@ -213,8 +217,8 @@ public class EruptionFx : MonoBehaviour
 
     void Awake()
     {
-        _materials[0] = Resources.Load<Material>("Effects/FloorChunk");
-        _materials[1] = Resources.Load<Material>("Effects/FloorChunkBroken");
+        _materials[0] = new Material(Resources.Load<Material>("Effects/FloorChunk")) { renderQueue = WormHole.InsideQueue };
+        _materials[1] = new Material(Resources.Load<Material>("Effects/FloorChunkBroken")) { renderQueue = WormHole.InsideQueue };
         var random = new System.Random(11);
         for (int i = 0; i < Shapes; i++)
         {
@@ -225,6 +229,7 @@ public class EruptionFx : MonoBehaviour
 
     void OnDestroy()
     {
+        foreach (var material in _materials) Destroy(material);
         foreach (var mesh in _rockShapes) Destroy(mesh);
         foreach (var mesh in _slabShapes) Destroy(mesh);
     }

@@ -55,6 +55,9 @@ public class CrawlFx : MonoBehaviour
 
     static CrawlFx Current => _current ? _current : _current = new GameObject("CrawlFx").AddComponent<CrawlFx>();
 
+    /// <summary>로딩 화면 동안 미리 만들어 둠. 싸우다 처음 쓸 때 만들면 화면이 멈칫함</summary>
+    public static void Warm() => _ = Current;
+
     // ───────────────────────── 부르는 곳 ─────────────────────────
 
     /// <summary>기어갈 길을 만든 뒤에 부름. 그 길이 끝날 때까지 스스로 머리를 따라감</summary>

@@ -88,6 +88,7 @@ public class PlayerVitals : MonoBehaviour
     int _damageTaken;
     float _stamina;
     float _mana, _shownMana, _manaFlash;
+    float _manaComing;   // 이미 얻었지만 이펙트가 아직 나르는 중인 마나 (막대와 카드에는 닿은 만큼만 보임)
     float _safeFor;       // 맞은 뒤 남은 무적 시간
     float _slideSafeFor;  // 슬라이딩을 시작하고 남은 무적 시간 (충격파는 통하지 않음)
     float _staminaWait;   // 차오르기까지 남은 시간
@@ -207,14 +208,31 @@ public class PlayerVitals : MonoBehaviour
         _damageTaken = Mathf.Max(0, _damageTaken - amount);
     }
 
-    /// <summary>Q를 쓰는 데 필요한 마나가 모인 정도 (1 = 쓸 수 있음)</summary>
-    public float CastShare => CanCast ? 1f : Mathf.Clamp01(_mana / Mathf.Max(0.01f, maxMana * Difficulty.SkillManaCost));
+    /// <summary>화면에 보이는 마나: 이펙트가 아직 나르는 중인 몫은 뺌</summary>
+    float ArrivedMana => Mathf.Max(0f, _mana - _manaComing);
 
-    /// <summary>보스를 맞혀 마나가 참 (percent = 최대 마나의 %)</summary>
-    public void AddMana(float percent)
+    /// <summary>Q 카드에 보이는, 필요한 마나가 모인 정도 (1 = 쓸 수 있음). 실제로 쓸 수 있는지는 CanCast</summary>
+    public float CastShare => BossTarget.AllDefeated ? 1f : Mathf.Clamp01((ArrivedMana + 0.01f) / Mathf.Max(0.01f, maxMana * Difficulty.SkillManaCost));
+
+    /// <summary>방금 마나가 들어온 정도 (1 → 0). 카드와 막대가 같이 밝아짐</summary>
+    public float ManaGlow => _manaFlash;
+
+    /// <summary>보스를 맞혀 마나가 참 (percent = 최대 마나의 %). 마나는 바로 오르고, 막대와 카드는 이펙트가 닿는 대로 차오름</summary>
+    /// <param name="from">맞힌 자리</param>
+    public void AddMana(float percent, Vector3 from, bool headshot, bool effect = true)
     {
         if (IsDead || percent <= 0f) return;
-        _mana = Mathf.Min(maxMana, _mana + maxMana * percent / 100f);
+        float gained = Mathf.Min(maxMana - _mana, maxMana * percent / 100f);
+        if (gained <= 0f) return;   // 가득 참: 들어올 마나가 없으니 이펙트도 없음
+        _mana += gained;
+        if (effect && ManaGainFx.Play(this, from, headshot, gained)) _manaComing += gained;
+        else _manaFlash = 1f;
+    }
+
+    /// <summary>이펙트가 나르던 마나가 닿음 (ManaGainFx)</summary>
+    public void ReceiveMana(float amount)
+    {
+        _manaComing = Mathf.Max(0f, _manaComing - amount);
         _manaFlash = 1f;
     }
 
@@ -224,6 +242,7 @@ public class PlayerVitals : MonoBehaviour
         if (!CanCast) return false;
         if (BossTarget.AllDefeated) return true;   // 보스를 다 잡은 뒤에는 마나가 들지 않음 (부활하면 다시 듦)
         _mana = Mathf.Max(0f, _mana - maxMana * Difficulty.SkillManaCost);
+        _manaComing = Mathf.Min(_manaComing, _mana);
         return true;
     }
 
@@ -275,6 +294,8 @@ public class PlayerVitals : MonoBehaviour
         _damageTaken = Mathf.Clamp(taken, 0, maxHealth);
         _stamina = maxStamina;
         _mana = _shownMana = maxMana * startMana;   // 새 게임 · 불러오기에서는 시작 마나로
+        _manaComing = _manaFlash = 0f;
+        ManaGainFx.Clear();
         _shownHealth = Health;
         _shownStamina = _stamina;
         _poisonLeft = _poisonTick = 0f;
@@ -328,7 +349,7 @@ public class PlayerVitals : MonoBehaviour
 
     void OnGUI()
     {
-        if (GameMenu.IsOpen || BeamCutscene.Playing || KillSilhouette.Playing || Event.current.type != EventType.Repaint) return;
+        if (GameMenu.IsOpen || KillSilhouette.Playing || Event.current.type != EventType.Repaint) return;
         float scale = Screen.height / 720f;
 
         // 쓰러지면 화면 가장자리가 붉은 채로 남음 (맞을 때의 붓질은 HurtStrokes)
@@ -349,6 +370,7 @@ public class PlayerVitals : MonoBehaviour
 
     static readonly Color Tired = new Color32(64, 118, 140, 255);
     static readonly Color ManaFilling = new Color32(112, 84, 184, 255);
+    static readonly Color ManaFresh = new Color32(236, 224, 255, 255);   // 방금 들어온 마나
 
     // 왼쪽 아래: 하트 카드가 체력만큼 차 있고, 그 오른쪽에 체력(굵은 막대) · 스태미나(♣) · 마나(♦)를 차례로
     const float Left = 118f;
@@ -423,22 +445,38 @@ public class PlayerVitals : MonoBehaviour
     // 스태미나 아래의 마나. 정확히 절반에 눈금이 있고, 절반이 차면 막대가 밝아지고 눈금이 분홍으로 바뀌어 Q를 쓸 수 있다는 걸 바로 알 수 있음
     void DrawMana(float scale)
     {
-        _shownMana = Mathf.MoveTowards(_shownMana, _mana, maxMana * 1.2f * Time.unscaledDeltaTime);
+        float mana = ArrivedMana;
+        // 쓸 때는 잔상이 빠르게 줄고, 얻을 때는 새로 찬 부분이 잠깐 밝게 남음
+        _shownMana = Mathf.MoveTowards(_shownMana, mana, maxMana * (mana > _shownMana ? 0.22f : 1.2f) * Time.unscaledDeltaTime);
         _manaFlash = Mathf.MoveTowards(_manaFlash, 0f, Time.unscaledDeltaTime * 3f);
         float deny = UiTheme.DenyFlash(_manaDeniedAt);
         var bar = new Rect((Left + 28f) * scale + UiTheme.DenyShake(_manaDeniedAt, scale), Screen.height - 38f * scale, 166f * scale, 7f * scale);
         IconSlab(bar, scale);
-        bool ready = CanCast;
-        Color color = Color.Lerp(Color.Lerp(ready ? UiTheme.Mana : ManaFilling, Color.white, _manaFlash * 0.6f), UiTheme.Danger, deny);
+        bool ready = CastShare >= 1f;
+        Color color = Color.Lerp(Color.Lerp(ready ? UiTheme.Mana : ManaFilling, ManaFresh, _manaFlash * 0.35f), UiTheme.Danger, deny);
         UiTheme.Bar(bar, scale, new UiTheme.BarLook
         {
-            fill = _mana / maxMana,
+            fill = mana / maxMana,
             trail = _shownMana / maxMana,
             fillTop = color,
             fillBottom = color,
             trailColor = new Color(1f, 1f, 1f, 0.35f),
             alpha = 1f,
         });
+        if (mana > _shownMana)
+        {
+            Rect fresh = UiTheme.Part(bar, mana / maxMana);
+            fresh.xMin = bar.x + bar.width * _shownMana / maxMana;
+            UiTheme.Card(UiTheme.Grow(fresh, 1.5f * scale * _manaFlash), ManaFresh, 2f * scale);
+        }
+        // 막대로 들어온 마나가 오른쪽 끝에서 찬 곳까지 흘러 들어감
+        float tip = bar.x + bar.width * mana / maxMana;
+        for (int i = 0; i < ManaGainFx.Flowing.Count; i++)
+        {
+            float flow = ManaGainFx.Flowing[i];
+            float head = Mathf.Lerp(bar.xMax, tip, flow), tail = Mathf.Lerp(bar.xMax, tip, Mathf.Max(0f, flow - 0.4f));
+            UiTheme.Card(new Rect(head, bar.y + 1f * scale, tail - head, bar.height - 2f * scale), UiTheme.Fade(ManaFresh, 0.45f + 0.55f * flow), 2f * scale);
+        }
         if (deny > 0f) UiTheme.Card(bar, UiTheme.Fade(UiTheme.Danger, 0.6f * deny), 2f * scale);   // 비어 있어도 보이게 막대 전체를
 
         // 절반 표시 (막대보다 살짝 위아래로 튀어나오게)
@@ -446,7 +484,8 @@ public class PlayerVitals : MonoBehaviour
         float over = 3f * scale;
         UiTheme.Fill(new Rect(x - 1f * scale, bar.y - over, 2f * scale, bar.height + over * 2f),
             ready || deny > 0f ? UiTheme.Text : new Color(1f, 1f, 1f, 0.6f));
-        UiTheme.DrawSuit(PaperCanvas.Suit.Diamond, new Vector2(bar.x - 11f * scale, bar.center.y), 12f * scale, color);
+        UiTheme.DrawSuit(PaperCanvas.Suit.Diamond, new Vector2(bar.x - 11f * scale, bar.center.y), 12f * scale * (1f + 0.45f * _manaFlash * _manaFlash), Color.Lerp(color, ManaFresh, _manaFlash * 0.6f));
+        ManaGainFx.BarAt(new Vector2(bar.xMax, bar.center.y));
     }
 
     /// <summary>막대에 보이는 비율. 체력이 적을 때는 실제보다 더 적게 보여 아슬아슬하게 (순서는 바뀌지 않음)</summary>

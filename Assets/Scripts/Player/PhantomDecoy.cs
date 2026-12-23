@@ -2,10 +2,10 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 환영 분신: 플레이어와 똑같이 생긴 반투명 분신이 제자리에 가만히 서 있습니다.
+/// 환영 분신: 플레이어와 똑같이 생긴 분신(푸른 마른 붓의 잔상)이 제자리에 가만히 서 있습니다.
 /// 있는 동안 보스는 플레이어 대신 분신을 노립니다(WormBoss · WormChase가 PhantomDecoy.Current를 따라감).
 /// 보스의 몸이 분신에 닿으면 분신이 터져서 보스에게 폭발 피해를 줍니다.
-/// 아무도 건드리지 않으면 수명이 다해 폭발 없이 사라집니다. 수치는 모두 임시 값입니다.
+/// 아무도 건드리지 않으면 수명이 다해 폭발 없이 사라집니다. 이펙트는 SkillPaint가 그립니다. 수치는 모두 임시 값입니다.
 /// </summary>
 public class PhantomDecoy : MonoBehaviour
 {
@@ -19,8 +19,7 @@ public class PhantomDecoy : MonoBehaviour
     float _age;
     bool _done;
     readonly List<Material> _materials = new List<Material>();
-    static Material _fxMaterial;
-    static Texture2D _dot;
+    Vector3 _foot;   // 발이 닿은 바닥
 
     /// <summary>플레이어 자리에 같은 모습의 분신을 세움. 이미 있던 분신은 터뜨리지 않고 지움</summary>
     public static PhantomDecoy Spawn(SimplePlayerMover player, float lifetime, float blastRadius, int damage, float touchRadius)
@@ -34,16 +33,17 @@ public class PhantomDecoy : MonoBehaviour
         decoy._blastRadius = blastRadius;
         decoy._damage = damage;
         decoy._touchRadius = touchRadius;
+        decoy._foot = SkillPaint.FootOf(root.transform.position);
         decoy.CloneLook(player);
         Current = decoy;
-        PuffAt(root.transform.position + Vector3.up * 0.9f, 0.55f);
+        SkillPaint.DecoyIn(decoy._foot);
         Sfx.Play("Decoy_Appear");
         return decoy;
     }
 
     // ───────────────────────── 모습 ─────────────────────────
 
-    /// <summary>플레이어의 모델을 복사해 스크립트를 떼고 반투명으로 만듦 (복사하는 순간 스크립트가 돌지 않게 꺼 둔 채로 복사)</summary>
+    /// <summary>플레이어의 모델을 복사해 스크립트를 떼고 붓 잔상으로 칠함 (복사하는 순간 스크립트가 돌지 않게 꺼 둔 채로 복사)</summary>
     void CloneLook(SimplePlayerMover player)
     {
         var animator = player.GetComponentInChildren<Animator>();
@@ -69,7 +69,6 @@ public class PhantomDecoy : MonoBehaviour
         copy.transform.localScale = source.localScale;
         Destroy(holder);
 
-        if (_dot == null) _dot = MakeDot();
         foreach (var renderer in copy.GetComponentsInChildren<Renderer>(true))
         {
             if (renderer is ParticleSystemRenderer || renderer is TrailRenderer || renderer is LineRenderer)
@@ -81,18 +80,13 @@ public class PhantomDecoy : MonoBehaviour
             var ghosts = new Material[originals.Length];
             for (int i = 0; i < ghosts.Length; i++)
             {
-                // 파란 홀로그램 셰이더. 없으면 단순한 반투명 파랑
-                var hologram = Shader.Find("Test/HologramDecoy");
-                var ghost = hologram != null
-                    ? new Material(hologram)
-                    : new Material(Shader.Find("Sprites/Default")) { color = new Color(0.45f, 0.85f, 1f, 0.55f) };
                 Texture texture = null;
                 if (originals[i] != null)
                 {
                     if (originals[i].HasProperty("_BaseMap")) texture = originals[i].GetTexture("_BaseMap");
                     if (texture == null && originals[i].HasProperty("_MainTex")) texture = originals[i].GetTexture("_MainTex");
                 }
-                if (texture != null) ghost.mainTexture = texture;
+                var ghost = SkillPaint.DecoyMaterial(texture, _foot);
                 ghosts[i] = ghost;
                 _materials.Add(ghost);
             }
@@ -107,20 +101,22 @@ public class PhantomDecoy : MonoBehaviour
     {
         if (_done || GameMenu.IsOpen) return;
         _age += Time.deltaTime;
-        // 숨 쉬듯 살짝 일렁이다가 수명이 끝나갈 때 깜빡이며 사라짐
+        SkillPaint.DecoyIdle(_foot, Time.deltaTime);
+        // 발치에서부터 칠해지며 나타나고, 수명이 끝나갈 때 깜빡이며 사라짐
         float left = _life - _age;
-        float alpha = 0.7f + 0.08f * Mathf.Sin(_age * 4f);
+        float alpha = 1f, show = Mathf.Lerp(-0.3f, 1.25f, Mathf.Clamp01((_age - 0.08f) / 0.5f));
         if (left < 2f) alpha *= Mathf.Clamp01(left / 2f) * (0.6f + 0.4f * Mathf.Sin(_age * 25f));
         foreach (var m in _materials)
         {
             if (!m) continue;
-            if (m.HasProperty("_Alpha")) m.SetFloat("_Alpha", alpha);
-            else { var c = m.color; c.a = alpha * 0.8f; m.color = c; }
+            m.SetFloat(AlphaId, alpha);
+            m.SetFloat(AgeId, _age);
+            m.SetFloat(ShowId, show);
         }
         if (left <= 0f)
         {
             _done = true;
-            PuffAt(transform.position + Vector3.up * 0.9f, 0.4f);
+            SkillPaint.DecoyOut(_foot);
             Sfx.At("Decoy_Fade", transform.position);
             Destroy(gameObject);
         }
@@ -163,98 +159,26 @@ public class PhantomDecoy : MonoBehaviour
             boss.TakeHit(Mathf.RoundToInt(_damage), away.sqrMagnitude > 0.01f ? away.normalized : Vector3.forward, null, false, Difficulty.DecoyStunShare);
         }
 
-        BlastFx(center, _blastRadius);
+        SkillPaint.DecoyBlast(center, _blastRadius);
+        BlastLight(center, _blastRadius);
         Sfx.At("Decoy_Blast", center);
         CameraEffects.Current?.Slam(0.8f);
         Destroy(gameObject);
     }
 
-    // ───────────────────────── 이펙트 (모두 임시) ─────────────────────────
+    static readonly int AlphaId = Shader.PropertyToID("_Alpha"), AgeId = Shader.PropertyToID("_Age"), ShowId = Shader.PropertyToID("_Show");
 
-    static Material FxMaterial()
+    // 폭발이 둘레를 잠깐 비추는 빛
+    static void BlastLight(Vector3 at, float radius)
     {
-        if (_dot == null) _dot = MakeDot();
-        if (_fxMaterial == null) _fxMaterial = new Material(Shader.Find("Sprites/Default")) { mainTexture = _dot };
-        return _fxMaterial;
-    }
-
-    static ParticleSystem NewBurst(string name, Vector3 at, int count, float lifetime, Vector2 speed, Vector2 size, Color a, Color b, float gravity)
-    {
-        var go = new GameObject(name);
-        go.transform.position = at;
-        var ps = go.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        var main = ps.main;
-        main.duration = lifetime;
-        main.loop = false;
-        main.playOnAwake = false;
-        main.stopAction = ParticleSystemStopAction.Destroy;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(lifetime * 0.6f, lifetime);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(speed.x, speed.y);
-        main.startSize = new ParticleSystem.MinMaxCurve(size.x, size.y);
-        main.startColor = new ParticleSystem.MinMaxGradient(a, b);
-        main.gravityModifier = gravity;
-        var emission = ps.emission;
-        emission.rateOverTime = 0f;
-        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)count) });
-        var shape = ps.shape;
-        shape.shapeType = ParticleSystemShapeType.Sphere;
-        shape.radius = 0.15f;
-        var fade = ps.colorOverLifetime;
-        fade.enabled = true;
-        var gradient = new Gradient();
-        gradient.SetKeys(
-            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
-        fade.color = gradient;
-        var renderer = go.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = FxMaterial();
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        ps.Play();
-        return ps;
-    }
-
-    /// <summary>분신이 나타나거나 사라질 때의 푸른 연기 한 번</summary>
-    static void PuffAt(Vector3 at, float strength)
-    {
-        NewBurst("DecoyPuff", at, 28, 0.6f, new Vector2(0.6f, 2.2f) * strength * 2f, new Vector2(0.2f, 0.6f),
-            new Color(0.45f, 0.85f, 1f), new Color(0.85f, 0.95f, 1f), -0.1f);
-    }
-
-    /// <summary>폭발: 크게 번쩍임 + 사방으로 튀는 불꽃과 푸른 파편 + 짧은 빛</summary>
-    static void BlastFx(Vector3 at, float radius)
-    {
-        NewBurst("DecoyFlash", at, 1, 0.3f, new Vector2(0f, 0f), new Vector2(radius * 0.9f, radius * 0.9f),
-            new Color(1f, 0.95f, 0.8f, 0.9f), new Color(1f, 0.8f, 0.5f, 0.9f), 0f);
-        NewBurst("DecoyFire", at, 70, 0.8f, new Vector2(radius * 0.5f, radius * 1.4f), new Vector2(0.3f, 0.8f),
-            new Color(1f, 0.55f, 0.15f), new Color(1f, 0.9f, 0.4f), 0.3f);
-        NewBurst("DecoyShards", at, 45, 1.0f, new Vector2(radius * 0.4f, radius * 1.1f), new Vector2(0.1f, 0.3f),
-            new Color(0.45f, 0.85f, 1f), new Color(0.85f, 0.95f, 1f), 0.8f);
-
         var lightObject = new GameObject("DecoyBlastLight");
         lightObject.transform.position = at;
         var light = lightObject.AddComponent<Light>();
         light.type = LightType.Point;
-        light.color = new Color(1f, 0.75f, 0.45f);
+        light.color = new Color(0.62f, 0.70f, 1f);
         light.range = radius * 2f;
         light.intensity = 10f;
         light.shadows = LightShadows.None;
         Destroy(lightObject, 0.25f);
-    }
-
-    static Texture2D MakeDot()
-    {
-        const int Size = 64;
-        var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-        for (int y = 0; y < Size; y++)
-            for (int x = 0; x < Size; x++)
-            {
-                float dx = (x + 0.5f) / Size * 2f - 1f, dy = (y + 0.5f) / Size * 2f - 1f;
-                texture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01((1f - Mathf.Sqrt(dx * dx + dy * dy)) * 2f)));
-            }
-        texture.Apply();
-        return texture;
     }
 }

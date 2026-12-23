@@ -107,6 +107,8 @@
 | 원본 파일 | 페이지 |
 |---|---|
 | card-place · card-slide · card-shove · card-fan-1 · cards-pack-open · cards-pack-take-out-1 | https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips |
+| card-slide (마나가 들어오는 소리 `Mana_In`. 위 SSE Library의 Processed swishes · Flare whoosh · Fuse burning과 겹침) | https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips |
+| card-place (회복 아이템 소리 `Pickup_Heal`. 위 SSE Library의 Processed swishes · Large burst of steam · Body hits와 BigSoundBank의 Punch #2와 겹침) | https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips |
 | chip-lay-1 · dice-shake-1 (저격 조준 소리 `Sniper_Notch`) | https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips |
 
 ## 배경 음악 (Karoryfer Samples · dsmolken · VSCO 2)

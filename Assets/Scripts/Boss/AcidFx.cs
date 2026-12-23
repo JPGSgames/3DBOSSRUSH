@@ -60,6 +60,9 @@ public class AcidFx : MonoBehaviour
 
     static AcidFx Current => _current ? _current : _current = new GameObject("AcidFx").AddComponent<AcidFx>();
 
+    /// <summary>로딩 화면 동안 미리 만들어 둠. 싸우다 처음 쓸 때 만들면 화면이 멈칫함</summary>
+    public static void Warm() => _ = Current;
+
     // ───────────────────────── 부르는 곳 ─────────────────────────
 
     /// <summary>입에서 뱉는 순간. size는 덩어리 지름(m), floor는 방울이 떨어질 바닥 높이</summary>
