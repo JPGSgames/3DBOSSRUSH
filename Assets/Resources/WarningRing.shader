@@ -17,6 +17,7 @@ Shader "Stylized/WarningRing"
             ZWrite Off
             Cull Off
             Offset -1, -1
+            Stencil { Ref 16 ReadMask 16 Comp NotEqual } // 뚫린 구멍(HoleMask) 위에는 그리지 않음
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag

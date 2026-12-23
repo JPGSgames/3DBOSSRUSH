@@ -20,6 +20,7 @@ public class BossRock : MonoBehaviour
     int _hits;
     WormHole _hole;
     Vector3 _restAt;
+    float _pit = -1000f; // 빠진 구멍의 바닥 높이 (빠지지 않았으면 아주 낮음)
 
     /// <summary>center(솟아오르는 구멍)에서 count개를 사방으로 쏘아 올림. scale = 지렁이 몸 크기 배율</summary>
     public static void Burst(Vector3 center, int count, float scale, WormHole hole)
@@ -99,6 +100,7 @@ public class BossRock : MonoBehaviour
         float dt = Time.deltaTime * TimeStop.WorldScale;
         if (dt <= 0f) return;
 
+        if (_landed && WormHole.Over(_restAt)) { _landed = false; _velocity = Vector3.zero; } // 놓인 자리가 새로 뚫리면 떨어짐
         if (_landed)
         {
             _landedFor += dt;
@@ -130,7 +132,8 @@ public class BossRock : MonoBehaviour
                 if (c.GetComponentInParent<SimplePlayerMover>()) continue;
                 if (Hits[i].distance < best) { best = Hits[i].distance; ground = Hits[i]; found = true; }
             }
-            if (found)
+            if (found && WormHole.Over(ground.point)) { _pit = ground.point.y; found = false; } // 뚫린 구멍 위로 떨어지면 그대로 빠짐
+            if (found && to.y > _pit - 0.5f)
             {
                 transform.position = _restAt = ground.point + Vector3.up * (_size * 0.3f);
                 if (_hits == 0) Sfx.At("Boss_RockLand", ground.point);
@@ -143,6 +146,6 @@ public class BossRock : MonoBehaviour
             }
         }
         transform.position = to;
-        if (to.y < from.y - 200f) Destroy(gameObject);
+        if (to.y < _pit - 12f || to.y < from.y - 200f) Destroy(gameObject);
     }
 }
