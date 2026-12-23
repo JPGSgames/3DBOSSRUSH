@@ -698,7 +698,7 @@ public class GameMenu : MonoBehaviour
     void DrawGuide(float w, float h)
     {
         bool first = _screen == Screen_.Guide;
-        GUILayout.BeginArea(TitledPanel(w, h, "게임 방법", 1040, first ? 520f : 490f, PaperCanvas.Suit.Spade, UiTheme.Crimson));
+        GUILayout.BeginArea(TitledPanel(w, h, "게임 방법", 1040, BeginnerGuide.Height + (first ? 160f : 130f), PaperCanvas.Suit.Spade, UiTheme.Crimson));
         BeginnerGuide.Draw(GUILayoutUtility.GetRect(S(100f), S(BeginnerGuide.Height), GUILayout.ExpandWidth(true), GUILayout.Height(S(BeginnerGuide.Height))), _s);
         GUILayout.FlexibleSpace();
         if (first)
