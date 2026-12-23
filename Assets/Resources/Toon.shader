@@ -24,6 +24,7 @@ Shader "Test/Toon"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "GateDark.hlsl"
 
         TEXTURE2D(_BaseMap);
         SAMPLER(sampler_BaseMap);
@@ -93,7 +94,7 @@ Shader "Test/Toon"
                 half3 tone = lerp(_ShadeColor.rgb, half3(1, 1, 1), lit);
                 // 조명이 너무 밝아 색이 날아가지 않도록 상한을 둠
                 half3 lightColor = min(light.color, half3(1.1, 1.1, 1.1));
-                return half4(albedo.rgb * tone * lightColor, 1);
+                return half4(GateReveal(albedo.rgb * tone * lightColor, input.positionWS), 1);
             }
             ENDHLSL
         }
@@ -120,8 +121,9 @@ Shader "Test/Toon"
                 float3 smoothNormalTS : TEXCOORD3;
             };
 
-            float4 vert(Attributes input) : SV_POSITION
+            float4 vert(Attributes input, out half shade : TEXCOORD0) : SV_POSITION
             {
+                shade = GateReveal(1, TransformObjectToWorld(input.positionOS.xyz)).g;
                 // 마스크가 흰 곳(얼굴)은 외곽선 두께 0
                 float2 uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 float mask = SAMPLE_TEXTURE2D_LOD(_OutlineMask, sampler_OutlineMask, uv, 0).r;
@@ -129,9 +131,9 @@ Shader "Test/Toon"
                 return OutlinePositionCS(input.positionOS.xyz, normalOS, _OutlineWidth, 1.0 - mask, _OutlineMinPx, _OutlineMaxPx);
             }
 
-            half4 frag() : SV_Target
+            half4 frag(float4 positionCS : SV_POSITION, half shade : TEXCOORD0) : SV_Target
             {
-                return _OutlineColor;
+                return half4(_OutlineColor.rgb * shade, _OutlineColor.a);
             }
             ENDHLSL
         }

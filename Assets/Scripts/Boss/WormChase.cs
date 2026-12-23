@@ -1177,6 +1177,7 @@ public partial class WormChase : MonoBehaviour
                     c.warned = true;
                     float seconds = left / Mathf.Max(1f, _speed * dt / Mathf.Max(1e-4f, Time.deltaTime));
                     Sfx.At("Boss_Warn", c.point, 1f, Mathf.Clamp(1.25f / Mathf.Max(0.1f, seconds), 0.75f, 1.35f));
+                    MusicPlayer.Dip(1.2f);
                 }
                 const float rumbleLead = 16f;
                 if (coming && left < rumbleLead) // 나오기 전에 그 자리가 흔들려 피할 틈을 줌
@@ -1192,6 +1193,7 @@ public partial class WormChase : MonoBehaviour
                 if (c.emerges)
                 {
                     _boss.Erupt(c.point);
+                    if (_act != Act.Rear) EruptionFx.Erupt(c.point, S, _player, false); // 돌진 · 염산을 하려고 솟을 때는 ReachMarker가 크게 터뜨림
                     _emergedAt = Time.time;
                 }
                 CameraEffects.Current?.Quake(c.point, coming ? 1f : 0.45f);

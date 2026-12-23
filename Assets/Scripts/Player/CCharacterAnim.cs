@@ -1068,6 +1068,21 @@ public class CCharacterAnim : MonoBehaviour
         if (_inertia) _inertia.Kick(_inertia.halfLife, seconds, handOver);
     }
 
+    /// <summary>
+    /// 보스 등장 연출의 첫 화면부터 휘청이는 클립의 첫 자세로 섬. 화면이 바뀌는 순간이라 섞지 않음
+    /// (섞으면 대기 자세로 들고 있던 총이 첫 화면에서 툭 떨어져 보임)
+    /// </summary>
+    public void BeginQuake()
+    {
+        if (_animator == null) return;
+        _animator.SetFloat(DownTimeId, 0f);
+        _animator.Play("Quake", 0, 0f);
+        _animator.Update(0f);   // 총 컷신이 막 끝나 게임 시간이 아직 멈춰 있는 프레임에도 자세가 바뀌게
+        _shown = "Quake";
+        if (_inertia) _inertia.Reset();
+        if (TryGetComponent(out CGunArmSteady arm)) arm.Restart();
+    }
+
     // 자세가 같은 지점에서 바로 바꿈
     void Cut(string state, float normalizedTime)
     {

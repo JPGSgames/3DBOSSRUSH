@@ -57,6 +57,12 @@ public class WormBoss : MonoBehaviour
     [Tooltip("기절해 누워 있는 시간 (초)")]
     public float stunTime = 8f;
 
+    [Header("전투 음악")]
+    [Tooltip("Resources/Music의 곡 이름. 뒤에 _Rhythm, _Band, _Rush를 붙인 세 파일을 함께 틂")]
+    public string music = "Worm";
+    [Tooltip("곡의 빠르기 (BPM, 4박자). 기절에서 깨어날 때 악기가 마디 첫 박에 맞춰 들어옴")]
+    public float musicBpm = 138f;
+
     /// <summary>난이도를 곱한 기절 게이지 한도</summary>
     float StunThreshold => stunThreshold * Difficulty.StunThreshold * stunScale;
     /// <summary>기절 게이지가 차야 하는 양의 추가 배율 (2페이즈)</summary>
@@ -255,6 +261,8 @@ public class WormBoss : MonoBehaviour
         Target = GetComponent<BossTarget>();
         Target.useBodyTilt = false;
         Target.wormBar = true;
+        Target.music = music;
+        Target.musicBar = 240f / musicBpm;
         _hole = GetComponent<WormHole>();
         _yaw = transform.eulerAngles.y;
 
@@ -371,6 +379,7 @@ public class WormBoss : MonoBehaviour
     {
         model.gameObject.SetActive(true);
         _hole.Burst(_hole.Home, 1f);
+        EruptionFx.Erupt(transform.position, scale, _player, true);
         Sfx.At("Boss_Erupt", transform.position);
     }
 

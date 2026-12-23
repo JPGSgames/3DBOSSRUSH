@@ -17,6 +17,7 @@ public class GameMenu : MonoBehaviour
     CylinderMenu _cylinder;  // 메인메뉴 첫 화면 (실린더와 탄)
     LoadingScreen _loading;  // 게임을 켠 직후와 저장한 게임을 불러올 때 덮는 검은 화면
     ResultScreen _result;    // 보스를 잡았을 때 · 쓰러졌을 때의 결과 연출과 통계
+    MusicPlayer _music;
     bool _mainSettings;      // 메인메뉴에서 설정을 연 상태
     SlotMode _slotMode;      // 슬롯 선택 화면
     int _pickedSlot = -1;    // 저장할 이름을 정하는 중인 슬롯 (이미 저장이 있으면 덮어쓰기 확인도 같이)
@@ -51,10 +52,11 @@ public class GameMenu : MonoBehaviour
         { "오른쪽 클릭", "조준 (누르고 있는 동안)" },
         { "Q", "무작위 스킬 (마나 절반 사용)" },
         { "T", "속성 탄환 켜기 / 끄기 (Q로 얻음)" },
-        { "E", "쓰러진 지렁이의 눈에 카드 던지기 (얼굴 앞에서)" },
+        { "E", "쓰러진 지렁이 눈에 카드 던지기 (얼굴 앞)" },
         { "ESC", "메뉴 열기 / 닫기" },
     };
-    const float KeyRow = 24f; // 한 줄 높이. 메인메뉴 설정 판(SettingsPanelHeight)에서 12줄까지 "뒤로" 버튼과 겹치지 않는 값
+    const float PauseMusic = 0.5f; // 일시정지 동안 전투 곡의 크기 배율 (임시 값)
+    const float KeyRow = 24f; // 한 줄 높이. 메인메뉴 설정 판(SettingsPanelHeight)에서 10줄까지 "뒤로" 버튼과 겹치지 않는 값
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -91,6 +93,7 @@ public class GameMenu : MonoBehaviour
         _cylinder.onQuit = Quit;
         _loading = gameObject.AddComponent<LoadingScreen>();
         _result = gameObject.AddComponent<ResultScreen>();
+        _music = gameObject.AddComponent<MusicPlayer>();
         _result.onRetry = () =>
         {
             _result.Hide();
@@ -101,6 +104,7 @@ public class GameMenu : MonoBehaviour
             _result.Hide();
             SetScreen(Screen_.Main);
         };
+        foreach (var boss in BossTarget.All) _music.Prepare(boss.music); // 등장하는 순간 멈칫하지 않게
         SetScreen(Screen_.Main);
         _cylinder.Locked = true; // 로딩 화면 뒤에서 미리 그려 두되 입력은 받지 않음
         RenderBudget.HideWorld(MainCamera, false);
@@ -151,8 +155,9 @@ public class GameMenu : MonoBehaviour
 
     void Update()
     {
+        UpdateMusic();
         if (_loading.Showing) return;
-        if (_screen == Screen_.Cutscene) return; // 컷신 중 입력(건너뛰기)은 GunIntroCutscene · BossEntrance가 처리
+        if (_screen == Screen_.Cutscene) return; // 컷신 중 입력(건너뛰기)은 GateEntrance · GunIntroCutscene · BossEntrance가 처리
 
         if (_screen == Screen_.Playing && _vitals.IsDead)
         {
@@ -203,6 +208,29 @@ public class GameMenu : MonoBehaviour
             _autoSaveTimer += Time.deltaTime;
             if (_autoSaveTimer >= GameSettings.AutoSaveInterval) AutoSaveNow();
         }
+    }
+
+    /// <summary>지금 화면과 전투 상황에 맞는 곡을 알려 줌. 로비 곡은 메인메뉴에서만, 전투 곡은 보스마다 다름(BossTarget.music)</summary>
+    void UpdateMusic()
+    {
+        if (_screen == Screen_.Main || _loading.Showing)
+        {
+            _music.Want(_loading.Showing ? null : MusicPlayer.Lobby);
+            return;
+        }
+
+        BossTarget boss = null;
+        if (_screen != Screen_.Result && !_vitals.IsDead)
+            boss = BossTarget.All.Find(b => b && b.isActiveAndEnabled && !b.IsDead && !string.IsNullOrEmpty(b.music));
+        // 등장 연출: 솟는 순간 드럼과 베이스로 시작하고, 포효가 끝나면 나머지 악기가 들어옴
+        bool cutscene = _screen == Screen_.Cutscene;
+        if (!boss || (cutscene && BossEntrance.Clock < BossEntrance.BurstAt - MusicPlayer.Lead))
+        {
+            _music.Want(null);
+            return;
+        }
+        bool band = cutscene ? BossEntrance.Clock >= BossEntrance.RoarEnd : !boss.stunned; // 기절한 동안은 드럼과 베이스만
+        _music.Want(boss.music, boss.musicBar, band, band && boss.InDanger, _screen == Screen_.Pause ? PauseMusic : 1f);
     }
 
     /// <summary>메인메뉴의 설정 · 불러오기 판을 닫음. 탄이 약실에서 다시 빠져나옴</summary>
@@ -368,10 +396,11 @@ public class GameMenu : MonoBehaviour
     {
         Restore(_initialState);
 
-        // 게임 시작 전에 총 컷신 → 보스 등장 연출 → 플레이 시작
+        // 게임 시작 전에 문으로 들어오는 컷신 → 총 컷신 → 보스 등장 연출 → 플레이 시작
         var worm = FindFirstObjectByType<WormBoss>();
-        if (worm) worm.Hide(); // 총 컷신 뒤로 보이지 않게
-        PlayIntro(() => PlayBossEntrance(worm), fromShot);
+        if (worm) worm.Hide(); // 컷신 뒤로 보이지 않게
+        void Boss() => PlayBossEntrance(worm);
+        if (!PlayGate(Boss, fromShot)) PlayIntro(Boss, fromShot);
     }
 
     /// <summary>쓰러진 뒤: 처음 상태로 되돌려 연출 없이 바로 시작</summary>
@@ -394,6 +423,21 @@ public class GameMenu : MonoBehaviour
 
     /// <summary>현재 위치에서 컷신만 다시 재생 (카메라 조정 확인용)</summary>
     public void ReplayIntro() => PlayIntro(StartPlaying);
+
+    /// <summary>문으로 들어오는 컷신. 끊지 않고 총 컷신까지 이어진 뒤 then을 부름. 에셋이 없으면 false</summary>
+    bool PlayGate(System.Action then, bool fromShot)
+    {
+        if (_screen == Screen_.Cutscene || GunIntroCutscene.IsPlaying) return false;
+        var before = _screen;
+        SetScreen(Screen_.Cutscene);
+        if (!GateEntrance.Play(MainCamera, _player.transform, then, fromShot))
+        {
+            SetScreen(before);
+            return false;
+        }
+        Time.timeScale = 1f; // 먼지가 움직이게
+        return true;
+    }
 
     void PlayIntro(System.Action then, bool fromShot = false)
     {
@@ -795,13 +839,15 @@ public class GameMenu : MonoBehaviour
         Header("소리");
         GameSettings.MasterVolume = Slider("전체 음량", GameSettings.MasterVolume, 0f, 1f,
             $"{Mathf.RoundToInt(GameSettings.MasterVolume * 100)}%");
+        GameSettings.MusicVolume = Slider("음악 음량", GameSettings.MusicVolume, 0f, 1f,
+            $"{Mathf.RoundToInt(GameSettings.MusicVolume * 100)}%");
         GUILayout.Space(S(8f));
         Header("키 설정 (보기 전용)");
         for (int i = 0; i < KeyList.GetLength(0); i++)
         {
             GUILayout.BeginHorizontal(GUILayout.Height(S(KeyRow)));
             GUILayout.Label(KeyList[i, 0], _small, GUILayout.Width(S(140f)), GUILayout.Height(S(KeyRow)));
-            GUILayout.Label(KeyList[i, 1], _small, GUILayout.Height(S(KeyRow)));
+            GUILayout.Label(KeyList[i, 1], _small, GUILayout.Width(S(264f)), GUILayout.Height(S(KeyRow))); // 긴 설명이 단을 넓혀 음량 숫자를 밀어내지 않게
             GUILayout.EndHorizontal();
         }
         GUILayout.EndVertical();

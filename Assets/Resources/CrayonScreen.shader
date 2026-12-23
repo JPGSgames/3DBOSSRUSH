@@ -16,6 +16,8 @@ Shader "Hidden/Stylized/CrayonScreen"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "GateDark.hlsl"
 
             TEXTURE2D(_PaperTex);
             SAMPLER(sampler_PaperTex);
@@ -29,8 +31,20 @@ Shader "Hidden/Stylized/CrayonScreen"
 
             half Luma(half3 c) { return dot(c, half3(0.299, 0.587, 0.114)); }
 
+            // 창살 문 뒤의 어둠에는 아래의 바랜 검정 · 노을빛을 더하지 않음 (더하면 검정이 누렇게 뜸)
+            half Lift(float2 uv)
+            {
+                if (_GateDark.z <= 0) return 1;
+                float3 at = ComputeWorldSpacePosition(uv, SampleSceneDepth(uv), UNITY_MATRIX_I_VP);
+                half lift = GateLight(at.x);
+                // 문으로 들어오는 컷신: 문을 나왔어도 아직 어둠 속인 C에는 더하지 않음 (Toon.shader의 GateReveal과 같은 경계)
+                if (_GateReveal.w > 0 && abs(at.z) < 1.4 && at.y - _GateRevealB.x < 2.3) lift *= smoothstep(-0.3, 0.5, GateOut(at));
+                return lift;
+            }
+
             half3 Grade(half3 c, float2 uv)
             {
+                half lift = Lift(uv);
                 half luma = Luma(c);
                 half sat = 1 + _GradeA.z * (1 - abs(luma * 2 - 1) * 0.5);
                 c = lerp(luma.xxx, c, sat);
@@ -42,10 +56,10 @@ Shader "Hidden/Stylized/CrayonScreen"
                 c *= lerp(half3(1, 1, 1), half3(0.90, 0.84, 1.02), deep * _GradeA.y);
                 c *= lerp(half3(1, 1, 1), half3(1.13, 0.96, 0.70), warm * _GradeA.y);
                 // 바랜 검정: 먼지가 앉은 따뜻한 갈색으로 떠오름
-                c = c * (1 - _GradeA.w) + half3(0.30, 0.19, 0.16) * _GradeA.w;
+                c = c * (1 - _GradeA.w) + half3(0.30, 0.19, 0.16) * _GradeA.w * lift;
                 // 노을빛: 위쪽에서 번지는 따뜻한 빛 (어두운 곳에 더)
                 half g = smoothstep(0.30, 1.0, uv.y);
-                c += half3(1.0, 0.50, 0.20) * g * _GradeB.y * (0.25 + 0.75 * (1 - l)) * 0.20;
+                c += half3(1.0, 0.50, 0.20) * g * _GradeB.y * (0.25 + 0.75 * (1 - l)) * 0.20 * lift;
                 // 테두리는 따뜻한 갈색으로 어두워짐
                 float2 q = (uv - 0.5) * float2(1.15, 1.0);
                 half v = smoothstep(0.38, 0.92, length(q));

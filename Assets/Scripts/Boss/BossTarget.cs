@@ -71,6 +71,10 @@ public class BossTarget : MonoBehaviour
     [System.NonSerialized] public bool stunned;
     /// <summary>체력바를 카드 막대 대신 지렁이 몸통 그림(WormBar)으로 그림 (WormBoss가 켬)</summary>
     [System.NonSerialized] public bool wormBar;
+    /// <summary>이 보스와 싸우는 동안 나는 곡의 이름 (MusicPlayer). 비어 있으면 음악 없음. 보스 스크립트가 정함</summary>
+    [System.NonSerialized] public string music;
+    /// <summary>그 곡의 한 마디 길이 (초)</summary>
+    [System.NonSerialized] public float musicBar;
     float _blockedAt = -100f;   // 체력 피해 없이 막힌 마지막 시각
 
     /// <summary>피해를 받음 (공격이 날아간 수평 방향)</summary>
@@ -92,6 +96,8 @@ public class BossTarget : MonoBehaviour
     public int DamageTaken { get; private set; }
     public int Health => Mathf.Max(0, maxHealth - DamageTaken);
     public bool IsDead => DamageTaken >= maxHealth;
+    /// <summary>체력이 얼마 남지 않음 (체력바가 뛰고 전투 곡이 다급해짐)</summary>
+    public bool InDanger => !IsDead && Health <= maxHealth * DangerShare;
 
     const float FallTime = 0.6f;
     const float DangerShare = 0.3f; // 체력이 이 비율 이하이면 막대가 뜀

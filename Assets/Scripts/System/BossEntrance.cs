@@ -10,11 +10,11 @@ using UnityEngine.Rendering;
 /// </summary>
 public class BossEntrance : MonoBehaviour
 {
-    const float BurstAt = 1.8f;    // 솟아오르는 순간
+    public const float BurstAt = 1.8f;    // 솟아오르는 순간
     const float SideAt = 2.2f;     // 솟은 몸을 옆에서 보는 구도로 바뀜
     const float FaceAt = 3.3f;     // 얼굴을 올려다보는 구도로 바뀜
     const float RoarAt = 4.3f;
-    const float RoarEnd = 5.7f;
+    public const float RoarEnd = 5.7f;
     const float ReturnAt = 5.9f;   // 게임 카메라로 돌아가기 시작
     const float EndAt = 6.9f;
     const float Letterbox = 0.11f;
@@ -27,9 +27,8 @@ public class BossEntrance : MonoBehaviour
     // 땅이 한 번씩 튀는 때 (초, 옆, 위). C의 휘청이는 클립이 같은 표(Tools/Blender/quake_sim.py의 JOLTS)로 만들어져 몸과 화면이 함께 덜컥거림
     static readonly Vector3[] Jolts =
     {
-        new Vector3(0.30f, 0.16f, -0.45f), new Vector3(0.52f, -0.40f, -0.80f), new Vector3(0.60f, -0.14f, -0.30f), new Vector3(0.88f, 0.44f, -0.90f),
-        new Vector3(1.02f, 0.10f, 0.35f), new Vector3(1.26f, 0.34f, -0.95f), new Vector3(1.34f, -0.52f, -0.50f), new Vector3(1.60f, -0.16f, -1.00f),
-        new Vector3(1.80f, 0.22f, 1.30f), new Vector3(1.90f, 0.16f, -1.40f),
+        new Vector3(0.34f, 0.16f, -0.80f), new Vector3(0.44f, -0.16f, -0.30f), new Vector3(0.86f, -0.24f, -1.00f), new Vector3(0.97f, 0.10f, 0.35f),
+        new Vector3(1.36f, 0.20f, -1.10f), new Vector3(1.48f, -0.12f, 0.30f), new Vector3(1.80f, -0.12f, 1.25f), new Vector3(1.92f, 0.10f, -1.30f),
     };
     const float JoltSize = 0.075f;   // 화면이 튀는 거리 (m)
 
@@ -83,6 +82,8 @@ public class BossEntrance : MonoBehaviour
         _blur = RoarBlurScreen.Create();
         boss.Hide();
         boss.Target.barReveal = 0f;
+        var anim = player.GetComponentInChildren<CCharacterAnim>();
+        if (anim) anim.BeginQuake();
         UpdateCamera(0f);
     }
 
