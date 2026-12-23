@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
-using UnityEngine.Rendering.RenderGraphModule.Util;
 using UnityEngine.Rendering.Universal;
 
 /// <summary>
@@ -12,11 +11,15 @@ public class CrayonScreen : ScriptableRenderPass
 {
     public readonly Material material;
 
+    static readonly Vector4 Full = new(1f, 1f, 0f, 0f);
+    class ScreenData { public Material material; public TextureHandle source; }
+
     public CrayonScreen(Shader shader, Texture paper)
     {
         material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
         material.SetTexture("_PaperTex", paper);
         renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing;
+        ConfigureInput(ScriptableRenderPassInput.Depth); // 창살 문 뒤의 어둠이 어디인지 알아야 함
     }
 
     public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
@@ -28,7 +31,14 @@ public class CrayonScreen : ScriptableRenderPass
         desc.name = "CrayonScreen";
         desc.clearBuffer = false;
         var target = graph.CreateTexture(desc);
-        graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(source, target, material, 0), "Crayon Screen");
+        using (var builder = graph.AddRasterRenderPass<ScreenData>("Crayon Screen", out var data))
+        {
+            data.material = material; data.source = source;
+            builder.UseTexture(source);
+            builder.UseTexture(resources.cameraDepthTexture);
+            builder.SetRenderAttachment(target, 0);
+            builder.SetRenderFunc((ScreenData d, RasterGraphContext c) => Blitter.BlitTexture(c.cmd, d.source, Full, d.material, 0));
+        }
         resources.cameraColor = target;
     }
 }
