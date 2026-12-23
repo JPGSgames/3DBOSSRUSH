@@ -39,7 +39,7 @@ public static class BeginnerGuide
         new Tip { icon = Icon.Star, title = "몸을 쏘면 기절합니다", body = "몸에 맞으면 보스 체력 위의 별 게이지가 찹니다.\n가득 차면 쓰러지고, 그동안은 몸을 쏴도 체력이 깎입니다." },
         new Tip { icon = Icon.Key, key = "E", title = "쓰러지면 얼굴 앞에서 E", body = "눈에 카드를 던져 큰 피해를 줍니다.\n한 번 쓰러질 때마다 한 번 쓸 수 있습니다." },
         new Tip { icon = Icon.Key, key = "Q", title = "마나가 절반 모이면 Q", body = "보스를 맞히면 보라색 마나가 찹니다.\n스킬은 무작위라서 보스가 회복하는 결과도 있습니다." },
-        new Tip { icon = Icon.Key, key = "C", title = "C로 미끄러져 피하세요", body = "미끄러지기 시작하는 순간에는 피해를 받지 않습니다.\n바닥에 퍼지는 충격파는 Space로 뛰어넘으세요." },
+        new Tip { icon = Icon.Key, key = "C", title = "C로 미끄러져 피하세요", body = "미끄러지기 시작하는 순간에는 대부분의 공격을 피합니다.\n바닥에 퍼지는 충격파는 Space로 뛰어넘으세요." },
         new Tip { icon = Icon.Ring, title = "바닥의 고리에서 벗어나세요", body = "고리가 뜬 자리로 곧 데스웜이 솟아오릅니다.\n고리가 다 차기 전에 밖으로 나가세요." },
     };
 
