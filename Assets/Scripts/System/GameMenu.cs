@@ -171,6 +171,11 @@ public class GameMenu : MonoBehaviour
                 CloseGuide();
             return;
         }
+        if (_guide && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            _guide = false; // 맨 위에 보이는 "게임 방법"부터 닫음 (뒤에 열려 있던 화면은 그대로)
+            return;
+        }
 
         if (_screen == Screen_.Playing && _vitals.IsDead)
         {
@@ -198,10 +203,6 @@ public class GameMenu : MonoBehaviour
             if (_screen == Screen_.Main)
             {
                 CloseMainPanel();
-            }
-            else if (_guide)
-            {
-                _guide = false;
             }
             else if (_slotMode != SlotMode.None)
             {
