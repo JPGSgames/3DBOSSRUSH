@@ -310,7 +310,7 @@ public class BossTarget : MonoBehaviour
         {
             _dropsGiven++;
             var mover = FindFirstObjectByType<SimplePlayerMover>();
-            if (mover) HealPickup.DropNear(mover.transform);
+            if (mover) HealPickup.DropNear(mover.transform, this);
         }
     }
 
