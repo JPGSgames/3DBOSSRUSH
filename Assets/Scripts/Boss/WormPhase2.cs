@@ -517,6 +517,8 @@ public partial class WormChase
         if (CoilEscaped()) return;
         HoldInside();
         _boss.roar = 0.3f;
+        // 다 감고 고개를 안쪽으로 돌리는 끝자락에서는 느려짐 (머리가 한순간에 홱 꺾이며 멈추지 않게)
+        _speed = Mathf.Min(_speed, Mathf.Max(10f, (_boss.Path.End - _boss.headAt) * 7f));
         if (!Advance(dt, ringSpeed, ChargeAcceleration)) return;
         _act = Act.CoilHold;
         _clock = 0f;
