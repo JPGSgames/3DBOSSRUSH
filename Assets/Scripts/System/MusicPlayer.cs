@@ -64,6 +64,18 @@ public class MusicPlayer : MonoBehaviour
         _songs[name] = clips;
     }
 
+    /// <summary>미리 읽어 두라고 한 곡 가운데 아직 읽는 중인 것이 있음. 로딩 화면이 끝나기를 기다림</summary>
+    public static bool Loading
+    {
+        get
+        {
+            if (!_current) return false;
+            foreach (var clips in _current._songs.Values)
+                if (clips != null && System.Array.Exists(clips, clip => clip.loadState == AudioDataLoadState.Loading)) return true;
+            return false;
+        }
+    }
+
     /// <summary>공격 예고음처럼 꼭 들려야 하는 소리가 나는 동안 음악을 조금 줄임</summary>
     public static void Dip(float seconds)
     {

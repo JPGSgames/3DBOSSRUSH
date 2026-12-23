@@ -189,31 +189,64 @@ public class LoadingScreen : MonoBehaviour
 
     // ───────────────────────── 할 일 ─────────────────────────
 
-    // 처음 쓸 때 읽으면 멈칫하는 것들: 새 게임 컷신, 빔 스킬
+    // 처음 쓸 때 읽으면 멈칫하는 것들: 새 게임 컷신, 스킬과 이펙트의 셰이더, 보스 체력바, 재장전 소리
     static readonly string[] Heavy =
     {
         GateEntrance.WalkPath, GateEntrance.LeadPath, GunIntroCutscene.ResourcePath, SniperSkill.ModelPath, "BeamParticle",
         SkillPaint.ShaderPath, SkillPaint.DecoyShaderPath, TimeStopScreen.ShaderPath, "BrushHit", "SniperPaint", "SniperReadyWave", "OccluderBlack", "OccludedSilhouette", "WarningRing", "SoftDust", "HoleMask", "HoleGround", AcidFx.ShaderPath, ShockwaveFx.ShaderPath, RoarBlurScreen.ShaderPath, HurtStrokes.ShaderPath, KillSilhouetteScreen.ShaderPath, ManaGainFx.ShaderPath,
+        "BossBar/WormBody", "BossBar/WormBodyMask", "BossBar/WormBar", "Effects/FloorChunk", "Effects/FloorChunkBroken", "Sounds/ReloadStart", "Sounds/ReloadBullet", "Sounds/ReloadEnd", "Sounds/RevolverShot",
     };
+
+    // 읽은 뒤에도 처음 쓸 때 만드느라 멈칫하는 것들. 보이지 않는 채로 만들어 두기만 함 (ChargeFx · CrawlFx는 ShockwaveFx의 재질을 같이 씀)
+    static readonly Action[] Effects =
+    {
+        ShockwaveFx.Warm, ChargeFx.Warm, CrawlFx.Warm, EruptionFx.Warm, AcidFx.Warm, InkShotFx.Warm, BrushHitFx.Warm, ManaGainFx.Warm, HurtStrokes.Warm,
+        SkillPaint.Warm, HealPickup.Warm, () => _ = WormBar.Ready,
+    };
+
+    const float SoundPatience = 10f; // 소리를 이만큼(초) 기다려도 다 읽지 못하면 그냥 엶. 소리 때문에 게임이 안 켜지면 안 됨 (임시 값)
 
     readonly List<UnityEngine.Object> _kept = new List<UnityEngine.Object>(); // 다시 내려가지 않게 붙잡아 둠
 
-    /// <summary>게임을 켠 직후: 나중에 멈칫할 에셋을 미리 읽음</summary>
+    /// <summary>게임을 켠 직후: 나중에 멈칫할 에셋을 미리 읽고, 이펙트를 만들어 두고, 소리가 다 읽힐 때까지 기다림</summary>
     public IEnumerator<float> Warm(GameObject player)
     {
-        float all = Heavy.Length + 1f;
+        float all = Heavy.Length + Effects.Length + 2f, done = 0f; // 2: 저격총, 소리
         for (int i = 0; i < Heavy.Length; i++)
         {
             var request = Resources.LoadAsync(Heavy[i]);
-            while (!request.isDone) yield return (i + request.progress) / all;
+            while (!request.isDone) yield return (done + request.progress) / all;
             if (request.asset) _kept.Add(request.asset);
             // 셰이더는 읽어 두기만 하면 처음 그리는 순간에 준비하느라 또 멈칫함
             if (request.asset is Shader shader) ShaderWarmup.WarmupShader(shader, new ShaderWarmupSetup());
-            yield return (i + 1f) / all;
+            if (request.asset is AudioClip clip) clip.LoadAudioData();
+            yield return ++done / all;
         }
-        if (player) SniperSkill.Of(player).Warm();
-        SkillPaint.Warm();
+        foreach (var effect in Effects)
+        {
+            Make(effect);
+            yield return ++done / all;
+        }
+        if (player) Make(() => SniperSkill.Of(player).Warm());
+        yield return ++done / all;
+        // 효과음은 Sfx가, 음악은 MusicPlayer가 뒤에서 읽고 있음
+        for (float waited = 0f; Sfx.LoadedShare < 1f || MusicPlayer.Loading; waited += Mathf.Min(Time.unscaledDeltaTime, 0.05f))
+        {
+            if (waited > SoundPatience)
+            {
+                Debug.LogWarning($"[LoadingScreen] 소리를 {SoundPatience}초 안에 다 읽지 못해 그냥 엽니다 (효과음 {Sfx.LoadedShare:P0}, 음악 읽는 중: {MusicPlayer.Loading}).", this);
+                break;
+            }
+            yield return (done + 0.9f * Sfx.LoadedShare) / all; // 음악까지 끝나야 마지막 탄이 참
+        }
         yield return 1f;
+    }
+
+    // 하나를 못 만들어도 로딩은 끝까지 감. 여기서 멈추면 검은 화면에서 게임이 열리지 않음
+    void Make(Action make)
+    {
+        try { make(); }
+        catch (Exception e) { Debug.LogException(e, this); }
     }
 
     /// <summary>한 번에 끝나는 일</summary>

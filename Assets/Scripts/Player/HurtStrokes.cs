@@ -20,6 +20,9 @@ public class HurtStrokes : MonoBehaviour
     static HurtStrokes _current;
     static HurtStrokes Current => _current ? _current : _current = new GameObject("HurtStrokes").AddComponent<HurtStrokes>();
 
+    /// <summary>로딩 화면 동안 미리 만들어 둠. 싸우다 처음 쓸 때 만들면 화면이 멈칫함</summary>
+    public static void Warm() => _ = Current;
+
     Mesh _screen;
     Material _material;
     MeshRenderer _renderer;

@@ -52,9 +52,15 @@ public class InkShotFx : MonoBehaviour
     public static void Tracer(Vector3 from, Vector3 to, Color? color, float width = 1f) =>
         Add(new Fx { kind = Kind.Tracer, life = 0.075f, at = from, to = to, main = color ?? Ink, width = width });
 
-    static void Add(Fx fx)
+    /// <summary>로딩 화면 동안 미리 만들어 둠. 싸우다 처음 쓸 때 만들면 화면이 멈칫함</summary>
+    public static void Warm()
     {
         if (!_instance) _instance = new GameObject("InkShotFx").AddComponent<InkShotFx>();
+    }
+
+    static void Add(Fx fx)
+    {
+        Warm();
         fx.start = Time.time;
         fx.seed = ++_seed;
         _instance._live.Add(fx);

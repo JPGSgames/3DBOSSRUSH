@@ -36,6 +36,14 @@ public class HealPickup : MonoBehaviour
     PlayerVitals _player;
     static Texture2D _dot;
 
+    /// <summary>처음 나올 때 멈칫하지 않게 카드의 그림과 재질을 미리 만들어 둠 (로딩 화면)</summary>
+    public static void Warm()
+    {
+        _ = HeartCard.Paper;
+        CardTrail.Warm();
+        if (_dot == null) _dot = MakeDot();
+    }
+
     /// <summary>boss의 몸에서 한 장이 떨어져 나와 플레이어 둘레 4~7 m 바닥으로 옴</summary>
     public static void DropNear(Transform player, BossTarget boss)
     {
@@ -264,16 +272,19 @@ public class CardTrail : MonoBehaviour
     Mesh _mesh;
     float _idle, _seed;
 
+    public static void Warm()
+    {
+        if (_material) return;
+        _material = new Material(Resources.Load<Shader>(ManaGainFx.ShaderPath)) { renderQueue = 3101 };
+        _material.SetVector("_Ramp0", new Vector4(0.62f, 0.27f, 0.40f, 1f));
+        _material.SetVector("_Ramp1", new Vector4(0.97f, 0.50f, 0.65f, 1f));
+        _material.SetVector("_Ramp2", new Vector4(1f, 0.79f, 0.83f, 1f));
+        _material.SetVector("_Ramp3", new Vector4(1f, 0.97f, 0.94f, 1f));
+    }
+
     public static CardTrail Make()
     {
-        if (!_material)
-        {
-            _material = new Material(Resources.Load<Shader>(ManaGainFx.ShaderPath)) { renderQueue = 3101 };
-            _material.SetVector("_Ramp0", new Vector4(0.62f, 0.27f, 0.40f, 1f));
-            _material.SetVector("_Ramp1", new Vector4(0.97f, 0.50f, 0.65f, 1f));
-            _material.SetVector("_Ramp2", new Vector4(1f, 0.79f, 0.83f, 1f));
-            _material.SetVector("_Ramp3", new Vector4(1f, 0.97f, 0.94f, 1f));
-        }
+        Warm();
         var me = new GameObject("CardTrail").AddComponent<CardTrail>();
         me._mesh = new Mesh { name = "CardTrail" };
         me._mesh.MarkDynamic();

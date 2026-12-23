@@ -29,6 +29,9 @@ public class EruptionFx : MonoBehaviour
     static EruptionFx _current;
     static EruptionFx Current => _current ? _current : _current = new GameObject("EruptionFx").AddComponent<EruptionFx>();
 
+    /// <summary>로딩 화면 동안 미리 만들어 둠. 싸우다 처음 쓸 때 만들면 화면이 멈칫함</summary>
+    public static void Warm() => _ = Current;
+
     readonly List<Slab> _slabs = new List<Slab>();
     readonly System.Random _random = new System.Random(5); // 게임의 난수를 건드리지 않음
     readonly Mesh[] _rockShapes = new Mesh[Shapes], _slabShapes = new Mesh[Shapes];
