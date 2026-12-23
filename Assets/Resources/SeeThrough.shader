@@ -1,6 +1,6 @@
 // 벽 · 기둥 · 보스에 가려진 캐릭터 · 보스 · 공격 범위를 원래 모습으로 보이게 하는 준비. SeeThroughScreen(화면 패스)이 차례로 부릅니다.
 // 색은 칠하지 않고, 어느 픽셀이 가려졌는지 스텐실에 표시한 뒤 그 자리의 깊이만 비웁니다. 그 위에 원래 재질로 다시 그리는 것은 SeeThroughScreen이 함.
-// 스텐실: 8 = 가려진 캐릭터, 32 = 가리는 벽 · 보스가 보이는 자리, 64 = 벽에 가려진 보스 (16은 HoleMask)
+// 스텐실: 8 = 가려진 캐릭터, 32 = 가리는 벽이 보이는 자리, 64 = 벽에 가려진 보스 (16은 HoleMask)
 Shader "Hidden/C/SeeThrough"
 {
     HLSLINCLUDE
@@ -40,13 +40,6 @@ Shader "Hidden/C/SeeThrough"
         clip(_SeeThrough.x - frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715)))) - 0.001);
     }
 
-    // 잘라 내서 안 보이는 보스 몸은 뺌
-    half4 Body(Varyings i) : SV_Target
-    {
-        BossCut(i.positionWS, i.positionCS.xy, -1);
-        return 0;
-    }
-
     // 비워서 안 보이는 자리는 뺌
     half4 Wall(Varyings i) : SV_Target
     {
@@ -61,6 +54,7 @@ Shader "Hidden/C/SeeThrough"
         return 0;
     }
 
+    // 잘라 내서 안 보이는 보스 몸은 뺌
     half4 HiddenBody(Varyings i) : SV_Target
     {
         BossCut(i.positionWS, i.positionCS.xy, -1);
@@ -83,19 +77,7 @@ Shader "Hidden/C/SeeThrough"
         ZWrite Off
         Cull Off
 
-        Pass // 0) 가리는 보스가 보이는 자리
-        {
-            Name "Occluder"
-            ZTest LEqual
-            Offset -1, -1
-            Stencil { Ref 32 WriteMask 32 Comp Always Pass Replace }
-            HLSLPROGRAM
-            #pragma vertex Plain
-            #pragma fragment Body
-            ENDHLSL
-        }
-
-        Pass // 1) 그 벽 뒤에 있는 보스
+        Pass // 0) 벽 뒤에 있는 보스
         {
             Name "Hidden Boss"
             ZTest Greater
@@ -106,7 +88,7 @@ Shader "Hidden/C/SeeThrough"
             ENDHLSL
         }
 
-        Pass // 2) 무엇이든 그 뒤에 있는 캐릭터
+        Pass // 1) 무엇이든 그 뒤에 있는 캐릭터
         {
             Name "Hidden Character"
             ZTest Greater
@@ -117,7 +99,7 @@ Shader "Hidden/C/SeeThrough"
             ENDHLSL
         }
 
-        Pass // 3) 보스 자리의 깊이를 비움
+        Pass // 2) 보스 자리의 깊이를 비움
         {
             Name "Open Boss"
             ZTest Always
@@ -129,7 +111,7 @@ Shader "Hidden/C/SeeThrough"
             ENDHLSL
         }
 
-        Pass // 4) 캐릭터 자리의 깊이를 비움
+        Pass // 3) 캐릭터 자리의 깊이를 비움
         {
             Name "Open Character"
             ZTest Always
@@ -141,7 +123,7 @@ Shader "Hidden/C/SeeThrough"
             ENDHLSL
         }
 
-        Pass // 5) 비우고도 남은 벽 · 기둥이 보이는 자리
+        Pass // 4) 비우고도 남은 벽 · 기둥이 보이는 자리
         {
             Name "Wall"
             ZTest LEqual
@@ -154,7 +136,7 @@ Shader "Hidden/C/SeeThrough"
             ENDHLSL
         }
 
-        Pass // 6) 신전 밖의 하늘: 아무것도 그려지지 않은 자리만 검게
+        Pass // 5) 신전 밖의 하늘: 아무것도 그려지지 않은 자리만 검게
         {
             Name "Sky"
             ZTest LEqual
