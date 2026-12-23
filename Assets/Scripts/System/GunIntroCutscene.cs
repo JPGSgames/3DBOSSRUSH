@@ -74,19 +74,40 @@ public class GunIntroCutscene : MonoBehaviour
         return true;
     }
 
-    static GunIntroCutscene Create(Camera cam, Transform player, Action onFinished)
+    static bool Load(out GameObject prefab, out AnimationClip clip)
     {
-        if (cam == null || player == null) return null;
-
-        var prefab = Resources.Load<GameObject>(ResourcePath);
-        AnimationClip clip = null;
+        prefab = Resources.Load<GameObject>(ResourcePath);
+        clip = null;
         foreach (var c in Resources.LoadAll<AnimationClip>(ResourcePath))
             if (!c.name.StartsWith("__preview__") && (clip == null || c.length > clip.length)) clip = c;
-        if (prefab == null || clip == null)
+        if (prefab && clip) return true;
+        Debug.LogWarning($"[GunIntroCutscene] Resources/{ResourcePath} 에셋을 찾지 못해 컷신을 건너뜁니다.");
+        return false;
+    }
+
+    /// <summary>총이 도는 궤적은 클립을 수백 번 재생해 봐야 구해져서, 새 게임을 누를 때 멈칫하지 않게 미리 구해 둠 (로딩 화면)</summary>
+    public static void Warm()
+    {
+        if (!Load(out var prefab, out var clip)) return;
+        var rig = Instantiate(prefab);
+        try
         {
-            Debug.LogWarning($"[GunIntroCutscene] Resources/{ResourcePath} 에셋을 찾지 못해 컷신을 건너뜁니다.");
-            return null;
+            // 빌드에서는 Animator가 있어야 SampleAnimation이 됨
+            if (!rig.TryGetComponent<Animator>(out var animator)) animator = rig.AddComponent<Animator>();
+            animator.enabled = false;
+            GunIntroSpinArc.Warm(rig, clip);
+            GunIntroSmear.Warm(rig, clip);
         }
+        finally
+        {
+            rig.SetActive(false); // 이번 프레임에 그려지지 않게
+            Destroy(rig);
+        }
+    }
+
+    static GunIntroCutscene Create(Camera cam, Transform player, Action onFinished)
+    {
+        if (cam == null || player == null || !Load(out var prefab, out var clip)) return null;
 
         var go = new GameObject("GunIntroCutscene");
         var cs = go.AddComponent<GunIntroCutscene>();

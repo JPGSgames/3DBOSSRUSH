@@ -22,6 +22,27 @@ public class GunIntroSmear : MonoBehaviour
     Mesh _mesh;
     bool _bent;
 
+    // 클립을 처음부터 끝까지 재생해 봐야 구해져서(약 0.1초) 한 번만 구해 둠. 모델 기준이라 모델을 어디에 놓아도 같음
+    static AnimationClip _turnsOf;
+    static Quaternion[] _turns;
+
+    /// <summary>클립 시각마다 총이 돌아간 방향을 미리 구해 둠 (로딩 화면)</summary>
+    public static void Warm(GameObject rig, AnimationClip clip)
+    {
+        var cog = Find(rig.transform, "COG");
+        if (cog) Turns(rig, clip, cog);
+    }
+
+    static Quaternion[] Turns(GameObject rig, AnimationClip clip, Transform cog)
+    {
+        if (_turns != null && _turnsOf == clip) return _turns;
+        var q = new Quaternion[Mathf.CeilToInt(clip.length * ClipFps * SubSteps) + 1];
+        for (int i = 0; i < q.Length; i++) { clip.SampleAnimation(rig, i / (ClipFps * SubSteps)); q[i] = (rig.transform.worldToLocalMatrix * cog.localToWorldMatrix).rotation; }   // 행렬로 재야 좌우로 뒤집힌 모델에서도 휘는 방향이 맞음
+        clip.SampleAnimation(rig, 0f);
+        _turnsOf = clip;
+        return _turns = q;
+    }
+
     public static GunIntroSmear Create(GameObject rig, AnimationClip clip)
     {
         var cog = Find(rig.transform, "COG"); var trigger = Find(rig.transform, "TRIGGER"); var gun = Find(rig.transform, "revolver");
@@ -41,10 +62,8 @@ public class GunIntroSmear : MonoBehaviour
         _pivot = cog.InverseTransformPoint(trigger.position);
 
         // 회전축: 가장 빨리 돈 순간의 축 (COG 기준). 각도는 그 축으로 돈 만큼만 셈
-        int n = Mathf.CeilToInt(clip.length * ClipFps * SubSteps) + 1;
-        var q = new Quaternion[n];
-        for (int i = 0; i < n; i++) { clip.SampleAnimation(rig, i / (ClipFps * SubSteps)); q[i] = (rig.transform.worldToLocalMatrix * cog.localToWorldMatrix).rotation; }   // 행렬로 재야 좌우로 뒤집힌 모델에서도 휘는 방향이 맞음
-        clip.SampleAnimation(rig, 0f);
+        var q = Turns(rig, clip, cog);
+        int n = q.Length;
         float best = 0f;
         for (int i = 1; i < n; i++)
         {
