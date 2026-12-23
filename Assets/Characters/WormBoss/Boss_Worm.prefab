@@ -49,7 +49,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 13e3242c1b58b94499595ff632afb93f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  bossName: "\uAC70\uB300 \uC9C0\uB801\uC774"
+  bossName: "\uB370\uC2A4\uC6DC"
   lockOffset: {x: 0, y: 1, z: 0}
   maxHealth: 500
   headRatio: 0.25
