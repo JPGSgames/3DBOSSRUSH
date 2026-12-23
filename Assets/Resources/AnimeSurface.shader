@@ -107,6 +107,15 @@ Shader "Stylized/AnimeSurface"
             float dither = frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715))));
             clip(keep - dither - 0.001);
         }
+
+        #include "SeeThroughCut.hlsl"
+        // 풍경 벽 · 기둥만 (바닥과 보스는 비우지 않음)
+        void ScenerySeeThrough(float3 positionWS, float2 pixel)
+        {
+        #if defined(_SCENERY)
+            SeeThroughCut(positionWS, pixel, _SceneryKind);
+        #endif
+        }
         ENDHLSL
 
         Pass
@@ -161,6 +170,7 @@ Shader "Stylized/AnimeSurface"
             half4 frag(Varyings input, bool front : SV_IsFrontFace) : SV_Target
             {
                 NearSeeThrough(input.positionWS, input.positionCS.xy);
+                ScenerySeeThrough(input.positionWS, input.positionCS.xy);
                 // 텍스처: 흐리게 읽은 밝기로 판마다의 밝기 차이만 남기고, 원래보다 확 어두운 곳은 줄눈 선으로
                 half3 sharp = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb;
                 half3 soft = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, input.uv, _TexBlur).rgb;
@@ -310,7 +320,52 @@ Shader "Stylized/AnimeSurface"
         }
 
         UsePass "Universal Render Pipeline/Lit/ShadowCaster"
-        UsePass "Universal Render Pipeline/Lit/DepthOnly"
-        UsePass "Universal Render Pipeline/Lit/DepthNormals"
+        // 깊이 · 법선: 비운 벽이 모서리 선과 구석 어둠으로 남지 않게 같은 자리를 비움
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On
+            ColorMask R
+
+            HLSLPROGRAM
+            #pragma vertex DepthVert
+            #pragma fragment frag
+            #pragma shader_feature_local_fragment _SCENERY
+            #include "AnimeSurfaceDepth.hlsl"
+
+            float frag(DepthVaryings input) : SV_Target
+            {
+                ScenerySeeThrough(input.positionWS, input.positionCS.xy);
+                return input.positionCS.z;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+            ZWrite On
+
+            HLSLPROGRAM
+            #pragma vertex DepthVert
+            #pragma fragment frag
+            #pragma shader_feature_local_fragment _SCENERY
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #include "AnimeSurfaceDepth.hlsl"
+
+            half4 frag(DepthVaryings input) : SV_Target
+            {
+                ScenerySeeThrough(input.positionWS, input.positionCS.xy);
+                float3 n = normalize(input.normalWS);
+            #if defined(_GBUFFER_NORMALS_OCT)
+                return half4(PackFloat2To888(saturate(PackNormalOctQuadEncode(n) * 0.5 + 0.5)), 0);
+            #else
+                return half4(n, 0);
+            #endif
+            }
+            ENDHLSL
+        }
     }
 }

@@ -111,14 +111,14 @@ public class PlayerOrbitCamera : MonoBehaviour
     public bool avoidObstacles = true;
     public float collisionRadius = 0.25f;
     public LayerMask obstacleMask = ~0;
-    [Tooltip("벽에 닿아도 카메라를 당기지 않고 벽 밖에 그대로 둠. 가리는 벽은 검게, 가려진 캐릭터는 하얗게 보임 (끄면 예전처럼 벽 앞으로 당겨짐)")]
+    [Tooltip("벽에 닿아도 카메라를 당기지 않고 벽 밖에 그대로 둠. 앞을 막는 벽은 SeeThroughView가 비워 주변 배경이 보임 (끄면 예전처럼 벽 앞으로 당겨짐)")]
     public bool seeThroughWalls = true;
     [Tooltip("이보다 위를 향한 면(바닥)에는 여전히 막힘 (법선 y)")]
     [Range(0f, 1f)] public float groundNormalY = 0.6f;
-    [Tooltip("보스 몸이 카메라에서 이 거리 안으로 들어오면 기둥 속에 들어갔을 때처럼 화면을 검게 덮고 캐릭터만 실루엣으로 그림 (OccludedSilhouette) (임시 값)")]
+    [Tooltip("보스 몸이 카메라에서 이 거리 안으로 들어오면 낀 것으로 보고 캐릭터 · 공격 범위를 보스 몸 위에 보여 줌 (SeeThroughView) (임시 값)")]
     public float bossClearance = 0.5f;
 
-    /// <summary>카메라가 보스 몸속에 들어갔거나 bossClearance 안으로 붙음 (OccludedSilhouette가 화면을 검게 덮고 캐릭터만 그림)</summary>
+    /// <summary>카메라가 보스 몸속에 들어갔거나 bossClearance 안으로 붙음 (SeeThroughView가 캐릭터 · 공격 범위를 그 위에 보여 줌)</summary>
     public bool InsideBoss { get; private set; }
     /// <summary>카메라가 바라보며 도는 중심 (캐릭터 상체 근처)</summary>
     public Vector3 Pivot => _pivot;
@@ -443,7 +443,7 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     /// <summary>
     /// 카메라 최종 위치가 보스 몸속이거나 바로 앞까지 붙었는지 (지렁이처럼 마디마다 충돌체가 있어도).
-    /// 다른 스크립트가 카메라를 옮겼으면(SniperSkill) 그 자리에서 다시 부름. 붙을 때보다 조금 더 떨어져야 풀려서 깜빡이지 않음. 보스를 숨기지 않고, OccludedSilhouette가 기둥 속처럼 처리함
+    /// 다른 스크립트가 카메라를 옮겼으면(SniperSkill) 그 자리에서 다시 부름. 붙을 때보다 조금 더 떨어져야 풀려서 깜빡이지 않음. 보스를 숨기지 않고, 가려진 것은 SeeThroughView가 보여 줌
     /// </summary>
     public void UpdateInsideBoss()
     {
@@ -485,7 +485,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         desired = InsideRing(desired);
         if (!avoidObstacles) return desired;
         Vector3 dir = Rotation * Vector3.back;
-        // 빔으로 카메라를 뒤로 뺀 동안은 벽 밖으로 나가면 화면이 검게 덮이므로 벽 앞에서 멈춤 (보스는 벽으로 치지 않음)
+        // 빔으로 카메라를 뒤로 뺀 동안은 벽 밖으로 나가지 않게 벽 앞에서 멈춤 (보스는 벽으로 치지 않음)
         if (_beam > 0f)
         {
             int walls = Physics.SphereCastNonAlloc(_pivot, collisionRadius, dir, _hits, desired, obstacleMask, QueryTriggerInteraction.Ignore);
@@ -509,7 +509,7 @@ public class PlayerOrbitCamera : MonoBehaviour
             return desired;
         }
 
-        // 벽은 뚫고 나가 그대로 두고(가려진 캐릭터는 OccludedSilhouette가 실루엣으로), 바닥에만 막혀 땅속으로 들어가지 않게 함
+        // 벽은 뚫고 나가 그대로 두고(가려진 캐릭터는 SeeThroughView가 보이게 함), 바닥에만 막혀 땅속으로 들어가지 않게 함
         int count = Physics.SphereCastNonAlloc(_pivot, collisionRadius, dir, _hits, desired, obstacleMask, QueryTriggerInteraction.Ignore);
         float nearest = desired;
         for (int i = 0; i < count; i++)

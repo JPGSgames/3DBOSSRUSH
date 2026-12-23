@@ -148,6 +148,7 @@ public class WormBurrow : MonoBehaviour
         renderer.sharedMaterial = _warnMaterial;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
+        SeeThroughScreen.MarkAttack(renderer);
 
         _mound.gameObject.SetActive(false);
         _warn.gameObject.SetActive(false);
