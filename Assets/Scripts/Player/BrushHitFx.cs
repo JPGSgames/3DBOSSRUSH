@@ -109,11 +109,14 @@ public class BrushHitFx : MonoBehaviour
         _lightMaterial = Make(shader, 3099, BlendMode.DstColor, BlendMode.SrcColor, CompareFunction.Always);
         _lightMaterial.SetFloat("_Light", 1f);
         _paintMaterial = Make(shader, 3100, BlendMode.One, BlendMode.OneMinusSrcAlpha, CompareFunction.LessEqual); // 먼지보다 앞에
+        _paintMaterial.SetFloat("_SrcA", (float)BlendMode.One);   // 덮은 정도를 알파에 남김 (처치 실루엣이 먹으로 칠할 때 씀)
+        _paintMaterial.SetFloat("_DstA", (float)BlendMode.OneMinusSrcAlpha);
         gameObject.AddComponent<MeshFilter>().sharedMesh = _mesh;
         _renderer = gameObject.AddComponent<MeshRenderer>();
         _renderer.sharedMaterials = new[] { _lightMaterial, _paintMaterial };
         _renderer.shadowCastingMode = ShadowCastingMode.Off;
         _renderer.receiveShadows = false;
+        KillSilhouetteScreen.Keep(_renderer);
     }
 
     Material Make(Shader shader, int queue, BlendMode src, BlendMode dst, CompareFunction depth)

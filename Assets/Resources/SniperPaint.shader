@@ -290,6 +290,7 @@ Shader "Hidden/C/SniperPaint"
             float4 _SpGas;        // xy: 총구가 향하는 화면 방향, z: 크기, w: 세기
             float4 _SpHitFire;    // x: 세기, y: 크기, z: 흐름
             float _SpGasSeed, _SpExpo;
+            float _SpInk;         // 1: 색 대신 고리 · 불꽃 · 불티가 덮은 정도만 냄 (처치 실루엣이 먹으로 칠하는 데 씀)
 
             #define TEX(t, uv) SAMPLE_TEXTURE2D_X_LOD(t, sampler_LinearClamp, uv, 0)
 
@@ -430,6 +431,7 @@ Shader "Hidden/C/SniperPaint"
                         hdr += 0.2 * (_SpL1 * 0.0011 * Scatter(rd, dist, L1) + _SpL2 * 0.00042 * Scatter(rd, dist, L2));
                     }
 
+                    float stroke = smoothstep(0.10, 0.24, ring.z - 0.22 * (1 - brush));
                     float4 puffs = Soft(_SpPuffTex, uv);
                     Paint(col, puffs.xy, brush);
                     Paint(col, Soft(_SpFloorTex, uv).xy, brush);
@@ -459,21 +461,23 @@ Shader "Hidden/C/SniperPaint"
 
                     // 고리: 안쪽은 보랏빛 그늘, 선은 마른 붓
                     col = lerp(col, col * float3(0.60, 0.45, 0.70), saturate(ring.w * 1.6) * step(0.5, brush + ring.w * 0.4) * 0.8);
-                    col = lerp(col, float3(0.66, 0.46, 0.42), smoothstep(0.10, 0.24, ring.z - 0.22 * (1 - brush)) * 0.62);
+                    col = lerp(col, float3(0.66, 0.46, 0.42), stroke * 0.62);
 
                     hdr += fire * 0.05 + (TEX(_SpBlur1, uv).rgb * 0.55 + TEX(_SpBlur2, uv).rgb * 0.95) * 0.28;
                     col = 1 - (1 - saturate(col)) * exp(-hdr);
 
                     // 불꽃: 진홍 · 주황 · 크림을 겹쳐 바르고 바깥은 마른 붓처럼 끊김
-                    float v = 1 - exp(-Lum(fire) * 0.62);
+                    float v = 1 - exp(-Lum(fire) * 0.62), burn = 0;
                     [branch] if (v > 0.01)
                     {
                         float near = _SpHitFire.x > 0.001 ? smoothstep(0.75, 1.5, length(qm) / max(length(qh), 1e-3) * 1.2) : 0;
                         float b = lerp(near < 1 ? BrushOut(qm, 17) : 0, near > 0 ? BrushOut(qh, 3) : 0, near);
                         float q = Tone(v * 0.97, 3, b * 1.25 - 0.12, 0.09);
-                        col = lerp(col, Fire(q), smoothstep(0.03, 0.30, q) * lerp(0.72, 1.0, q));
+                        burn = smoothstep(0.03, 0.30, q);
+                        col = lerp(col, Fire(q), burn * lerp(0.72, 1.0, q));
                     }
                     float4 dab = TEX(_SpDabTex, uv);
+                    if (_SpInk > 0.5) return max(max(stroke, burn), max(saturate(dab.a), smoothstep(0.10, 0.35, Lum(TEX(_SpGlowTex, uv).rgb))));
                     col = col * (1 - saturate(dab.a)) + dab.rgb;
                 }
                 #else

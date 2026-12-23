@@ -99,7 +99,7 @@ public class DamagePopup : MonoBehaviour
         if (Event.current.type != EventType.Repaint || _popups.Count == 0) return;
         float now = Time.unscaledTime;
         _popups.RemoveAll(p => now - p.born > p.Life || (p.follow == null && p.Mine));
-        if (GameMenu.IsOpen || BeamCutscene.Playing) return;
+        if (GameMenu.IsOpen || BeamCutscene.Playing || KillSilhouette.Playing) return;
         var cam = Camera.main;
         if (cam == null) return;
 

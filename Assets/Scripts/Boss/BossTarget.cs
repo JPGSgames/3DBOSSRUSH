@@ -77,6 +77,10 @@ public class BossTarget : MonoBehaviour
     [System.NonSerialized] public float stunLeft;
     /// <summary>체력바를 카드 막대 대신 지렁이 몸통 그림(WormBar)으로 그림 (WormBoss가 켬)</summary>
     [System.NonSerialized] public bool wormBar;
+    /// <summary>이 보스와 싸우는 동안 나는 곡의 이름 (MusicPlayer). 비어 있으면 음악 없음. 보스 스크립트가 정함</summary>
+    [System.NonSerialized] public string music;
+    /// <summary>그 곡의 한 마디 길이 (초)</summary>
+    [System.NonSerialized] public float musicBar;
     float _blockedAt = -100f;   // 체력 피해 없이 막힌 마지막 시각
 
     /// <summary>피해를 받음 (공격이 날아간 수평 방향)</summary>
@@ -87,6 +91,8 @@ public class BossTarget : MonoBehaviour
     public event System.Action<float> StruckShare;
     /// <summary>저장 불러오기 / 새 게임으로 체력이 바뀜</summary>
     public event System.Action Restored;
+    /// <summary>헤드샷을 맞음 (지렁이 2페이즈의 똬리를 푸는 데 씀)</summary>
+    public event System.Action HeadShot;
 
     public Vector3 LockPoint => _scripted ? _lockPoint : transform.position + lockOffset;
     // 카메라가 락온 구도를 잡을 때 쓰는 크기. 맞아서 젖혀져도 흔들리지 않게 원래 자세 기준
@@ -96,6 +102,8 @@ public class BossTarget : MonoBehaviour
     public int DamageTaken { get; private set; }
     public int Health => Mathf.Max(0, maxHealth - DamageTaken);
     public bool IsDead => DamageTaken >= maxHealth;
+    /// <summary>체력이 얼마 남지 않음 (체력바가 뛰고 전투 곡이 다급해짐)</summary>
+    public bool InDanger => !IsDead && Health <= maxHealth * DangerShare;
 
     const float FallTime = 0.6f;
     const float DangerShare = 0.3f; // 체력이 이 비율 이하이면 막대가 뜀
@@ -216,6 +224,7 @@ public class BossTarget : MonoBehaviour
     public bool TakeHit(int damage, Vector3 hitDirection, Collider part = null, bool head = false, float stunShare = -1f)
     {
         if (IsDead) return false;
+        if (head) HeadShot?.Invoke();
         // 기절 게이지에는 헤드샷이 더 많이 쌓임 (체력 피해 배율과 따로)
         // 경직 게이지: 헤드샷은 더 많이, 몸샷은 난이도 배율(매우 어려움 0.8배)
         if (stunShare >= 0f) StruckShare?.Invoke(stunShare);
@@ -411,7 +420,7 @@ public class BossTarget : MonoBehaviour
     /// <summary>화면 위쪽 가운데의 보스 체력바. 보스는 한 번에 하나라 자리를 나누지 않음</summary>
     void OnGUI()
     {
-        if ((GameMenu.IsOpen && !BossEntrance.IsPlaying) || BeamCutscene.Playing) return;
+        if ((GameMenu.IsOpen && !BossEntrance.IsPlaying) || BeamCutscene.Playing || KillSilhouette.Playing) return;
         float alpha = _barFade * Mathf.Clamp01(barReveal * 3f);
         if (alpha <= 0f) return;
 

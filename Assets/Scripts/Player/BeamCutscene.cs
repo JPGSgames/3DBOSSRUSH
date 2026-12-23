@@ -557,7 +557,7 @@ public class BeamCutscene : MonoBehaviour
 
     void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || _flash <= 0f) return;
+        if (Event.current.type != EventType.Repaint || _flash <= 0f || KillSilhouette.Playing) return;
         GUI.depth = -40;
         if (_white == null)
         {

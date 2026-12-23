@@ -60,12 +60,12 @@ class Shaken:
         soft = lambda a, m: m * math.tanh(D(a) / m) * out
         p, q, y = soft(r["pitch"], 24), soft(r["roll"], 20), soft(r["yaw"], 26); hp, hq = soft(r["hp"], 20), soft(r["hr"], 16)
         v = dict(HOLD, free=True, fL=(0.09, 0.1, 0.1), fR=(-0.07, 0.1, 0.1), aL=(0, 0), aR=(0, 0), gR=(0, 0.3, 0)); v.update(STAND)
-        a = .0022 * unit((t - .25) / 1.2) * (1 if t < 1.8 else math.exp(-(t - 1.8) * 1.8)); n = math.sin(t * 83) * .6 + math.sin(t * 121 + 1) * .4   # 발밑에서 올라오는 잔떨림
+        a = .0016 * sum(math.exp(-(t - j[0]) * 7) for j in quake_sim.JOLTS if j[0] <= t); n = math.sin(t * 83) * .6 + math.sin(t * 121 + 1) * .4   # 충격 뒤에 발밑에서 올라왔다가 금방 멎는 잔떨림
         h = Vector(STAND["hips"]) + Vector(r["hips"]) + Vector((a * .4 * n, 0, a * n - self.drop[f])); v["hips"] = tuple(h)
         v["hr"] = (y * .6, q * .40, p * .30); v["s1"] = (2 + p * .38, q * .32, y * .22); v["s2"] = (2 + p * .32, q * .28, y * .18)
         look = -6 - 8 * unit((t - 1.85) / .3) * out        # 솟은 뒤에는 보스를 올려다봄
         v["nk"] = (hp * .4, 0); v["hd"] = (look + hp * .6, -y * .6, hq); v["ck"] = (-12 + 18 * unit((t - .4) / .3) * unit((3.9 - t) / .5) + 16 * unit((t - 1.7) / .15) * unit((2.6 - t) / .3), 0); v["gL"] = (0, .25 - .2 * min(1, al * 1.4), 0)
-        R = Q(Z, y) @ Quaternion((1, 0, 0), math.radians(p)) @ Quaternion((0, 1, 0), math.radians(q)); w = sm(al / .3) * out
+        R = Q(Z, y) @ Quaternion((1, 0, 0), math.radians(p)) @ Quaternion((0, 1, 0), math.radians(q)); w = sm(al / .5) * out
         for s in SIDES:
             sg = 1 if s == "L" else -1; up, fw = r["arm"][s]; up = max(.08, min(1.35, up)); fw = max(-.5, min(1.0 if s == "L" else .12, fw))
             d = Vector((sg * math.sin(up), -math.sin(fw) * math.cos(up * .7), -math.cos(up) * math.cos(fw))).normalized()
@@ -78,7 +78,7 @@ class Shaken:
         s = snap()
         for n_ in s:
             if n_.endswith(".R") and (n_.startswith("f_") or n_.startswith("thumb")): s[n_] = IDLE[n_]
-        s = mix(s, IDLE, max(1 - sm(t / .3), sm((t - (LENGTH - .5)) / .45))); restore(s)
+        s = mix(s, IDLE, max(0.0, sm((t - (LENGTH - .5)) / .45))); restore(s)
         return s
 REST_LEG = {s: head("tight." + s) for s in SIDES}; LEG = {s: (head("leg." + s) - head("tight." + s)).length + (head("foot." + s) - head("leg." + s)).length for s in SIDES}
 def quake_look():

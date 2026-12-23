@@ -72,6 +72,7 @@ public class InkShotFx : MonoBehaviour
         _renderer.sharedMaterial = _material;
         _renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         _renderer.receiveShadows = false;
+        KillSilhouetteScreen.Keep(_renderer);
     }
 
     void OnDestroy()

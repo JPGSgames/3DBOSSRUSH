@@ -74,6 +74,13 @@ public class BossStatus : MonoBehaviour
         }
     }
 
+    /// <summary>seconds 동안 경직 (저격 명중). 이미 더 길게 굳어 있으면 그대로</summary>
+    public void Stagger(float seconds)
+    {
+        if (_target == null || _target.IsDead) return;
+        _stunUntil = Mathf.Max(_stunUntil, Time.time + seconds);
+    }
+
     void Clear()
     {
         _slowUntil = _burnUntil = _bleedUntil = _stunUntil = 0f;
