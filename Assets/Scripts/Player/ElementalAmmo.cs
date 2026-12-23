@@ -87,7 +87,7 @@ public class ElementalAmmo : MonoBehaviour
     // T로 켜면 밝아지며 맨 왼쪽 카드가 올라오고, 꺼져 있으면 어두움. 받은 직후 몇 초는 누를 키(T)가 커졌다 작아졌다 함
     void OnGUI()
     {
-        if (_queue.Count == 0 || GameMenu.IsOpen || BeamCutscene.Playing || Event.current.type != EventType.Repaint) return;
+        if (_queue.Count == 0 || GameMenu.IsOpen || BeamCutscene.Playing || KillSilhouette.Playing || Event.current.type != EventType.Repaint) return;
         float scale = Screen.height / 720f, step = 46f * scale;
         int n = _queue.Count;
         float right = Screen.width - 66f * scale, y = Screen.height - 176f * scale;

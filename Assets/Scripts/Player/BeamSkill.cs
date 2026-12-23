@@ -1107,6 +1107,8 @@ public class BeamSkill : MonoBehaviour
         BuildImpactFrame();
         BuildBlast(beamShader, chargeMesh, sphereRadius);
         BuildFiringFx();
+        KillSilhouetteScreen.Keep(_root);
+        KillSilhouetteScreen.Keep(_blastRoot);
         BuildAimGuide(particleShader);
 
         _root.gameObject.SetActive(false);

@@ -9,6 +9,8 @@ Shader "Hidden/C/BrushHit"
         _Light ("Light", Float) = 0
         _Src ("Src", Float) = 1
         _Dst ("Dst", Float) = 10
+        _SrcA ("Src Alpha", Float) = 0
+        _DstA ("Dst Alpha", Float) = 1
         _ZTest ("ZTest", Float) = 4
     }
     SubShader
@@ -17,7 +19,7 @@ Shader "Hidden/C/BrushHit"
         Pass
         {
             Name "BrushHit"
-            Blend [_Src] [_Dst], Zero One
+            Blend [_Src] [_Dst], [_SrcA] [_DstA]
             Cull Off ZWrite Off ZTest [_ZTest]
 
             HLSLPROGRAM
@@ -28,7 +30,7 @@ Shader "Hidden/C/BrushHit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
-            float _Light, _Src, _Dst, _ZTest;
+            float _Light, _Src, _Dst, _SrcA, _DstA, _ZTest;
             float4 _BhPalette[36];   // 색 묶음마다 4색: 어두운 끝 → 본색 → 밝은 색 → 가운데
 
             // 불꽃: a = 종이 위 자리(반지름 1) · 지난 시간 · 씨앗, b = 튀는 방향 · 한쪽으로 쏠린 정도 · 색 묶음

@@ -511,6 +511,7 @@ public class EyeCardThrow : MonoBehaviour
         var r = go.AddComponent<MeshRenderer>();
         r.sharedMaterial = material;
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        KillSilhouetteScreen.Keep(r);
         return go;
     }
 
@@ -533,7 +534,7 @@ public class EyeCardThrow : MonoBehaviour
 
     void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || !_near || Active || GameMenu.IsOpen || BeamCutscene.Playing) return;
+        if (Event.current.type != EventType.Repaint || !_near || Active || GameMenu.IsOpen || BeamCutscene.Playing || KillSilhouette.Playing) return;
         var view = Camera.main;
         if (!view) return;
         Vector3 at = view.WorldToScreenPoint(_near.EyeSurface(_near.MouthForward));

@@ -134,6 +134,9 @@ public class WormBoss : MonoBehaviour
 
     public BossTarget Target { get; private set; }
     public Vector3 HeadPosition => _points[0];
+    /// <summary>등뼈 마디의 수와 자리 (0 = 머리)</summary>
+    public int JointCount => _count;
+    public Vector3 JointAt(int index) => _points[index];
     /// <summary>머리 충돌체</summary>
     public Collider HeadCollider => _colliders[0];
 
@@ -814,6 +817,7 @@ public class WormBoss : MonoBehaviour
         _fallClock = 0f;
         if (!Target.IsDead) return;
         CameraEffects.Current?.BossDeath(); // 죽은 보스는 더 맞지 않으므로 한 번만 불림
+        KillSilhouette.Play(this, _player);
         Hush();
         Voice("Boss_Death");
     }
@@ -871,6 +875,7 @@ public class WormBoss : MonoBehaviour
         stunRise = 0f;
         _recoil = _recoilVelocity = 0f;
         Sfx.Stop("Boss_Death");
+        KillSilhouette.Stop();
         Hush(); // 지르던 소리가 다시 시작한 뒤까지 이어지지 않게
         _fallClock = Target.IsDead ? fallTime : 0f;
         _fall = Target.IsDead ? 1f : 0f;

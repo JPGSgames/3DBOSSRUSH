@@ -65,7 +65,7 @@ public class TimeStop : MonoBehaviour
     // 정지 중: 화면이 살짝 푸르스름해지고 남은 시간 막대가 뜸
     void OnGUI()
     {
-        if (!Active || GameMenu.IsOpen) return;
+        if (!Active || GameMenu.IsOpen || KillSilhouette.Playing) return;
         float scale = Screen.height / 720f;
         var old = GUI.color;
         GUI.color = new Color(0.55f, 0.75f, 1f, 0.12f);

@@ -129,7 +129,7 @@ public class QSkillReveal : MonoBehaviour
     void OnGUI()
     {
         GUI.depth = -5;
-        if (Event.current.type != EventType.Repaint || GameMenu.IsOpen) return;
+        if (Event.current.type != EventType.Repaint || GameMenu.IsOpen || KillSilhouette.Playing) return;
         if (_active && _canvas != null && _canvas.Ready) _canvas.Present();
     }
 
