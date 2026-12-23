@@ -74,14 +74,21 @@ public class ManaGainFx : MonoBehaviour
     {
         var camera = Camera.main;
         if (!camera) return false;
-        if (!_instance)
-        {
-            var shader = Resources.Load<Shader>(ShaderPath);
-            if (!shader) { Debug.LogWarning("[ManaGainFx] Resources/ManaPaint 셰이더가 없어 마나 이펙트를 건너뜁니다."); return false; }
-            _instance = new GameObject("ManaGainFx").AddComponent<ManaGainFx>();
-            _instance.Build(shader);
-        }
+        if (!Ready()) return false;
         _instance.Begin(camera, vitals, point, headshot, mana);
+        return true;
+    }
+
+    /// <summary>로딩 화면 동안 미리 만들어 둠. 싸우다 처음 쓸 때 만들면 화면이 멈칫함</summary>
+    public static void Warm() => Ready();
+
+    static bool Ready()
+    {
+        if (_instance) return true;
+        var shader = Resources.Load<Shader>(ShaderPath);
+        if (!shader) { Debug.LogWarning("[ManaGainFx] Resources/ManaPaint 셰이더가 없어 마나 이펙트를 건너뜁니다."); return false; }
+        _instance = new GameObject("ManaGainFx").AddComponent<ManaGainFx>();
+        _instance.Build(shader);
         return true;
     }
 

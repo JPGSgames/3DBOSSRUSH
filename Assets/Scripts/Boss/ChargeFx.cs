@@ -45,6 +45,9 @@ public class ChargeFx : MonoBehaviour
 
     static ChargeFx Current => _current ? _current : _current = new GameObject("ChargeFx").AddComponent<ChargeFx>();
 
+    /// <summary>로딩 화면 동안 미리 만들어 둠. 싸우다 처음 쓸 때 만들면 화면이 멈칫함</summary>
+    public static void Warm() => _ = Current;
+
     // ───────────────────────── 부르는 곳 ─────────────────────────
 
     /// <summary>튀어나가는 순간. 그 뒤로는 머리가 땅에 파고들 때까지 스스로 따라감</summary>

@@ -87,16 +87,23 @@ public class Sfx : MonoBehaviour
         if (_clips.Count == 0) Debug.LogWarning("[Sfx] Resources/" + Folder + "에 효과음이 없습니다.", this);
     }
 
+    /// <summary>소리 자료를 푼 만큼 (0~1). 로딩 화면이 1이 될 때까지 기다림</summary>
+    public static float LoadedShare => _current ? _current._loaded : 1f;
+    float _loaded;
+
     // 소리 자료를 로딩 화면 동안 조금씩 풀어 둠. 안 그러면 처음 나는 순간에 풀어서 전투 중에 끊길 수 있음
     IEnumerator Start()
     {
-        int n = 0;
+        int n = 0, all = 0;
+        foreach (var takes in _clips.Values) all += takes.Count;
         foreach (var takes in _clips.Values)
             foreach (var clip in takes)
             {
                 clip.LoadAudioData();
-                if (++n % 3 == 0) yield return null;
+                _loaded = ++n / (float)all;
+                if (n % 3 == 0) yield return null;
             }
+        _loaded = 1f;
     }
 
     // ───────────────────────── 부르는 쪽 ─────────────────────────

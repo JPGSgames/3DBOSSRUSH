@@ -79,15 +79,22 @@ public class BrushHitFx : MonoBehaviour
     public static void Burst(Vector3 point, Vector3 away, float size, Transform on) =>
         Add(new Fx { at = point, away = away, on = on, all = true, size = size, palette = Gold, dabs = 34, light = 1.6f, burn = 0f });
 
+    /// <summary>로딩 화면 동안 미리 만들어 둠. 싸우다 처음 쓸 때 만들면 화면이 멈칫함</summary>
+    public static void Warm() => Ready();
+
+    static bool Ready()
+    {
+        if (_instance) return true;
+        var shader = Resources.Load<Shader>("BrushHit");
+        if (!shader) { Debug.LogWarning("[BrushHitFx] Resources/BrushHit 셰이더가 없어 명중 이펙트를 건너뜁니다."); return false; }
+        _instance = new GameObject("BrushHitFx").AddComponent<BrushHitFx>();
+        _instance.Build(shader);
+        return true;
+    }
+
     static void Add(Fx fx)
     {
-        if (!_instance)
-        {
-            var shader = Resources.Load<Shader>("BrushHit");
-            if (!shader) { Debug.LogWarning("[BrushHitFx] Resources/BrushHit 셰이더가 없어 명중 이펙트를 건너뜁니다."); return; }
-            _instance = new GameObject("BrushHitFx").AddComponent<BrushHitFx>();
-            _instance.Build(shader);
-        }
+        if (!Ready()) return;
         if (fx.on) fx.local = fx.on.InverseTransformPoint(fx.at);
         fx.seed = ++_seed;
         _instance._live.Add(fx);
