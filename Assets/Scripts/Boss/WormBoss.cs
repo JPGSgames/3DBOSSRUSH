@@ -850,7 +850,7 @@ public class WormBoss : MonoBehaviour
     }
 
     /// <summary>
-    /// 저격에 맞아 크게 꺾임: 확 젖혀졌다가 출렁이며 돌아옴. 보이는 반응일 뿐 패턴 · 이동 · 기절 게이지는 그대로.
+    /// 저격에 맞아 크게 꺾임: 확 젖혀졌다가 출렁이며 돌아옴. 여기는 보이는 반응만 (2초 경직은 SniperSkill이 BossStatus로 검).
     /// delay: 쏜 순간의 멈춤이 풀릴 때까지 (실제 초)
     /// </summary>
     public void SniperHit(Vector3 direction, float delay)

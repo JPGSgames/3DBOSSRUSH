@@ -58,6 +58,8 @@ public class SniperSkill : MonoBehaviour
     [Header("격발 (임시 값)")]
     [Tooltip("일반 탄 피해(PlayerGun.damage)의 배수")]
     public float damageScale = 4f;
+    [Tooltip("저격이 보스에 맞으면 굳는 시간 (초, 임시 값)")]
+    public float bossStagger = 2f;
     public float reach = 200f;
     [Tooltip("쏜 뒤 저격총을 들고 있는 시간 (실제 초), 그다음 접힘")]
     public float holdAfterShot = 0.75f;
@@ -693,6 +695,8 @@ public class SniperSkill : MonoBehaviour
         {
             var worm = info.collider.GetComponentInParent<WormBoss>();
             if (worm) worm.SniperHit(dir, _releaseAt - _shotAt);
+            var boss = info.collider.GetComponentInParent<BossTarget>();
+            if (boss) BossStatus.Of(boss).Stagger(bossStagger + (_releaseAt - _shotAt));   // 쏜 순간의 멈춤만큼 더함
         }
         if (_orbit)
         {
