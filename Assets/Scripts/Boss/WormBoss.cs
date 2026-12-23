@@ -243,6 +243,15 @@ public class WormBoss : MonoBehaviour
 
     // 난이도에 따라 몸 크기가 바뀜: 처음 값을 기억해 두고 거기에 배율을 곱함
     WormChase _chase;
+    /// <summary>머리와 눈이 보는 자리: 지렁이가 노리는 곳 (시간 정지 직후에는 정지 전의 자리)</summary>
+    Vector3 LookAt
+    {
+        get
+        {
+            Vector3 target = PhantomDecoy.FocusOr(_player.position);
+            return _chase || TryGetComponent(out _chase) ? _chase.AimAt(target) : target;
+        }
+    }
     float _baseScale;
     Vector3 _model0;
     float _body0, _eye0, _stand0;
@@ -1115,7 +1124,7 @@ public class WormBoss : MonoBehaviour
                 if (act != null) frame = act.Aim(frame, _points[0], up);
                 if (_eyeJolt != 0f) frame = Quaternion.AngleAxis(-_eyeJolt, frame * Vector3.right) * frame;
                 if (stare > 0f && _player && !Target.IsDead)
-                    frame = Quaternion.RotateTowards(frame, Quaternion.LookRotation(PhantomDecoy.FocusOr(_player.position) + Vector3.up - _points[0], up), 40f * stare);
+                    frame = Quaternion.RotateTowards(frame, Quaternion.LookRotation(LookAt + Vector3.up - _points[0], up), 40f * stare);
                 if (Path != null && Mathf.Abs(_struck) > 0.001f)   // 머리도 맞은 쪽으로 젖혀짐
                     frame = Quaternion.AngleAxis(sniperBend * 0.7f * _struck * Mathf.Clamp01((_points[0].y - Ground) / 2f), Vector3.Cross(Vector3.up, _struckTo)) * frame;
                 _headFrame = frame;
@@ -1274,7 +1283,7 @@ public class WormBoss : MonoBehaviour
         Quaternion look = head;
         if (_player && !Target.IsDead)
             look = Quaternion.RotateTowards(head,
-                Quaternion.LookRotation(PhantomDecoy.FocusOr(_player.position) + Vector3.up - _eye.position, head * Vector3.up), 16f);
+                Quaternion.LookRotation(LookAt + Vector3.up - _eye.position, head * Vector3.up), 16f);
         if (Stunned)
         {
             // 기절: 눈알이 빙글빙글 돎. 카드가 날아오면 멎고, 맞은 직후에는 떪

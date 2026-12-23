@@ -27,6 +27,10 @@ public partial class WormChase : MonoBehaviour
     [Header("Speed (m/s)")]
     public float underSpeed = 26f;
     public float leapSpeed = 13f;
+    [Tooltip("뛰어넘는 길이 이보다 길면 공중에 떠 있는 구간을 빠르게 (m, 임시 값). 솟을 때와 파고들 때 속도는 그대로")]
+    [System.NonSerialized] public float leapFarLength = 26f;
+    [Tooltip("먼 뛰어넘기의 공중 구간을 빠르게 하는 최대 배수 (1 = 끔, 임시 값)")]
+    [System.NonSerialized] public float leapFarBoost = 2.8f;
     public float crawlSpeed = 10f;
     public float acceleration = 25f;
 
@@ -205,7 +209,31 @@ public partial class WormChase : MonoBehaviour
     WormBurrow _burrow;
     Transform _player;
     /// <summary>보스가 노리는 자리: 환영 분신이 있으면 분신, 없으면 플레이어</summary>
-    Vector3 Focus => PhantomDecoy.FocusOr(_player.position);
+    /// <summary>지렁이가 노리는 자리. 시간 정지 중과 풀린 직후에는 정지 전의 자리</summary>
+    Vector3 Focus => AimAt(PhantomDecoy.FocusOr(_player.position));
+    /// <summary>시간 정지로 조준이 끊겼으면 붙잡아 둔 자리, 아니면 target</summary>
+    public Vector3 AimAt(Vector3 target) => _aimLocked ? _aimLockAt : target;
+
+    [Tooltip("시간 정지가 풀린 뒤 플레이어를 다시 노리기까지 (초, 임시 값)")]
+    [System.NonSerialized] public float timeStopBlind = 2f;
+    bool _aimLocked;
+    Vector3 _aimLockAt;
+    float _aimLockUntil;
+
+    // 시간을 멈추면 그때 자리를 붙잡아 두고, 풀린 뒤 timeStopBlind초 동안(뱉던 염산은 끝까지) 그 자리를 노림
+    void UpdateAimLock()
+    {
+        if (TimeStop.Active)
+        {
+            if (!_aimLocked) { _aimLockAt = Focus; _aimLocked = true; }
+            _aimLockUntil = Time.time + timeStopBlind;
+        }
+        else if (_aimLocked && Time.time >= _aimLockUntil && _act != Act.Spit)
+        {
+            _aimLocked = false;
+            _focusTrail.Clear();   // 붙잡았던 자리에서 튄 것을 달린 속도로 잘못 재지 않게
+        }
+    }
     float _waited, _speed, _legSpeed, _dustTime;
     bool _under;
     Act _act;
@@ -269,12 +297,14 @@ public partial class WormChase : MonoBehaviour
         _speed = 0f;
         _crossings.Clear();
         ResetPhase2();
+        _aimLocked = false;
         if (_boss) { _boss.keepStun = false; _boss.roar = 0f; }
     }
 
     // WormBoss.LateUpdate가 몸을 놓기 전에 머리를 움직임
     void Update()
     {
+        if (_player) UpdateAimLock();
         float dt = Time.deltaTime * _boss.Target.SpeedScale * TimeStop.WorldScale * Difficulty.BossSpeed;   // 난이도: 쉬움은 느리게, 어려움은 빠르게   // 둔화면 느리게, 경직이면 멈춤
         if (!_player || dt <= 0f || GameMenu.IsOpen || _boss.Target.IsDead) return;
         RecordFocus();
@@ -312,6 +342,9 @@ public partial class WormChase : MonoBehaviour
         if (!_boss.StunFull) _surfacing = false;
         else if (!_surfacing && (_act == Act.Roam || _act == Act.ToCharge || _act == Act.ToQuake)
                  && _boss.HeadPosition.y <= transform.position.y + _boss.bodyRadius) SurfaceForStun();
+        // 체력이 절반 아래인데 아직 땅속에서 다음 공격을 하러 가는 중이면: 그 공격은 버리고 2페이즈로
+        if (EnragePending && !_boss.StunFull && (_act == Act.ToCharge || _act == Act.ToQuake)
+            && _boss.HeadPosition.y < transform.position.y - 1f) StartEnrageBurrow();
         if (_act == Act.Rear) RearUp(dt);
         else if (_act == Act.Windup) Windup(dt);
         else if (_act == Act.Feint) Feint(dt);
@@ -376,6 +409,8 @@ public partial class WormChase : MonoBehaviour
         _leapGain = 1f;
         float from = _boss.headAt + MouthLength, to = _boss.Path.End;
         _leapTop = TopOf(from, to);
+        _leapFrom = from;
+        _leapBoost = Mathf.Clamp((to - from) / leapFarLength, 1f, leapFarBoost);
         const float Step = 0.5f;
         float spent = 0f, length = 0f;
         for (float at = from; at < to; at += Step)
@@ -405,7 +440,15 @@ public partial class WormChase : MonoBehaviour
         return Mathf.Sqrt(Mathf.Lerp(leapFast * leapFast, leapSlowest * leapSlowest, high));
     }
 
-    float LeapSpeed(float at) => _legSpeed * _leapGain * LeapShape(at);
+    float _leapBoost = 1f, _leapFrom;   // 먼 뛰어넘기에서 가운데 구간에 곱하는 배수, 뛰기 시작한 곳
+    const float LeapEdge = 10f;
+
+    float LeapSpeed(float at)
+    {
+        // 솟을 때와 파고들 때(양 끝 LeapEdge m)는 그대로, 그 사이를 빠르게
+        float middle = Mathf.Clamp01(Mathf.Min(at - _leapFrom, _boss.Path.End - at) / LeapEdge);
+        return _legSpeed * _leapGain * LeapShape(at) * Mathf.Lerp(1f, _leapBoost, middle);
+    }
 
     /// <summary>몸에 무게를 얼마나 실을지: 뛰어넘고 파고들 때는 쏠림 · 출렁임, 솟아 노려볼 때는 버티기. 기어가기 · 돌진은 예전 그대로</summary>
     void FeelWeight()
@@ -453,8 +496,8 @@ public partial class WormChase : MonoBehaviour
         _leaping = false;
         if (_under && EnragePending && !_boss.StunFull)
         {
-            _act = Act.ToQuake;   // 맵 한가운데로 가서 소리를 지르며 2페이즈 시작
-            Marker = Ground(_homePos);
+            StartEnrageBurrow();
+            return;
         }
         else if (_under && _phase2 && _rested >= patternRest && !_boss.StunFull)
         {
@@ -796,6 +839,7 @@ public partial class WormChase : MonoBehaviour
             _quakeRoar = true;
             _boss.Voice("Boss_RoarLong");
         }
+        if (_enraging && _quakeRoar) Refill(dt);
         _boss.roar = Mathf.InverseLerp(roarStart, roarStart + 0.18f, t) * (1f - Mathf.InverseLerp(roarEnd - 0.35f, roarEnd, t));
         // 소리지르는 동안 입 앞에 퍼지는 붓 자국
         _ripple -= dt;

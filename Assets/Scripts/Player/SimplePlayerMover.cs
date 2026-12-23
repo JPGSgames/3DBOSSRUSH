@@ -228,6 +228,7 @@ public class SimplePlayerMover : MonoBehaviour
             return;
         }
         _knockDone = 0f;
+        _knockLifted = false;
 
         // 그래플링훅에 끌려가는 동안: 일반 이동은 멈추고 GrapplingHook이 직접 움직임
         if (grappling)
@@ -365,6 +366,7 @@ public class SimplePlayerMover : MonoBehaviour
     const float KnockTurnSpeed = 1440f;       // 맞은 쪽을 보고 도는 속도 (도/초)
 
     float _knockDone; // 지금까지 날아간 거리 (m)
+    bool _knockLifted;
 
     static float KnockTravel(float seconds)
     {
@@ -386,10 +388,15 @@ public class SimplePlayerMover : MonoBehaviour
             Quaternion.LookRotation(-away, Vector3.up), KnockTurnSpeed * Time.deltaTime);
         _moveDir = transform.forward;
 
-        float travel = KnockTravel(_vitals.KnockClock);
+        float travel = KnockTravel(_vitals.KnockClock) * _vitals.KnockScale;
         Vector3 move = away * Mathf.Max(0f, travel - _knockDone);
         _knockDone = travel;
 
+        if (!_knockLifted)
+        {
+            _knockLifted = true;
+            if (_vitals.KnockLift > 0f) _verticalVelocity = _vitals.KnockLift;
+        }
         if (_cc.isGrounded && _verticalVelocity <= 0f)
         {
             _groundedAt = Time.time;

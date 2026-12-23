@@ -19,6 +19,14 @@ public class PlayerVitals : MonoBehaviour
     [Tooltip("날아갔다가 일어선 뒤 피해를 받지 않는 시간 (초)")]
     public float knockSafeAfter = 1f;
 
+    [Header("마지막 일격에 날아감 (임시 값)")]
+    [Tooltip("큰 공격에 쓰러질 때 날아가는 거리의 배수 (1 = 살아남았을 때의 넉백, 약 3.4m)")]
+    public float deathBlowHeavy = 2.2f;
+    [Tooltip("작은 공격(염산 · 충격파 · 스침)에 쓰러질 때의 배수")]
+    public float deathBlowLight = 1.3f;
+    [Tooltip("쓰러지며 떠오르는 속도 (m/s). 작은 공격은 절반")]
+    public float deathBlowLift = 4f;
+
     [Header("스태미나")]
     public float maxStamina = 90f;
     [Tooltip("슬라이딩 한 번에 쓰는 양. 가득 찼을 때 maxStamina ÷ slideCost번 이어서 쓸 수 있음")]
@@ -61,6 +69,10 @@ public class PlayerVitals : MonoBehaviour
     public float KnockClock => _knockFor;
     /// <summary>날아가는 방향 (수평)</summary>
     public Vector3 KnockDirection { get; private set; }
+    /// <summary>날아가는 거리의 배수 (마지막 일격이면 더 멀리)</summary>
+    public float KnockScale { get; private set; } = 1f;
+    /// <summary>날아가기 시작할 때 위로 떠오르는 속도 (m/s)</summary>
+    public float KnockLift { get; private set; }
     /// <summary>쓰러진 뒤의 시간 (초)</summary>
     public float DownClock => _downFor;
     /// <summary>움찔할 피해(살아남은 작은 공격)를 받은 횟수. CCharacterAnim이 늘어난 것을 보고 움찔함</summary>
@@ -131,8 +143,11 @@ public class PlayerVitals : MonoBehaviour
         RunStats.Damaged(Mathf.Min(damage, Health));
         _damageTaken = Mathf.Min(maxHealth, _damageTaken + damage);
         _safeFor = hitInvincibleTime;
-        if (heavy)
+        if (heavy || IsDead)   // 마지막 일격은 작은 공격이어도 힘이 가해진 쪽으로 날아가 쓰러짐
         {
+            KnockScale = !IsDead ? 1f : heavy ? deathBlowHeavy : deathBlowLight;
+            KnockLift = !IsDead ? 0f : heavy ? deathBlowLift : deathBlowLift * 0.5f;
+            if (pushed == Vector3.zero) pushed = flying;   // 염산: 날아온 방향
             pushed.y = 0f;
             KnockDirection = pushed.sqrMagnitude > 1e-6f ? pushed.normalized : -transform.forward;
             _knockFor = 0f;
@@ -140,7 +155,7 @@ public class PlayerVitals : MonoBehaviour
             EnableBeam(false); // 쏘던 빔을 끊음 (아래에서 살아 있으면 다시 켬)
             EnableBeam(true);
         }
-        else if (!IsDead) Flinches++;
+        else Flinches++;
         _trailWait = 0.5f;
         _hitFlash = 1f;
         if (_camera) _camera.effects.Damaged(pushed, damage);
