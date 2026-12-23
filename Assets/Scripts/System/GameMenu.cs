@@ -19,6 +19,7 @@ public class GameMenu : MonoBehaviour
     ResultScreen _result;    // 보스를 잡았을 때 · 쓰러졌을 때의 결과 연출과 통계
     MusicPlayer _music;
     bool _mainSettings;      // 메인메뉴에서 설정을 연 상태
+    bool _comfort;           // 설정 안의 "멀미 · 번쩍임 줄이기"를 연 상태 (메인메뉴 · 일시정지 공통)
     SlotMode _slotMode;      // 슬롯 선택 화면
     int _pickedSlot = -1;    // 저장할 이름을 정하는 중인 슬롯 (이미 저장이 있으면 덮어쓰기 확인도 같이)
     string _saveTitle = "";  // 그 슬롯에 붙일 이름
@@ -88,6 +89,7 @@ public class GameMenu : MonoBehaviour
         _cylinder.onClosed = () =>
         {
             _mainSettings = false;
+            _comfort = false;
             _slotMode = SlotMode.None;
         };
         _cylinder.onQuit = Quit;
@@ -130,6 +132,7 @@ public class GameMenu : MonoBehaviour
         IsOpen = screen != Screen_.Playing;
         Time.timeScale = IsOpen ? 0f : 1f;
         _mainSettings = false;
+        _comfort = false;
         _slotMode = SlotMode.None;
         _pickedSlot = -1;
         _restartAskedAt = -10f;
@@ -182,7 +185,11 @@ public class GameMenu : MonoBehaviour
         var kb = Keyboard.current;
         if (kb != null && kb.escapeKey.wasPressedThisFrame)
         {
-            if (_screen == Screen_.Main)
+            if (_comfort && _slotMode == SlotMode.None)
+            {
+                _comfort = false; // 설정으로 한 단계 뒤로
+            }
+            else if (_screen == Screen_.Main)
             {
                 CloseMainPanel();
             }
@@ -591,7 +598,7 @@ public class GameMenu : MonoBehaviour
     // 판 높이를 내용에 맞춰 빈 공간이 생기지 않게 함
     float SlotPanelHeight() => _pickedSlot >= 0 ? 300f : _slotMode == SlotMode.Save ? 430f : 484f;
     // 설정 판 높이 (왼쪽 단에 "자동 저장 이름" 줄이 들어가도 "뒤로" 버튼과 겹치지 않는 값)
-    const float SettingsPanelHeight = 540f;
+    const float SettingsPanelHeight = 570f;
 
     /// <summary>메인메뉴의 불러오기 · 설정 판. 실린더가 굴러 나간 자리로 카드가 미끄러져 들어옴</summary>
     void DrawMainPanel(float w, float h)
@@ -622,7 +629,11 @@ public class GameMenu : MonoBehaviour
             DrawSettingsColumns();
             GUILayout.EndHorizontal();
             GUILayout.FlexibleSpace();
-            if (BackButton()) CloseMainPanel();
+            if (BackButton())
+            {
+                if (_comfort) _comfort = false;
+                else CloseMainPanel();
+            }
         }
         GUILayout.EndArea();
         GUI.matrix = old;
@@ -813,6 +824,11 @@ public class GameMenu : MonoBehaviour
     /// <summary>모든 설정을 한 화면에 두 단으로 표시 (가로 배치 안에서 호출)</summary>
     void DrawSettingsColumns()
     {
+        if (_comfort)
+        {
+            DrawComfort();
+            return;
+        }
         GUI.changed = false;
 
         GUILayout.BeginVertical(GUILayout.Width(S(440f)));
@@ -820,6 +836,7 @@ public class GameMenu : MonoBehaviour
         GameSettings.Fullscreen = Toggle("전체 화면", GameSettings.Fullscreen);
         GameSettings.VSync = Toggle("수직 동기화", GameSettings.VSync);
         GameSettings.AutoResolution = Toggle("해상도 자동 조절", GameSettings.AutoResolution);
+        bool comfort = LinkRow("멀미 · 번쩍임", "줄이기 설정");
         GUILayout.Space(S(6f));
         Header("조작");
         GameSettings.MouseSensitivity = Slider("마우스 감도", GameSettings.MouseSensitivity, 0.02f, 0.5f,
@@ -853,6 +870,56 @@ public class GameMenu : MonoBehaviour
         GUILayout.EndVertical();
 
         if (GUI.changed) GameSettings.Apply(_camera);
+        if (comfort) _comfort = true;
+    }
+
+    /// <summary>멀미가 나거나 번쩍이는 빛이 불편한 사람을 위한 설정. 설정 두 단이 있던 자리에 대신 그림 (가로 배치 안에서 호출)</summary>
+    void DrawComfort()
+    {
+        GUILayout.BeginVertical(GUILayout.Width(S(873f))); // 설정 두 단과 그 사이 선을 합친 폭
+        Header("멀미 · 번쩍임 줄이기");
+        GameSettings.ScreenShake = Mathf.Round(Slider("화면 흔들림", GameSettings.ScreenShake, 0f, 1f,
+            $"{Mathf.RoundToInt(GameSettings.ScreenShake * 100)}%") * 20f) / 20f;
+        Note("총 반동, 맞았을 때, 보스가 땅을 울리거나 돌진할 때 화면이 흔들리는 크기. 0%면 흔들리지 않습니다.");
+        GameSettings.FovMotion = Toggle("시야각 변화", GameSettings.FovMotion);
+        Note("달리거나 보스를 맞힐 때 화면이 넓어졌다 좁아지는 효과. 오른쪽 클릭 조준은 그대로입니다.");
+        GameSettings.AutoCamera = Toggle("카메라 자동 회전", GameSettings.AutoCamera);
+        Note("마우스를 놓고 옆으로 움직이면 카메라가 저절로 도는 기능. 끄면 마우스를 움직일 때만 돕니다.");
+        GameSettings.ReduceFlash = Toggle("번쩍임 줄이기", GameSettings.ReduceFlash);
+        Note("화면 전체가 하얘지는 연출을 빼고, 빔 · 저격 · 폭발의 빛을 약하게 합니다. 번쩍임이 모두 없어지지는 않습니다.");
+        GUILayout.Space(S(8f));
+        GUILayout.BeginHorizontal();
+        if (Button("모두 줄이기", 46f, UiTheme.ButtonKind.Primary)) SetComfort(0f, false, false, true);
+        if (Button("원래대로")) SetComfort(1f, true, true, false);
+        if (_screen == Screen_.Pause && Button("설정으로 돌아가기", 46f, UiTheme.ButtonKind.Dark)) _comfort = false; // 메인메뉴에는 판 아래에 "뒤로"가 있음
+        GUILayout.EndHorizontal();
+        GUILayout.EndVertical();
+    }
+
+    static void SetComfort(float shake, bool fov, bool autoCamera, bool reduceFlash)
+    {
+        GameSettings.ScreenShake = shake;
+        GameSettings.FovMotion = fov;
+        GameSettings.AutoCamera = autoCamera;
+        GameSettings.ReduceFlash = reduceFlash;
+    }
+
+    /// <summary>설정 한 줄 아래의 흐린 설명</summary>
+    void Note(string text)
+    {
+        Rect rect = GUILayoutUtility.GetRect(S(100f), S(30f), GUILayout.ExpandWidth(true), GUILayout.Height(S(30f)));
+        UiTheme.Label(new Rect(rect.x, rect.y - S(6f), rect.width, rect.height), text, UiTheme.Style(UiTheme.Face.Body, S(15f)), UiTheme.CardSub, 0f);
+    }
+
+    /// <summary>설정 한 줄: 왼쪽 이름, 오른쪽에 다른 판을 여는 버튼</summary>
+    bool LinkRow(string name, string text)
+    {
+        GUILayout.BeginHorizontal(GUILayout.Height(S(38f)));
+        GUILayout.Label(name, _label, GUILayout.Width(S(150f)), GUILayout.Height(S(38f)));
+        Rect rect = GUILayoutUtility.GetRect(S(100f), S(38f), GUILayout.ExpandWidth(true), GUILayout.Height(S(38f)));
+        bool clicked = UiTheme.Button(new Rect(rect.x, rect.y + S(4f), S(140f), rect.height - S(8f)), text, UiTheme.ButtonKind.Normal, _s, S(16f));
+        GUILayout.EndHorizontal();
+        return clicked;
     }
 
     float Slider(string name, float value, float min, float max, string valueText)

@@ -435,7 +435,7 @@ public class CylinderMenu : MonoBehaviour
         _hits.Clear();
         PanelShare = o.panel;
 
-        float m = _trauma * _trauma, t = _clock * 46f;
+        float m = _trauma * _trauma * GameSettings.ScreenShake, t = _clock * 46f;
         g.Save();
         g.Translate(W * 0.5f + Mathf.Sin(t * 1.7f) * 22f * m, H * 0.5f + Mathf.Sin(t * 2.3f + 1f) * 16f * m);
         g.Rotate(Mathf.Sin(t * 1.1f) * 0.02f * m);
@@ -482,8 +482,8 @@ public class CylinderMenu : MonoBehaviour
         }
     }
 
-    /// <summary>발사 직후의 강조 화면: 1 = 흰 바탕에 검정, 2 = 검은 바탕에 빨강. 각각 두 프레임쯤</summary>
-    static int Flash(float fire) => fire < 0f ? 0 : fire < 0.034f ? 1 : fire < FlashEnd ? 2 : 0;
+    /// <summary>발사 직후의 강조 화면: 1 = 흰 바탕에 검정, 2 = 검은 바탕에 빨강. 각각 두 프레임쯤. 설정에서 번쩍임을 줄였으면 없음(0)</summary>
+    static int Flash(float fire) => fire < 0f || GameSettings.ReduceFlash ? 0 : fire < 0.034f ? 1 : fire < FlashEnd ? 2 : 0;
 
     /// <summary>실린더와 빈 약실. point는 가운데 무늬가 가리키는 쪽</summary>
     static void DrawCylinder(PaperCanvas g, float cx, float cy, float radius, float angle, float point, int flash)
@@ -575,7 +575,7 @@ public class CylinderMenu : MonoBehaviour
         float point = angle + Mathf.DeltaAngle(angle, _point) * Seg(t, 0.7f, 0.9f) * (1f - Seg(firing ? p : back, 0f, firing ? 0.12f : 0.2f));
         DrawCylinder(g, cx, cy, radius, angle, point, flash);
         DrawSpin(g, cx, cy, radius, turn, speed);
-        if (fire < 0f) DrawLevelRounds(g, t, cx, cy, radius, turn, kick, roll);
+        if (flash == 0) DrawLevelRounds(g, t, cx, cy, radius, turn, kick, roll);
         if (flash == 2) DrawMuzzle(g, loaded, bore, fire);
         g.Restore();
 

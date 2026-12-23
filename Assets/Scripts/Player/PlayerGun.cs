@@ -592,7 +592,7 @@ public class PlayerGun : MonoBehaviour
             InkShotFx.Tracer(origin, end, ElementalAmmo.ColorOf(element.Value), TracerWidth(element));
         else InkShotFx.Tracer(origin, end, null);
         InkShotFx.Muzzle(_muzzle, origin, direction, element.HasValue ? ElementalAmmo.ColorOf(element.Value) : (Color?)null);
-        _flash.enabled = true;
+        _flash.enabled = !GameSettings.ReduceFlash;
         _flashUntil = Time.time + flashTime;
     }
 
@@ -606,7 +606,7 @@ public class PlayerGun : MonoBehaviour
         ShotSound(null);
         InkShotFx.Tracer(origin, at, null, 1.3f);
         InkShotFx.Muzzle(_muzzle, origin, (at - origin).normalized, null);
-        _flash.enabled = true;
+        _flash.enabled = !GameSettings.ReduceFlash;
         _flashUntil = Time.time + flashTime;
     }
 

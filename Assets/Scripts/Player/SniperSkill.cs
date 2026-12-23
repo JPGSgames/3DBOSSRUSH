@@ -549,7 +549,7 @@ public class SniperSkill : MonoBehaviour
                 //    렌즈가 열리며 조금 더 당겨지고, 흔들림이 readyDelay 동안 잦아들면 준비
                 float o = 1f - Mathf.Pow(1f - Open01, 3f);
                 float settle = Mathf.Clamp01(1f - Mathf.Max(0f, Sighted) / Mathf.Max(0.01f, readyDelay));
-                float sway = swayAngle * settle * settle;
+                float sway = swayAngle * settle * settle * GameSettings.ScreenShake;
                 float t = Time.unscaledTime * 2.4f;
                 var sw = new Vector2(Mathf.PerlinNoise(_swaySeed.x, t) - 0.5f, Mathf.PerlinNoise(_swaySeed.y, t) - 0.5f) * (2f * sway);
                 rot = aim * Quaternion.Euler(sw.y, sw.x, 0f);
@@ -557,7 +557,7 @@ public class SniperSkill : MonoBehaviour
                 fov = Mathf.Lerp(scopeFov * 1.35f, scopeFov, o);
             }
             // 한 칸 감길 때마다 좌우로 번갈아 튕겨 기움 (뒤로 갈수록 세게). 준비되면 뚝 멎음
-            rot *= Quaternion.Euler(0f, 0f, notchRoll * (_notch % 2 == 0 ? 1f : -1f) * Mathf.Lerp(0.4f, 1f, _notch / (float)Notches.Length) * NotchPulse);
+            rot *= Quaternion.Euler(0f, 0f, GameSettings.ScreenShake * notchRoll * (_notch % 2 == 0 ? 1f : -1f) * Mathf.Lerp(0.4f, 1f, _notch / (float)Notches.Length) * NotchPulse);
             cam.SetPositionAndRotation(pos, rot);
             _camera.fieldOfView = fov;
             // 확대한 만큼 마우스를 느리게 (화면 위에서는 같은 빠르기로 느껴짐). 슬로모션과는 상관없이 실제 빠르기
@@ -640,7 +640,7 @@ public class SniperSkill : MonoBehaviour
     {
         float since = Released;
         if (_shotAt < 0f || since < 0f || since >= 0.9f || !_camera) return;
-        float a = Mathf.Exp(-7f * since);
+        float a = Mathf.Exp(-7f * since) * GameSettings.ScreenShake;
         _camera.transform.rotation *= Quaternion.Euler(-kickPitch * a * Mathf.Cos(11f * since), 0f,
             kickRoll * _kickSide * a * Mathf.Sin(17f * since));
     }

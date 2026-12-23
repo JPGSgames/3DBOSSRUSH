@@ -314,7 +314,7 @@ public class PlayerOrbitCamera : MonoBehaviour
     /// </summary>
     void AutoFollow(float dt)
     {
-        if (!autoFollow || _body == null || dt <= 0f) return;
+        if (!autoFollow || !GameSettings.AutoCamera || _body == null || dt <= 0f) return;
         if (Time.unscaledTime - _lastLookInput < autoFollowDelay) return;
 
         Vector3 v = _body.velocity;
@@ -398,9 +398,10 @@ public class PlayerOrbitCamera : MonoBehaviour
         _shake *= decay;
 
         SpeedFeel(Time.deltaTime);
-        Vector2 jitter = Random.insideUnitCircle * _shake;
+        Vector2 jitter = Random.insideUnitCircle * (_shake * GameSettings.ScreenShake);
         transform.position += transform.rotation * new Vector3(jitter.x, jitter.y, 0f);
-        _cam.fieldOfView = _baseFov * Mathf.Lerp(1f, zoomFovScale, Mathf.SmoothStep(0f, 1f, _zoom)) + _fovKick + _speedFov;
+        _cam.fieldOfView = _baseFov * Mathf.Lerp(1f, zoomFovScale, Mathf.SmoothStep(0f, 1f, _zoom))
+            + (GameSettings.FovMotion ? _fovKick + _speedFov : 0f);
     }
 
     // ───────────────────────── Input ─────────────────────────
