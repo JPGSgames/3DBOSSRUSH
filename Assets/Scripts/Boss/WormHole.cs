@@ -2,138 +2,212 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 지렁이 보스가 드나드는 구멍들: 둘레에 솟은 바닥 조각, 튀어 오르는 돌, 먼지. 모두 플레이할 때 코드로 만들고 돌려 씁니다.
-/// 수치는 모두 임시 값입니다.
+/// 지렁이 보스가 드나드는 구멍들과, 드나들 때 튀는 돌 · 먼지. 모두 플레이할 때 코드로 만들고 돌려 씁니다.
+/// 구멍 하나의 모양은 WormCrater, 먼지는 다른 공격과 같은 붓결 먼지(ShockwaveFx)를 씁니다. 수치는 모두 임시 값입니다.
 /// </summary>
 public class WormHole : MonoBehaviour
 {
+    [Tooltip("구멍의 반지름 (m, 몸 크기 배율 1일 때)")]
     public float radius = 2.5f;
-    public Color rockColor = new Color(0.58f, 0.49f, 0.45f);
-    public Color dustColor = new Color(0.4f, 0.37f, 0.35f, 0.5f);
-
-    const int RockCount = 26;
-    const float CloseTime = 1.2f;
+    [Tooltip("구멍 속 흙의 색")]
+    public Color soilColor = new Color(0.50f, 0.39f, 0.36f);
 
     /// <summary>구멍 하나</summary>
-    public class Ring
-    {
-        internal Transform root, disc;
-        internal readonly Transform[] rocks = new Transform[RockCount];
-        internal float open;
-        internal bool closing, used;
-    }
+    public class Ring { internal WormCrater crater; internal float rubbed; }
 
     /// <summary>보스가 처음 솟아오르는 자리의 구멍</summary>
     public Ring Home { get { Build(); return _rings[0]; } }
 
-    /// <summary>구멍 둘레 돌과 같은 모양 · 재질 (땅속 흙더미가 같이 씀)</summary>
-    public Mesh Rock { get { Build(); return _rockMesh; } }
-    public Material RockMaterial { get { Build(); return _rockMaterial; } }
+    /// <summary>깨진 돌 하나의 모양 · 재질 (땅속 흙더미가 같이 씀)</summary>
+    public Mesh Rock { get { Build(); return _stones[0]; } }
+    public Material RockMaterial { get { Build(); return _stone; } }
 
+    // 그리는 순서: 구멍 속(흙 · 돌) → 보스 몸 → 구멍 입구(깊이만) → 바닥과 나머지. 그래야 입구 안쪽으로 땅속이 보임
+    internal const int InsideQueue = 1980; // 튀는 바닥판과 돌덩이(EruptionFx)도 같이 씀
+    const int BodyQueue = 1985, MouthQueue = 1999;
+    const int MaxStones = 400;
+    const float PuffsPerMeter = 0.42f, StonesPerMeter = 0.3f; // 몸이 구멍 둘레를 긁고 지나간 길이마다
+    const float SlumpPuffs = 26f;                             // 구멍이 메워지는 동안 1초에
+
+    static WormHole _current;
     Transform _root;
+    WormBoss _boss;
     readonly List<Ring> _rings = new List<Ring>();
-    readonly Vector3[] _home = new Vector3[RockCount];
-    ParticleSystem _debris, _dust;
-    Material _rockMaterial, _dustMaterial, _discMaterial;
-    Mesh _rockMesh, _discMesh;
+    readonly List<WormCrater> _craters = new List<WormCrater>();
+    readonly System.Random _random = new System.Random(23); // 게임의 난수를 건드리지 않음
+    readonly Mesh[] _stones = new Mesh[4];
+    readonly ParticleSystem.Particle[] _flying = new ParticleSystem.Particle[MaxStones];
+    ParticleSystem _debris;
+    Material _earth, _mouth, _floor, _stone, _ground;
+
+    float Scale => _boss && _boss.scale > 0f ? _boss.scale : 1f;
+    float Radius => radius * Scale;
 
     /// <summary>point에 새 구멍 자리를 마련함 (아직 닫혀 있음)</summary>
     public Ring Take(Vector3 point)
     {
         Build();
-        var ring = _rings.Find(r => r != Home && !r.used) ?? NewRing();
-        ring.used = true;
-        ring.closing = false;
-        ring.root.SetPositionAndRotation(point, Quaternion.Euler(0f, Random.value * 360f, 0f));
-        SetOpen(ring, 0f);
+        var ring = _rings.Find(r => r != Home && !r.crater.Used) ?? NewRing();
+        ring.crater.Place(point, Radius, Scale);
+        ring.rubbed = 0f;
         return ring;
     }
 
-    /// <summary>조각들이 가라앉으며 메워짐</summary>
-    public void Close(Ring ring) => ring.closing = true;
+    /// <summary>흙이 무너져 메워지고, 자국은 조금 남았다가 사라짐</summary>
+    public void Close(Ring ring) => ring.crater.Close();
 
     /// <summary>처음 자리만 남기고 모두 없앰</summary>
     public void ResetAll(float homeOpen)
     {
         Build();
-        foreach (var r in _rings)
-        {
-            r.closing = r.used = false;
-            SetOpen(r, 0f);
-        }
-        SetOpen(Home, homeOpen);
+        foreach (var r in _rings) r.crater.Free();
+        _debris.Clear();
+        if (homeOpen <= 0f) return;
+        PlaceHome();
+        Home.crater.Open(true);
+        Home.crater.Tick(1e-4f, _craters); // 들썩임이 끝난 모양을 한 번 만듦
+    }
+
+    void PlaceHome()
+    {
+        if (!Home.crater.Used) Home.crater.Place(transform.position, Radius, Scale);
     }
 
     void Update()
     {
         // 시간 정지 중에는 구멍도 닫히지 않음 (멈춘 지렁이가 구멍 안에 있는 채로 땅이 덮이면 투명해져 맞지 않던 문제)
         float dt = Time.deltaTime * TimeStop.WorldScale;
-        foreach (var r in _rings)
+        foreach (var c in _craters)
         {
-            if (!r.closing) continue;
-            SetOpen(r, Mathf.MoveTowards(r.open, 0f, dt / CloseTime));
-            if (r.open <= 0f) r.closing = r.used = false;
+            c.Tick(dt, _craters);
+            if (c.Slumping && Rand(0f, 1f) < dt * SlumpPuffs) // 무너지는 흙에서 이는 먼지
+                Puff(OnFloor(c.Center, Rand(0.1f, 0.95f) * Radius), Spread(1.6f) + Vector3.up * Rand(0.4f, 1.8f), Rand(1.6f, 2.8f) * Scale / 3f, Rand(0.8f, 1.5f));
+        }
+        if (dt > 0f) DropStones();
+    }
+
+    /// <summary>at이 지금 뚫려 있는 구멍 위인지. 떨어진 돌이 구멍 위에 떠 있지 않고 빠지게</summary>
+    public static bool Over(Vector3 at)
+    {
+        if (!_current) return false;
+        foreach (var c in _current._craters) if (c.Over(at)) return true;
+        return false;
+    }
+
+    // 튀어 나간 돌이 옆 구멍 위로 날아가면 그 안으로 떨어뜨림 (바닥의 충돌체에는 구멍이 없음)
+    void DropStones()
+    {
+        int count = _debris ? _debris.particleCount : 0;
+        if (count == 0) return;
+        count = _debris.GetParticles(_flying);
+        bool changed = false;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 at = _flying[i].position, velocity = _flying[i].velocity;
+            if (velocity.y > 0.5f || at.y > transform.position.y + 0.45f || at.y < transform.position.y - 1.2f || !Over(at)) continue;
+            _flying[i].position = new Vector3(at.x, transform.position.y - 1.3f, at.z); // 충돌체 밑으로
+            _flying[i].velocity = new Vector3(velocity.x * 0.3f, Mathf.Min(velocity.y, -7f), velocity.z * 0.3f);
+            changed = true;
+        }
+        if (changed) _debris.SetParticles(_flying, count);
+    }
+
+    /// <summary>카메라 코앞(reach m 안)의 바닥판과 부스러기를 감춤. reach가 0이면 되돌림</summary>
+    public void ClearView(Vector3 eye, float reach)
+    {
+        foreach (var c in _craters) c.ClearView(eye, reach, _craters);
+    }
+
+    // ───────────────────────── 드나들 때 ─────────────────────────
+
+    /// <summary>땅이 흔들리며 금이 뻗고, 틈으로 먼지와 작은 돌이 새어 나옴</summary>
+    public void Rumble(Ring ring, float strength)
+    {
+        if (ring == Home) PlaceHome();
+        ring.crater.Tremble(Mathf.Max(0.01f, strength), _craters);
+        Vector3 at = ring.crater.Center;
+        float reach = Radius * Mathf.Lerp(0.3f, 1.2f, strength), dt = Time.deltaTime;
+        if (Rand(0f, 1f) < strength * dt * 26f) Puff(OnFloor(at, Rand(0.1f, 1f) * reach), Vector3.up * Rand(0.5f, 2.2f), Rand(0.7f, 1.5f), Rand(0.5f, 0.9f));
+        if (Rand(0f, 1f) < strength * dt * 22f) ShockwaveFx.Pebble(OnFloor(at, Rand(0.1f, 1f) * reach), Spread(1.2f) + Vector3.up * Rand(2f, 5f), Rand(0.05f, 0.16f));
+    }
+
+    /// <summary>돌과 먼지가 터지며 구멍이 열림. strength 1 = 솟음, 작으면 파고듦</summary>
+    public void Burst(Ring ring, float strength)
+    {
+        if (ring == Home) PlaceHome();
+        ring.crater.Open(false);
+        ring.crater.Tick(1e-4f, _craters);
+        ring.rubbed = 0f;
+        Vector3 at = ring.crater.Center;
+        float power = Mathf.Lerp(0.6f, 1f, strength), size = Scale / 3f;
+        // 구멍 가장자리에서 바깥으로 튐 (뚫린 자리 위에 떨어져 떠 있지 않게)
+        for (int i = Mathf.RoundToInt(58 * strength); i > 0; i--)
+        {
+            Vector3 outward = Outward(Rand(0f, 1f));
+            float small = Rand(0f, 1f);
+            Stone(at + outward * (Radius * Rand(0.86f, 1.02f)), outward * (Rand(3f, 9.5f) * power) + Vector3.up * (Rand(5f, 15f) * power), Mathf.Lerp(0.18f, 0.85f, small * small) * size);
+        }
+        int puffs = Mathf.RoundToInt(34 * strength);
+        for (int i = 0; i < puffs; i++)
+        {
+            Vector3 outward = Outward((i + Rand(0f, 1f)) / puffs);
+            Puff(OnFloor(at + outward * (Radius * Rand(0.88f, 1.1f)), 0f), outward * (Rand(2.5f, 8f) * power) + Vector3.up * Rand(0.4f, 3f), Rand(1.7f, 3.1f) * size, Rand(0.8f, 1.6f));
         }
     }
 
-    /// <summary>0 = 멀쩡한 바닥, 1 = 완전히 부서져 열린 구멍</summary>
-    void SetOpen(Ring ring, float k)
+    /// <summary>몸이 구멍 둘레를 긁고 지나감 (meters: 이번 프레임에 지나간 길이). 흙이 부스러지고 옅은 먼지가 남</summary>
+    public void Rub(Ring ring, float meters)
     {
-        ring.open = k;
-        ring.root.gameObject.SetActive(k > 0f);
-        for (int i = 0; i < RockCount; i++)
-            ring.rocks[i].localPosition = _home[i] + Vector3.down * (1.1f * (1f - k));
-        ring.disc.gameObject.SetActive(k > 0.7f);
-        ring.disc.localScale = Vector3.one * Mathf.InverseLerp(0.7f, 1f, k);
+        ring.rubbed += Mathf.Abs(meters);
+        const float step = 0.5f;
+        for (; ring.rubbed > step; ring.rubbed -= step)
+        {
+            Vector3 outward = Outward(Rand(0f, 1f)), edge = ring.crater.Center + outward * (Radius * Rand(0.84f, 1f));
+            float size = Scale / 3f;
+            if (Rand(0f, 1f) < PuffsPerMeter * step) Puff(OnFloor(edge, 0f), outward * Rand(0.6f, 2.4f) + Vector3.up * Rand(0.3f, 1.2f), Rand(1f, 2f) * size, Rand(0.6f, 1.2f));
+            if (Rand(0f, 1f) < StonesPerMeter * step) ShockwaveFx.Pebble(edge + Vector3.up * (0.5f * size), outward * Rand(0.5f, 3.5f) + Vector3.up * Rand(1.5f, 4.5f), Rand(0.06f, 0.2f));
+        }
     }
 
-    /// <summary>땅이 흔들리며 먼지와 작은 돌이 새어 나옴</summary>
-    public void Rumble(Ring ring, float strength)
+    /// <summary>at 둘레(spread m 안)에서 튀어 오르는 돌</summary>
+    public void Pebbles(int count, Vector3 at, float spread = 0.8f)
     {
-        SetOpen(ring, Mathf.Max(0.01f, 0.35f * strength));
-        Vector3 at = ring.root.position;
-        if (Random.value < strength * Time.deltaTime * 30f) Dust(1, 1.2f, 0.8f, 2f, at);
-        if (Random.value < strength * Time.deltaTime * 14f) Pebbles(1, at);
+        Build();
+        for (; count > 0; count--)
+            Stone(at + Spread(spread), Spread(4f) + Vector3.up * Rand(4f, 10f), Mathf.Lerp(0.14f, 0.5f, Rand(0f, 1f) * Rand(0f, 1f)));
     }
 
-    /// <summary>돌과 먼지가 터지며 구멍이 열림</summary>
-    public void Burst(Ring ring, float strength)
-    {
-        SetOpen(ring, 1f);
-        Vector3 at = ring.root.position;
-        Pebbles(Mathf.RoundToInt(90 * strength), at);
-        Dust(Mathf.RoundToInt(70 * strength), 9f * strength, 2.5f, 5f, at);
-    }
-
-    /// <summary>at에서 튀어 오르는 돌</summary>
-    public void Pebbles(int count, Vector3 at)
-    {
-        _debris.transform.position = at;
-        _debris.Emit(count);
-    }
-
-    /// <summary>at 둘레로 퍼지는 먼지</summary>
-    public void Dust(int count, float speed, float minSize, float maxSize, Vector3 at)
+    /// <summary>at 둘레(spread m 안)에서 바깥으로 퍼지는 먼지</summary>
+    public void Dust(int count, float speed, float minSize, float maxSize, Vector3 at, float spread = 2.5f)
     {
         for (int i = 0; i < count; i++)
         {
-            float a = Random.value * Mathf.PI * 2f;
-            var c = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-            _dust.Emit(new ParticleSystem.EmitParams
-            {
-                position = at + Vector3.up * 0.4f + c * Random.Range(0.5f, radius),
-                velocity = (c + Vector3.up * Random.Range(0.15f, 0.9f)) * (speed * Random.Range(0.4f, 1f)),
-                startSize = Random.Range(minSize, maxSize),
-                rotation = Random.Range(0f, 360f),
-            }, 1);
+            Vector3 outward = Outward((i + Rand(0f, 1f)) / count);
+            Puff(at + outward * Rand(0.2f, spread), (outward + Vector3.up * Rand(0.1f, 0.5f)) * (speed * Rand(0.4f, 1f)), Rand(minSize, maxSize) * 0.7f, Rand(0.7f, 1.4f));
         }
     }
 
+    static void Puff(Vector3 at, Vector3 velocity, float size, float life) => ShockwaveFx.Puff(at, velocity, size, life);
+
+    void Stone(Vector3 at, Vector3 velocity, float size) => _debris.Emit(new ParticleSystem.EmitParams { position = at + Vector3.up * 0.3f, velocity = velocity, startSize = size }, 1);
+
+    Vector3 OnFloor(Vector3 at, float spread)
+    {
+        at += Outward(Rand(0f, 1f)) * spread;
+        at.y = ShockwaveFx.FloorAt(at, at.y);
+        return at;
+    }
+
+    Vector3 Spread(float reach) => Outward(Rand(0f, 1f)) * (Rand(0f, 1f) * reach);
+    static Vector3 Outward(float turn) => new Vector3(Mathf.Sin(turn * Mathf.PI * 2f), 0f, Mathf.Cos(turn * Mathf.PI * 2f));
+    float Rand(float min, float max) => min + (float)_random.NextDouble() * (max - min);
+
     void OnDestroy()
     {
+        foreach (var c in _craters) c.Dispose();
         if (_root) Destroy(_root.gameObject);
-        foreach (var o in new Object[] { _rockMaterial, _dustMaterial, _discMaterial, _rockMesh, _discMesh })
-            if (o) Destroy(o);
+        foreach (var o in new Object[] { _earth, _mouth, _floor, _stone, _ground }) if (o) Destroy(o);
+        foreach (var mesh in _stones) if (mesh) Destroy(mesh);
     }
 
     // ───────────────────────── 만들기 ─────────────────────────
@@ -141,189 +215,152 @@ public class WormHole : MonoBehaviour
     void Build()
     {
         if (_root) return;
-        if (TryGetComponent(out WormBoss boss) && boss.scale > 0f) radius *= boss.scale; // 큰 지렁이는 구멍도 크게
+        _current = this;
+        TryGetComponent(out _boss);
         // 보스가 맞아 빨개질 때 같이 물들지 않게 보스의 자식으로 두지 않음
         _root = new GameObject("WormHoles").transform;
 
-        _rockMesh = RockMesh();
-        // 맵과 같은 그림체 (없으면 캐릭터의 카툰 셰이더)
-        _rockMaterial = new Material(Resources.Load<Shader>("AnimeSurface") ?? Resources.Load<Shader>("Toon")) { color = rockColor };
-        _rockMaterial.SetFloat("_OutlineWidth", 0f);
+        float ground = transform.position.y;
+        Material broken = Resources.Load<Material>("Effects/FloorChunkBroken"), tile = FloorMaterial();
+        _stone = new Material(broken) { renderQueue = InsideQueue };
+        _floor = new Material(tile) { renderQueue = InsideQueue };
+        // 흙: 바닥과 같은 크레파스 결에 돌 무늬만 없음. 내려갈수록 어두워짐
+        _earth = new Material(tile) { renderQueue = InsideQueue, color = soilColor };
+        _earth.SetFloat("_SceneryKind", 3f);
+        _earth.SetFloat("_SceneryBrush", 1.4f);
+        Darken(_earth, ground, new Color(0.05f, 0.03f, 0.045f));
+        _mouth = new Material(Resources.Load<Shader>("HoleMask")) { renderQueue = MouthQueue };
+        _ground = new Material(Resources.Load<Shader>("HoleGround"));
 
-        _discMesh = DiscMesh(radius);
-        _discMaterial = new Material(_rockMaterial) { color = new Color(0.035f, 0.025f, 0.03f) };
+        // 보스 몸은 구멍 입구보다 먼저 그려 땅속으로 이어진 것이 보이고, 깊을수록 어둠에 묻힘
+        if (_boss && _boss.model)
+            foreach (var r in _boss.model.GetComponentsInChildren<Renderer>(true))
+                foreach (var m in r.materials)
+                {
+                    if (!m.HasProperty("_GradLow")) continue;
+                    m.renderQueue = BodyQueue;
+                    Darken(m, ground, new Color(0.08f, 0.05f, 0.07f));
+                }
 
-        NewRing().root.position = transform.position;
-
+        for (int i = 0; i < _stones.Length; i++) _stones[i] = StoneMesh(new System.Random(3 + i));
+        NewRing();
         _debris = BuildDebris();
-        _dust = BuildDust();
     }
 
-    /// <summary>부서진 바닥 조각이 구멍 둘레에 비스듬히 솟아 있음</summary>
+    // 바닥(가운데는 0.7 m 낮음)부터 5 m 아래까지 어두워짐
+    static void Darken(Material m, float ground, Color deep)
+    {
+        m.SetFloat("_GradTop", ground - 0.8f);
+        m.SetFloat("_GradBottom", ground - 5f);
+        m.SetColor("_GradLow", deep);
+        m.SetColor("_GradHigh", Color.white);
+    }
+
+    // 깨진 바닥판의 무늬가 둘레와 이어지게 발밑의 진짜 바닥 재질을 씀
+    Material FloorMaterial()
+    {
+        foreach (var hit in Physics.RaycastAll(transform.position + Vector3.up * 20f, Vector3.down, 40f, ~0, QueryTriggerInteraction.Ignore))
+            if (hit.collider.TryGetComponent(out MeshRenderer r) && r.sharedMaterial && r.sharedMaterial.IsKeywordEnabled("_SCENERY")) return r.sharedMaterial;
+        return Resources.Load<Material>("Effects/FloorChunk");
+    }
+
     Ring NewRing()
     {
-        var ring = new Ring { root = new GameObject("Hole" + _rings.Count).transform };
-        ring.root.SetParent(_root, false);
+        var ring = new Ring { crater = new WormCrater(_root, _rings.Count, _earth, _mouth, new[] { _floor, _stone }, _ground) };
         _rings.Add(ring);
-
-        var random = new System.Random(7); // 구멍마다 같은 모양 (돌려 놓아 다르게 보임)
-        float R(float a, float b) => Mathf.Lerp(a, b, (float)random.NextDouble());
-        for (int i = 0; i < RockCount; i++)
-        {
-            bool outer = i % 3 == 0;
-            float angle = 360f * i / RockCount + R(-6f, 6f);
-            var t = NewPart(ring.root, "Rock", _rockMesh, _rockMaterial);
-            t.localRotation = Quaternion.Euler(0f, angle, 0f) * Quaternion.Euler(R(-50f, -20f), R(-25f, 25f), R(-20f, 20f));
-            t.localScale = new Vector3(R(0.7f, 1.3f), R(0.35f, 0.7f), R(0.9f, 1.6f)) * (outer ? 0.6f : 1f);
-            float distance = radius + (outer ? R(0.7f, 1.6f) : R(-0.35f, 0.25f));
-            _home[i] = Quaternion.Euler(0f, angle, 0f) * Vector3.forward * distance + Vector3.up * (outer ? 0.08f : 0.18f);
-            ring.rocks[i] = t;
-        }
-        ring.disc = NewPart(ring.root, "Dark", _discMesh, _discMaterial);
-        ring.disc.localPosition = Vector3.up * 0.02f;
-        SetOpen(ring, 0f);
+        _craters.Add(ring.crater);
         return ring;
     }
 
-    static Transform NewPart(Transform parent, string name, Mesh mesh, Material material)
+    ParticleSystem BuildDebris()
     {
-        var go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        go.AddComponent<MeshFilter>().sharedMesh = mesh;
-        go.AddComponent<MeshRenderer>().sharedMaterial = material;
-        return go.transform;
-    }
-
-    ParticleSystem NewParticles(string name, Material material, out ParticleSystemRenderer renderer)
-    {
-        var go = new GameObject(name);
+        var go = new GameObject("Debris");
         go.transform.SetParent(_root, false);
         var ps = go.AddComponent<ParticleSystem>();
         var emission = ps.emission;
         emission.enabled = false; // Emit으로만 냄
         var shape = ps.shape;
         shape.enabled = false;
-        var main = ps.main;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = 800;
-        renderer = go.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = material;
-        return ps;
-    }
 
-    ParticleSystem BuildDebris()
-    {
-        var ps = NewParticles("Debris", _rockMaterial, out var renderer);
+        var renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = _stone;
         renderer.renderMode = ParticleSystemRenderMode.Mesh;
-        renderer.mesh = _rockMesh;
+        renderer.SetMeshes(_stones);
         renderer.enableGPUInstancing = false;
         renderer.alignment = ParticleSystemRenderSpace.World;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
 
-        ps.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
-        var shape = ps.shape;
-        shape.enabled = true;
-        shape.shapeType = ParticleSystemShapeType.Cone;
-        shape.angle = 38f;
-        shape.radius = radius * 0.6f;
-
         var main = ps.main;
-        main.startSpeed = new ParticleSystem.MinMaxCurve(5f, 17f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.25f, 1.1f);
-        main.startLifetime = new ParticleSystem.MinMaxCurve(2f, 3.2f);
-        main.gravityModifier = 1.9f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = MaxStones;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(2f, 3.6f);
+        main.gravityModifier = 2.1f;
         main.startRotation3D = true;
         main.startRotationX = main.startRotationY = main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
 
-        var spinning = ps.rotationOverLifetime;
+        var spinning = ps.rotationBySpeed; // 날아갈 때는 빨리 돌고 바닥에 멎으면 같이 멎음
         spinning.enabled = true;
         spinning.separateAxes = true;
-        spinning.x = spinning.y = spinning.z = new ParticleSystem.MinMaxCurve(-5f, 5f);
+        spinning.range = new Vector2(0.4f, 12f);
+        spinning.x = spinning.y = spinning.z = new ParticleSystem.MinMaxCurve(6f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f, 1f)), new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f, -1f)));
 
         var size = ps.sizeOverLifetime;
         size.enabled = true;
         size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
-            new Keyframe(0f, 1f, 0f, 0f), new Keyframe(0.75f, 1f, 0f, 0f), new Keyframe(1f, 0f)));
+            new Keyframe(0f, 1f, 0f, 0f), new Keyframe(0.8f, 1f, 0f, 0f), new Keyframe(1f, 0f)));
 
-        // 바닥 높이에서 튕김
-        var floor = new GameObject("Floor").transform;
-        floor.SetParent(_root, false);
-        floor.position = transform.position;
+        // 바닥 높이에서 튕기고 금방 멎음
         var collision = ps.collision;
         collision.enabled = true;
-        collision.type = ParticleSystemCollisionType.Planes;
-        collision.AddPlane(floor);
-        collision.bounce = 0.28f;
-        collision.dampen = 0.35f;
+        collision.type = ParticleSystemCollisionType.World;
+        collision.mode = ParticleSystemCollisionMode.Collision3D;
+        collision.quality = ParticleSystemCollisionQuality.Medium;
+        collision.collidesWith = ~0;
+        collision.enableDynamicColliders = false;
+        collision.bounce = 0.24f;
+        collision.dampen = 0.45f;
+        collision.radiusScale = 0.6f;
         return ps;
     }
 
-    ParticleSystem BuildDust()
+    /// <summary>모서리를 비튼 각진 돌 (지름 약 1)</summary>
+    static Mesh StoneMesh(System.Random random)
     {
-        _dustMaterial = new Material(Resources.Load<Shader>("SoftDust"));
-        var ps = NewParticles("Dust", _dustMaterial, out var renderer);
-        renderer.maxParticleSize = 3f;
-        var main = ps.main;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.6f);
-        main.startColor = dustColor;
-        main.gravityModifier = -0.02f;
-
-        var limit = ps.limitVelocityOverLifetime;
-        limit.enabled = true;
-        limit.limit = 0.6f;
-        limit.dampen = 0.09f;
-
-        var size = ps.sizeOverLifetime;
-        size.enabled = true;
-        size.size = new ParticleSystem.MinMaxCurve(1.5f, AnimationCurve.EaseInOut(0f, 0.3f, 1f, 1f));
-
-        var fade = new Gradient();
-        fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.08f), new GradientAlphaKey(0.7f, 0.4f), new GradientAlphaKey(0f, 1f) });
-        var color = ps.colorOverLifetime;
-        color.enabled = true;
-        color.color = fade;
-        return ps;
-    }
-
-    /// <summary>모서리를 비튼 각진 돌</summary>
-    static Mesh RockMesh()
-    {
-        var random = new System.Random(3);
-        var corner = new Vector3[8];
-        for (int i = 0; i < 8; i++)
-        {
-            var c = new Vector3((i & 1) - 0.5f, ((i >> 1) & 1) - 0.5f, ((i >> 2) & 1) - 0.5f);
-            for (int a = 0; a < 3; a++) c[a] *= 0.65f + 0.5f * (float)random.NextDouble();
-            corner[i] = c;
-        }
-        int[] faces = { 0, 2, 3, 1, 4, 5, 7, 6, 0, 1, 5, 4, 2, 6, 7, 3, 0, 4, 6, 2, 1, 3, 7, 5 };
-        var vertices = new Vector3[24];
-        for (int i = 0; i < 24; i++) vertices[i] = corner[faces[i]];
-        var triangles = new int[36];
-        int[] order = { 0, 1, 2, 0, 2, 3 };
-        for (int i = 0; i < 36; i++) triangles[i] = i / 6 * 4 + order[i % 6];
-        var mesh = new Mesh { name = "WormRock", vertices = vertices, triangles = triangles };
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-        return mesh;
-    }
-
-    /// <summary>가장자리가 울퉁불퉁한 납작한 원</summary>
-    static Mesh DiscMesh(float radius)
-    {
-        const int n = 32;
-        var vertices = new Vector3[n + 1];
-        var triangles = new int[n * 3];
+        float R(float a, float b) => a + (float)random.NextDouble() * (b - a);
+        const int n = 6;
+        Vector3[] high = new Vector3[n], low = new Vector3[n];
         for (int i = 0; i < n; i++)
         {
-            float a = Mathf.PI * 2f * i / n;
-            float r = radius * (0.95f + 0.12f * Mathf.PerlinNoise(i * 0.9f, 0.5f));
-            vertices[i + 1] = new Vector3(Mathf.Sin(a) * r, 0f, Mathf.Cos(a) * r);
-            triangles[i * 3 + 1] = i + 1;
-            triangles[i * 3 + 2] = (i + 1) % n + 1;
+            Vector3 d = Outward((i + R(-0.3f, 0.3f)) / n);
+            high[i] = d * R(0.26f, 0.46f) + Vector3.up * R(0.12f, 0.3f);
+            low[i] = d * R(0.34f, 0.54f) + Vector3.down * R(0.1f, 0.28f);
         }
-        var mesh = new Mesh { name = "WormHoleDisc", vertices = vertices, triangles = triangles };
+        Vector3 top = Vector3.up * R(0.28f, 0.4f) + Outward(R(0f, 1f)) * 0.1f, bottom = Vector3.down * 0.34f;
+        var at = new List<Vector3>();
+        void Face(Vector3 a, Vector3 b, Vector3 c)
+        {
+            if (Vector3.Dot(Vector3.Cross(b - a, c - a), a + b + c) < 0f) (b, c) = (c, b);
+            at.Add(a); at.Add(b); at.Add(c);
+        }
+        for (int i = 0; i < n; i++)
+        {
+            int j = (i + 1) % n;
+            Face(top, high[i], high[j]);
+            Face(high[i], low[i], low[j]);
+            Face(high[i], low[j], high[j]);
+            Face(bottom, low[i], low[j]);
+        }
+        var uv = new Vector2[at.Count];
+        var triangles = new int[at.Count];
+        for (int i = 0; i < uv.Length; i++)
+        {
+            uv[i] = new Vector2(at[i].x + at[i].y * 0.5f, at[i].z + at[i].y * 0.8f) * 0.12f;
+            triangles[i] = i;
+        }
+        var mesh = new Mesh { name = "WormStone" };
+        mesh.SetVertices(at);
+        mesh.uv = uv;
+        mesh.triangles = triangles;
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
         return mesh;

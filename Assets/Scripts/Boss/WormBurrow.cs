@@ -47,6 +47,13 @@ public class WormBurrow : MonoBehaviour
         _warnFill = Mathf.Clamp01(fill);
     }
 
+    /// <summary>바닥이 뚫린 순간: 경고 원도 바닥과 함께 깨져 바로 없어짐 (뚫린 구멍 위에 떠서 붉게 물들이지 않게)</summary>
+    public void EndWarn()
+    {
+        _warning = false;
+        _warnShow = 0f;
+    }
+
     float _usedScale;
 
     /// <summary>보스 몸 크기가 바뀌면(난이도) 흙더미 · 경고 원도 같은 비율로</summary>

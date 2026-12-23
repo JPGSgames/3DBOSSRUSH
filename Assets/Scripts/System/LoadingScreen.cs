@@ -193,7 +193,7 @@ public class LoadingScreen : MonoBehaviour
     static readonly string[] Heavy =
     {
         GateEntrance.WalkPath, GateEntrance.LeadPath, GunIntroCutscene.ResourcePath, "Effects/BeamShapes", SniperSkill.ModelPath, "AnimeBeam", "BeamParticle", "ImpactFrame", "CutInBack", "FlatSilhouette", "EnergyWisp",
-        "HologramDecoy", "BrushHit", "SniperPaint", "SniperReadyWave", "OccluderBlack", "OccludedSilhouette", "WarningRing", "SoftDust", AcidFx.ShaderPath, ShockwaveFx.ShaderPath, RoarBlurScreen.ShaderPath, HurtStrokes.ShaderPath, KillSilhouetteScreen.ShaderPath,
+        "HologramDecoy", "BrushHit", "SniperPaint", "SniperReadyWave", "OccluderBlack", "OccludedSilhouette", "WarningRing", "SoftDust", "HoleMask", "HoleGround", AcidFx.ShaderPath, ShockwaveFx.ShaderPath, RoarBlurScreen.ShaderPath, HurtStrokes.ShaderPath, KillSilhouetteScreen.ShaderPath, ManaGainFx.ShaderPath,
     };
 
     readonly List<UnityEngine.Object> _kept = new List<UnityEngine.Object>(); // 다시 내려가지 않게 붙잡아 둠

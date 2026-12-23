@@ -611,10 +611,10 @@ public class PlayerGun : MonoBehaviour
     }
 
     /// <summary>보스를 맞히면 마나가 참 (난이도가 오를수록 적게, 헤드샷은 1.5배). 저절로는 차지 않음</summary>
-    void ChargeMana(bool headshot)
+    void ChargeMana(BossTarget boss, Vector3 at, bool headshot)
     {
         if (_vitalsRef == null) _vitalsRef = GetComponent<PlayerVitals>();
-        if (_vitalsRef != null) _vitalsRef.AddMana(Difficulty.ManaPerHit * (headshot ? 1.5f : 1f));
+        if (_vitalsRef != null) _vitalsRef.AddMana(Difficulty.ManaPerHit * (headshot ? 1.5f : 1f), at, headshot, !boss.IsDead);   // 처치하는 한 발은 실루엣 화면이 덮으므로 이펙트 없이
     }
     PlayerVitals _vitalsRef;
 
@@ -668,7 +668,7 @@ public class PlayerGun : MonoBehaviour
             deflected = true;
             // 몸샷: 맞은 판정(반응 · 피격 표시 · 기절 게이지)은 있고 체력 피해만 없음. 속성 효과(도트 · 둔화 · 경직)는 걸림
             boss.Graze(Mathf.RoundToInt(damage * _damageScale), direction);
-            ChargeMana(false);
+            ChargeMana(boss, hit.point, false);
             // 어려움: 보스가 몸샷을 맞았을 때 화상 · 출혈 도트 피해는 받지 않음 (둔화 · 경직은 걸림)
             bool dot = element == Element.Fire || element == Element.Wind;
             if (element.HasValue && (!dot || Difficulty.BodyShotDot)) BossStatus.Of(boss).Apply(element.Value);
@@ -691,7 +691,7 @@ public class PlayerGun : MonoBehaviour
                 _headshotUntil = Time.time + headshotMarkTime;
                 HeadshotSound(boss, hit.collider);
             }
-            if (hitBoss) ChargeMana(headshot);
+            if (hitBoss) ChargeMana(boss, hit.point, headshot);
             if (hitBoss && _cam) _cam.effects.HitConfirm(headshot);
         }
         if (hitBoss && _countedShotId != _shotId)
