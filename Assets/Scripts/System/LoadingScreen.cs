@@ -189,10 +189,10 @@ public class LoadingScreen : MonoBehaviour
 
     // ───────────────────────── 할 일 ─────────────────────────
 
-    // 처음 쓸 때 읽으면 멈칫하는 것들: 총 컷신, 빔 스킬
+    // 처음 쓸 때 읽으면 멈칫하는 것들: 새 게임 컷신, 빔 스킬
     static readonly string[] Heavy =
     {
-        GunIntroCutscene.ResourcePath, "Effects/BeamShapes", SniperSkill.ModelPath, "AnimeBeam", "BeamParticle", "ImpactFrame", "CutInBack", "FlatSilhouette", "EnergyWisp",
+        GateEntrance.WalkPath, GateEntrance.LeadPath, GunIntroCutscene.ResourcePath, "Effects/BeamShapes", SniperSkill.ModelPath, "AnimeBeam", "BeamParticle", "ImpactFrame", "CutInBack", "FlatSilhouette", "EnergyWisp",
         "HologramDecoy", "BrushHit", "SniperPaint", "SniperReadyWave", "OccluderBlack", "OccludedSilhouette", "WarningRing", "SoftDust", AcidFx.ShaderPath, ShockwaveFx.ShaderPath, RoarBlurScreen.ShaderPath, HurtStrokes.ShaderPath,
     };
 

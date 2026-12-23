@@ -234,6 +234,21 @@ Shift 달리기가 달리기 클립의 배속으로만 보여 만든 전용 클�
 - 만들기: `blender -b --python Tools/Blender/build_quake.py -- Assets/Characters/C export` (Blender 5.3). `check`는 발 미끄러짐 · 다리 길이 · 튐을 재고, `look`은 자세를 렌더합니다.
 - 연결: `Tools ▸ Player ▸ Set Up Quake Clip`(`QuakeClipSetup`)이 `C.controller`에 `Quake` 상태를 둡니다.
 
+## 문으로 들어오는 컷신 클립
+
+새 게임의 첫 장면(`GateEntrance`)에 쓰는 클립 두 개이고 `Assets/Resources/Cutscenes/`에 있습니다(60 fps). C.fbx와 Animator Controller는 건드리지 않았습니다.
+
+| 파일 | 모델 | 내용 |
+|---|---|---|
+| `GateWalk.fbx` (3.8초) | 플레이어 모델(`C.fbx`)의 복사본 | 어둠에서 걸어 나와 멈출 때까지. 3.00초에 창살이 꽂힘 |
+| `GunIntroLead.fbx` (3.1초) | 총 컷신 모델(`GunIntro.fbx`) | 3.02초부터. 돌아보고, 왼발을 내디디며 총을 들어 총 컷신의 첫 자세가 될 때까지 |
+
+- 화면이 돌아보는 장면으로 바뀌는 3.72초에 모델도 바뀝니다. 그 뒤로는 같은 모델이 총 컷신까지 이어져 바뀌는 티가 나지 않습니다. 옷이 미리 흔들리고 있도록 0.7초 먼저 보이지 않게 움직여 둡니다.
+- `GunIntroLead`의 마지막 프레임은 `GunIntro`의 첫 프레임과 똑같아야 합니다. **`GunIntro.fbx`를 다시 만들면 이 클립도 다시 내보내야 합니다.** `check`의 `JOIN`이 두 자세의 차이를 잽니다.
+- 총 컷신은 모델을 좌우로 뒤집어 보여 주므로 같은 동작을 뒤집어 옮겼습니다. 이 모델은 치마 뼈가 골반에 붙어 있지 않아, 치마도 골반을 따라가게 따로 키를 넣었습니다.
+- 걸음은 발 디딜 자리와 때만 표(`Tools/Blender/gate_takes.py`)에 적고 나머지는 계산합니다. 골반은 그 발들 위로 넘어지지 않고 가는 몸무게 중심의 길이고, 가슴 · 머리 · 팔은 매달린 용수철처럼 늦게 따라옵니다. 돌아볼 때는 눈 → 고개 → 가슴 → 골반, 총을 들 때는 골반 → 가슴 → 팔 → 손 순서입니다.
+- 만들기: `blender -b --factory-startup --python Tools/Blender/build_gate_walk.py -- Assets/Resources/Cutscenes export` (Blender 5.3). `check`는 발 미끄러짐 · 무릎 · 튐 · 총 컷신과의 이음을 재고, `sheet`는 자세를 렌더합니다. 표의 시각을 바꾸면 `GateEntrance`의 시간표도 같이 바꿔야 합니다. 수치는 모두 임시 값입니다.
+
 ## 카드 던지기 클립 (기절한 보스의 눈)
 
 `Assets/Resources/EyeCard/CardFlick.fbx` 하나입니다(60 fps, 140프레임, 2.3초). C.fbx와 Animator Controller는 건드리지 않았습니다. 왼손 검지와 중지 끝에 카드를 끼워 얼굴 옆에 세웠다가 앞으로 가볍게 날립니다. 게임에서는 2.2초에 조작이 돌아옵니다.
