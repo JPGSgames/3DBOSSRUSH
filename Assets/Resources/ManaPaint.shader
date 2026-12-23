@@ -7,6 +7,11 @@ Shader "Hidden/C/ManaPaint"
     {
         _ZTest ("ZTest", Float) = 4
         _Screen ("Screen", Float) = 0
+        // 어두운 끝 → 본색 → 밝은 색 → 가운데 (sRGB). 기본은 마나 막대의 보라, 하트 카드(HealPickup)는 분홍을 넣음
+        _Ramp0 ("Ramp 0", Vector) = (.17, .09, .33, 1)
+        _Ramp1 ("Ramp 1", Vector) = (.45, .27, .82, 1)
+        _Ramp2 ("Ramp 2", Vector) = (.74, .56, 1, 1)
+        _Ramp3 ("Ramp 3", Vector) = (.97, .93, 1, 1)
     }
     SubShader
     {
@@ -26,6 +31,7 @@ Shader "Hidden/C/ManaPaint"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
             float _ZTest, _Screen;
+            float4 _Ramp0, _Ramp1, _Ramp2, _Ramp3;
 
             // a = 폭(-1~1) · 길이(0 꼬리 ~ 1 머리) · 씨앗 · 길이/폭
             // c = 밝기 · 마른 정도 · 모양(1 = 불티, 0 = 붓줄) · 진하기
@@ -50,10 +56,10 @@ Shader "Hidden/C/ManaPaint"
                             lerp(lerp(Hash(i + float3(0, 0, 1)), Hash(i + float3(1, 0, 1)), f.x), lerp(Hash(i + float3(0, 1, 1)), Hash(i + 1), f.x), f.y), f.z);
             }
             float3 Linear(float3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
-            // 짙은 보라 → 마나 막대의 보라 → 연보라 → 거의 흰색
+            // 어두운 끝 → 본색 → 밝은 색 → 거의 흰색
             float3 Ramp(float v)
             {
-                float3 a = Linear(float3(.17, .09, .33)), b = Linear(float3(.45, .27, .82)), c = Linear(float3(.74, .56, 1)), d = Linear(float3(.97, .93, 1));
+                float3 a = Linear(_Ramp0.rgb), b = Linear(_Ramp1.rgb), c = Linear(_Ramp2.rgb), d = Linear(_Ramp3.rgb);
                 return v < 0.34 ? lerp(a, b, v / 0.34) : v < 0.7 ? lerp(b, c, (v - 0.34) / 0.36) : lerp(c, d, (v - 0.7) / 0.3);
             }
 
