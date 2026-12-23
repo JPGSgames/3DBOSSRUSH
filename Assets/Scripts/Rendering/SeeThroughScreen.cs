@@ -6,10 +6,10 @@ using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 
 /// <summary>
-/// 벽 · 기둥 · 보스에 가려진 캐릭터 · 보스 · 공격 범위를 원래 모습 그대로 그 위에 그리는 화면 패스 (SeeThroughView가 필요한 프레임에만 부름).
+/// 벽 · 기둥에 가려진 캐릭터 · 보스 · 공격 범위와 보스에 가려진 캐릭터를 원래 모습 그대로 그 위에 그리는 화면 패스 (SeeThroughView가 필요한 프레임에만 부름).
 ///  - 가려진 픽셀에서만 깊이를 비우고(Resources/SeeThrough.shader), 보스 → 캐릭터 차례로 제 재질 · 조명으로 다시 그림.
 ///    저희끼리의 앞뒤는 그대로이고, 벽은 건드리지 않음 (캐릭터 앞을 막는 부분은 벽 셰이더가 SeeThroughCut.hlsl로 비움)
-///  - 공격 범위: MarkAttack으로 표시한 것(경고 원 · 염산 · 충격파)을 반투명한 것들 다음에 벽 너머로 한 번 더 그림
+///  - 공격 범위: MarkAttack으로 표시한 것(경고 원 · 염산 · 충격파)을 반투명한 것들 다음에 벽 너머로 한 번 더 그림. 보스 몸 위에는 그리지 않음: 뒤에 있는 이펙트가 보스 앞에 있는 것처럼 보임
 /// 렌더러 에셋은 고치지 않습니다.
 /// </summary>
 public class SeeThroughScreen
@@ -20,7 +20,7 @@ public class SeeThroughScreen
     const uint BossLayer = 1u << 4, CharacterLayer = 1u << 5, AttackLayer = 1u << 6;
     // 스텐실 비트 (Resources/SeeThrough.shader와 같은 값)
     const int HiddenCharacter = 8, Occluder = 32, HiddenBoss = 64;
-    const int OccluderPass = 0, BossPass = 1, CharacterPass = 2, OpenBossPass = 3, OpenCharacterPass = 4, WallPass = 5, SkyPassIndex = 6;
+    const int BossPass = 0, CharacterPass = 1, OpenBossPass = 2, OpenCharacterPass = 3, WallPass = 4, SkyPassIndex = 5;
     const string OutlineTag = "SRPDefaultUnlit";   // AnimeSurface의 외곽선 패스
     const float Shallow = 0.2f, ShallowInBoss = 0.03f;   // 이보다 얕게 가린 것은 무시 (m). 보스 살에 바짝 붙었을 때는 거의 다 가린 것으로 봄
 
@@ -130,14 +130,14 @@ public class SeeThroughScreen
     }
 
     /// <param name="alpha">나타난 정도 (0~1)</param>
-    /// <param name="bossInFront">보스가 캐릭터를 가리거나 카메라를 덮음: 보스 몸 너머의 공격 범위도 보여 줌</param>
+    /// <param name="bossInFront">보스가 캐릭터를 가리거나 카메라를 덮음: 살에 바짝 붙은 캐릭터도 가려진 것으로 봄</param>
     public void Enqueue(Camera camera, float alpha, bool bossInFront, bool attacks)
     {
         _alpha = alpha;
         _bossInFront = bossInFront;
         var renderer = camera.GetUniversalAdditionalCameraData().scriptableRenderer;
         renderer.EnqueuePass(_solids);
-        if (attacks && alpha > 0.5f) renderer.EnqueuePass(_attacks); // 제 셰이더 그대로 그려서 서서히 나타나지 못하므로 반쯤부터
+        if (attacks && _walls.Count > 0 && alpha > 0.5f) renderer.EnqueuePass(_attacks); // 제 셰이더 그대로 그려서 서서히 나타나지 못하므로 반쯤부터
     }
 
     /// <summary>신전 밖의 하늘을 검게. Enqueue보다 먼저 불러야 함 (Enqueue가 가려진 자리의 깊이를 비우므로)</summary>
@@ -237,15 +237,13 @@ public class SeeThroughScreen
             cmd.DrawProcedural(Matrix4x4.identity, _material, OpenBossPass, MeshTopology.Triangles, 3);
             cmd.DrawRendererList(bosses);
         }
-        // 보스 자신이 가리면 그 몸도 벽처럼 표시 (AttackPass가 씀)
-        if (_bossInFront) Shapes(cmd, _bosses, OccluderPass, layers);
         // 벽이나 보스 뒤의 캐릭터: 늘 맨 앞에
         Shapes(cmd, _character, CharacterPass, layers);
         cmd.DrawProcedural(Matrix4x4.identity, _material, OpenCharacterPass, MeshTopology.Triangles, 3);
         cmd.DrawRendererList(character);
     }
 
-    /// <summary>공격 범위: 가리는 것 뒤에 있는 부분만. 캐릭터와 벽 너머로 보이는 보스는 덮지 않음</summary>
+    /// <summary>공격 범위: 가리는 벽 뒤에 있는 부분만. 캐릭터와 벽 너머로 보이는 보스는 덮지 않음</summary>
     class AttackPass : ScriptableRenderPass
     {
         class Data { public RendererListHandle list; }
