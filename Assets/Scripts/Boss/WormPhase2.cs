@@ -443,7 +443,8 @@ public partial class WormChase
         Vector3 tangent = Quaternion.Euler(0f, Lead + 90f, 0f) * radial;
         path.CurveTo(Point(Lead, ringRadius), tangent, 4f * S, 3f * S);
         float total = coilRounds * 360f;
-        for (float a = 6f; a <= total; a += 6f) path.LineTo(Point(Lead + a, Mathf.Lerp(ringRadius, ringHoldRadius, a / total)));
+        const float Step = 1f;   // 촘촘하게: 성기게 이으면 꺾인 곳을 지날 때마다 머리가 툭툭 돎
+        for (float a = Step; a <= total; a += Step) path.LineTo(Point(Lead + a, Mathf.Lerp(ringRadius, ringHoldRadius, a / total)));
         // 마지막에 머리를 안쪽으로 돌려 플레이어를 마주 봄
         float end = Lead + total + 55f;
         Vector3 inward = -(Quaternion.Euler(0f, end, 0f) * radial);

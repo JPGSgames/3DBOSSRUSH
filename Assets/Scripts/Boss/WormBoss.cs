@@ -1132,7 +1132,12 @@ public class WormBoss : MonoBehaviour
                 if (act != null) frame = act.Aim(frame, _points[0], up);
                 if (_eyeJolt != 0f) frame = Quaternion.AngleAxis(-_eyeJolt, frame * Vector3.right) * frame;
                 if (stare > 0f && _player && !Target.IsDead)
-                    frame = Quaternion.RotateTowards(frame, Quaternion.LookRotation(LookAt + Vector3.up - _points[0], up), 40f * stare);
+                {
+                    // 향하는 쪽만 돌림 (틀끼리 돌리면, 몸의 위쪽이 플레이어를 향하는 똬리에서 머리가 프레임마다 좌우로 뒤집히며 떨림)
+                    Vector3 ahead = frame * Vector3.forward;
+                    Vector3 look = Vector3.RotateTowards(ahead, (LookAt + Vector3.up - _points[0]).normalized, 40f * stare * Mathf.Deg2Rad, 0f);
+                    frame = Quaternion.FromToRotation(ahead, look) * frame;
+                }
                 // 솟아서 숙일 때는 목이 이미 플레이어 쪽으로 휘어 있으므로, 머리는 목 끝에서 조금만 더 꺾음
                 if (weight.arch > 0f && _player && Path != null && !Stunned && _flop < 0f && !Target.IsDead && _count > 2)
                 {
