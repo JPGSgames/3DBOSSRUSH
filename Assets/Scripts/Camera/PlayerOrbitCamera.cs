@@ -135,7 +135,6 @@ public class PlayerOrbitCamera : MonoBehaviour
 
     CharacterController _body;
     readonly RaycastHit[] _hits = new RaycastHit[16];
-    readonly Collider[] _near = new Collider[32];
 
     void OnEnable()
     {
@@ -442,23 +441,16 @@ public class PlayerOrbitCamera : MonoBehaviour
         : target.position.y - 1f;
 
     /// <summary>
-    /// 카메라 최종 위치가 보스 몸속이거나 바로 앞까지 붙었는지 (지렁이처럼 마디마다 충돌체가 있어도).
+    /// 카메라 최종 위치가 보스 몸속이거나 바로 앞까지 붙었는지. 충돌체가 아니라 그려지는 몸으로 봄: 쓰러지거나 뼈가 땅에 묻힌 마디는 충돌체가 꺼져도 살은 보임.
     /// 다른 스크립트가 카메라를 옮겼으면(SniperSkill) 그 자리에서 다시 부름. 붙을 때보다 조금 더 떨어져야 풀려서 깜빡이지 않음. 보스를 숨기지 않고, 가려진 것은 SeeThroughView가 보여 줌
     /// </summary>
     public void UpdateInsideBoss()
     {
         Vector3 eye = transform.position;
-        float keep = bossClearance + 0.4f, limit = InsideBoss ? keep : bossClearance;
+        float limit = InsideBoss ? bossClearance + 0.4f : bossClearance;
         bool inside = false;
-        int count = Physics.OverlapSphereNonAlloc(eye, keep + WormBoss.HeadBulge, _near, obstacleMask, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < count && !inside; i++)
-        {
-            var c = _near[i];
-            if (!c.GetComponentInParent<BossTarget>()) continue;
-            bool convex = !(c is MeshCollider mc) || mc.convex; // ClosestPoint는 볼록한 충돌체만
-            float gap = Vector3.Distance(eye, convex ? c.ClosestPoint(eye) : c.bounds.ClosestPoint(eye)); // 몸속이면 0
-            inside = gap - WormBoss.Bulge(c) < limit;
-        }
+        foreach (var boss in BossTarget.All)
+            if (boss && boss.isActiveAndEnabled && boss.TryGetComponent(out WormBoss worm)) inside |= worm.SkinGap(eye) < limit;
         InsideBoss = inside;
     }
 
