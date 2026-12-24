@@ -458,7 +458,8 @@ public partial class WormChase : MonoBehaviour
         // 솟아서 노려보는 동안: 목을 둥글게 숙임 (2페이즈에서 염산 뒤에 돌진으로 이어지는 틈까지)
         bool rearing = _act == Act.Rear || _act == Act.Windup || _act == Act.Feint || _act == Act.Spit
             || (_act == Act.TurnWait && _pattern == Pattern.TripleAcid);
-        _boss.weight.arch = Mathf.MoveTowards(_boss.weight.arch, rearing ? 1f : 0f, dt * 4f);
+        // 돌진으로 튀어 나갈 때는 반만큼 천천히 폄: 바로 펴면 숙였던 머리가 위로 치솟았다가 내려옴
+        _boss.weight.arch = Mathf.MoveTowards(_boss.weight.arch, rearing ? 1f : 0f, dt * (_act == Act.Charge ? 2f : 4f));
         _boss.sway = roaming || _act == Act.Rear ? 1f : 0f;
         _boss.brace = _act == Act.Windup || _act == Act.Spit || _act == Act.TurnWait || _act == Act.CoilHold ? 1f
             : _act == Act.Feint ? 0.4f
@@ -634,6 +635,10 @@ public partial class WormChase : MonoBehaviour
         return best > -4f;
     }
 
+    // 솟아서 머리를 두는 자리 (크기 배율 1 기준 m, 임시 값): 플레이어 앞 RearKeep에서 멈추고 RearHigh만큼 솟음.
+    // 더 다가가거나 더 높으면 머리가 플레이어 머리 위로 가서, 입(그 안의 눈)이 플레이어가 아니라 앞쪽 허공을 봄
+    const float RearKeep = 3.5f, RearHigh = 6f;
+
     /// <summary>구멍에서 솟아 머리를 플레이어 쪽으로 듦</summary>
     void Rear(Vector3 from)
     {
@@ -644,8 +649,8 @@ public partial class WormChase : MonoBehaviour
         // 플레이어가 가까우면 앞으로 덜 내밂: 머리가 플레이어를 지나쳐 솟으면 돌진이 뒤로 꺾여 바로 땅에 찍힘
         Vector3 gap = Focus - from;
         gap.y = 0f;
-        float reach = Mathf.Clamp(gap.magnitude - 2f * S, 0f, 4.5f * S);
-        _boss.Path.CurveTo(from + Vector3.up * (6.5f * S) + toward * reach, toward - Vector3.up * 0.25f, 5f * S, 4f * S);
+        float reach = Mathf.Clamp(gap.magnitude - RearKeep * S, 0f, 4.5f * S);
+        _boss.Path.CurveTo(from + Vector3.up * (RearHigh * S) + toward * reach, toward - Vector3.up * 0.5f, 5f * S, 4f * S);
     }
 
     void RearUp(float dt)
