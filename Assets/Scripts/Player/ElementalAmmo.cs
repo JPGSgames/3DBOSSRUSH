@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// 속성 탄환: 스킬로 2발을 받고, 받는 순간 한 발마다 속성이 무작위로 정해집니다(불 · 얼음 · 물 · 바람 · 땅).
-/// T를 눌러 켜면 다음에 쏘는 총알부터 이 탄환이 나갑니다(최대 2개 보유, 넘치면 가장 오래된 것이 최근 것으로 교체). 쏠 때마다 일반 탄(6발)도 한 발씩 줄고, 장전 중에는 쏠 수 없습니다. 남은 속성 탄환은 재장전해도 그대로 남습니다.
+/// 받으면 저절로 켜져 다음에 쏘는 총알부터 이 탄환이 나갑니다. 아끼려면 T로 끄고, 다시 누르면 켜집니다(최대 2개 보유, 넘치면 가장 오래된 것이 최근 것으로 교체). 쏠 때마다 일반 탄(6발)도 한 발씩 줄고, 장전 중에는 쏠 수 없습니다. 남은 속성 탄환은 재장전해도 그대로 남습니다.
 /// 속성별 효과는 PlayerGun(물: 관통 · 큰 피해)과 BossStatus(얼음 둔화 · 불 화상 · 바람 출혈 · 땅 경직)가 만듭니다.
 /// PlayerGun이 자동으로 붙입니다. 수치는 모두 임시 값입니다.
 /// </summary>
@@ -13,13 +13,11 @@ public class ElementalAmmo : MonoBehaviour
     public int grantCount = 2;
     [Tooltip("한 번에 가질 수 있는 최대 수. 넘치면 가장 오래된 것부터 새 것으로 교체됨")]
     public int maxCount = 2;
-    [Tooltip("이 키를 누르면 다음 탄환부터 속성 탄환을 씀 (다시 누르면 일반 탄)")]
+    [Tooltip("받으면 저절로 켜지는 속성 탄환을 끄고 켜는 키 (끄면 다음 탄환부터 일반 탄)")]
     public UnityEngine.InputSystem.Key key = UnityEngine.InputSystem.Key.T;
 
-    /// <summary>다음에 쏘는 탄환이 속성 탄환인지 (T로 켬)</summary>
+    /// <summary>다음에 쏘는 탄환이 속성 탄환인지 (받으면 켜지고, T로 끄고 켬)</summary>
     public bool Armed { get; private set; }
-
-    float _grantedAt = -100f;   // 받은 직후에만 누를 키를 눈에 띄게 함
 
     readonly List<Element> _queue = new List<Element>();
     public int Count => _queue.Count;
@@ -30,21 +28,21 @@ public class ElementalAmmo : MonoBehaviour
     public static ElementalAmmo Of(GameObject player) =>
         player.TryGetComponent(out ElementalAmmo ammo) ? ammo : player.AddComponent<ElementalAmmo>();
 
-    /// <summary>탄환을 받음. 속성은 한 발마다 무작위</summary>
+    /// <summary>탄환을 받고 바로 켬. 속성은 한 발마다 무작위</summary>
     public void Grant()
     {
-        _grantedAt = Time.time;
         for (int i = 0; i < grantCount; i++) _queue.Add(All[Random.Range(0, All.Length)]);
         // 가진 수를 넘치면 가장 오래된 것부터 버리고 최근 것만 남김
         while (_queue.Count > maxCount) _queue.RemoveAt(0);
+        Armed = _queue.Count > 0;
     }
 
-    /// <summary>정한 속성의 탄환을 받음 (시험 키)</summary>
+    /// <summary>정한 속성의 탄환을 받고 바로 켬 (시험 키)</summary>
     public void Grant(Element element)
     {
-        _grantedAt = Time.time;
         for (int i = 0; i < grantCount; i++) _queue.Add(element);
         while (_queue.Count > maxCount) _queue.RemoveAt(0);
+        Armed = _queue.Count > 0;
     }
 
     /// <summary>다음 탄환을 꺼냄 (없으면 false)</summary>
@@ -84,7 +82,7 @@ public class ElementalAmmo : MonoBehaviour
     }
 
     // 남은 탄환을 화면 오른쪽 아래(탄 실린더 위)에 속성 무늬 카드로 보여 줌. 맨 왼쪽이 다음에 나가는 탄환.
-    // T로 켜면 밝아지며 맨 왼쪽 카드가 올라오고, 꺼져 있으면 어두움. 받은 직후 몇 초는 누를 키(T)가 커졌다 작아졌다 함
+    // 켜져 있으면 밝고 맨 왼쪽 카드가 올라와 있으며, T로 끄면 어두워지고 내려감
     void OnGUI()
     {
         if (_queue.Count == 0 || GameMenu.IsOpen || KillSilhouette.Playing || Event.current.type != EventType.Repaint) return;
@@ -104,9 +102,6 @@ public class ElementalAmmo : MonoBehaviour
         }
 
         var cap = new Vector2(right - (n - 1) * step - 42f * scale, y);
-        float since = Time.time - _grantedAt;
-        bool call = !Armed && since < 5f;
-        float beat = call ? Mathf.Abs(Mathf.Sin(since * Mathf.PI * 1.4f)) : 0f;
-        UiTheme.KeyCap(cap, key.ToString(), Armed || call, scale * (1f + 0.45f * beat));
+        UiTheme.KeyCap(cap, key.ToString(), Armed, scale);
     }
 }

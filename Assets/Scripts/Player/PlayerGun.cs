@@ -504,7 +504,7 @@ public class PlayerGun : MonoBehaviour
     /// <summary>
     /// 저격총 스킬(SniperSkill)의 한 발: 퍼짐 없이 origin에서 aimPoint 쪽으로, 탄창의 탄은 쓰지 않음.
     /// 맞은 곳의 처리(헤드샷 · 마나 · 명중률)는 일반 탄과 같고 피해만 damageScale배. 물 속성처럼 몸통을 맞혀도 피해가 들어감.
-    /// 속성 탄환을 켜 두었으면(T) 한 발을 써서 그 속성의 피해 배수 · 효과를 실음.
+    /// 속성 탄환이 켜져 있으면(받으면 저절로 켜짐, T로 끔) 한 발을 써서 그 속성의 피해 배수 · 효과를 실음.
     /// 무언가에 맞았으면 true와 그 자리를 돌려줌. 총구 섬광 · 소리 · 궤적은 SniperSkill이 그림
     /// </summary>
     public bool FireSniper(Vector3 origin, Vector3 aimPoint, float damageScale, float reach, out RaycastHit hit, out bool hitBoss)
