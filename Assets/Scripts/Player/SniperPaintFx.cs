@@ -170,10 +170,10 @@ public class SniperPaintFx : MonoBehaviour
     static void Hide(Rock r) { r.live = false; r.r.enabled = false; }
 
     /// <summary>조준경 화면. radius: 렌즈 반지름(화면 높이 비율), outside: 바깥 어두움, shade: 눈을 대는 순간의 어두움, open: 렌즈가 열린 정도</summary>
-    public void Scope(float radius, float outside, float shade, float open, bool ready, float readyAgo, float timeLeft, float steady)
+    public void Scope(float radius, float outside, float shade, float open, bool ready, float readyAgo, float steady)
     {
         _scope = new Vector4(radius, outside, shade, open);
-        _sight = new Vector4(ready ? 1f : 0f, readyAgo, timeLeft, 0f);
+        _sight = new Vector4(ready ? 1f : 0f, readyAgo, 0f, 0f);
         _steady = steady;
     }
 

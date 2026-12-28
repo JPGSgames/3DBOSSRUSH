@@ -9,12 +9,12 @@ using UnityEngine.InputSystem;
 ///     모양과 움직임은 블렌더에서 만든 Resources/Weapons/SniperParts.fbx (Tools/Blender/build_sniper.py, 시안 B 카드)의 클립을 그대로 재생함.
 ///     부품은 리볼버의 COG 뼈에 붙어서 손 · 팔의 움직임을 그대로 따라감.
 ///  2. 우클릭: 저격총을 눈으로 가져간 뒤 조준경. 화면은 둥근 렌즈 안만 보이고 바깥은 검게, 시간은 아주 느려짐(0.1배).
-///     마우스는 원래 빠르기로 움직임. 조준선이 흔들리다 멈추면 가운데 점이 반짝이며 격발 준비. 5초 안에 안 쏘면 조준경이 풀림.
+///     마우스는 원래 빠르기로 움직임. 조준선이 흔들리다 멈추면 가운데 점이 반짝이며 격발 준비. 우클릭을 떼거나 쏠 때까지 시간 제한 없이 조준함.
 ///  3. 좌클릭: 조준경이 준비됐을 때만 한 발 (조준경 없이 · 준비 전의 좌클릭은 무시). 조준경 가운데로 나가 일반 탄의 5배 피해. 큰 총구 섬광 · 소염기 연기 ·
 ///     총알이 지난 길을 따라 작아지는 소닉붐 링, 묵직한 총소리, 강한 회전 흔들림. 쏘면 바로 3인칭으로 돌아와
 ///     C의 오른쪽 어깨 옆에 잠깐 머무르고, 느려진 시간이 원래대로 풀림.
 ///     조준경 화면 · 불꽃 · 고리 · 먼지 · 파편은 SniperPaintFx가 신전 벽과 같은 붓 질감으로 그림 (docs/intent/sniper-climax.md).
-///  4. 쏘고 잠시 뒤 (또는 15초 동안 안 쏘면) 접혀서 리볼버로 돌아감.
+///  4. 쏘고 잠시 뒤 접혀서 리볼버로 돌아감. 안 쏘면 시간 제한 없이 계속 들고 있음.
 /// 저격총을 든 동안은 평소 사격 · 재장전이 막힘 (PlayerGun). 시간 · 배율 · 피해는 모두 임시 값입니다.
 /// </summary>
 [DefaultExecutionOrder(115)] // 팔 · 의상 · 재장전 자세(~110)가 정해진 뒤 부품을 놓고 카메라(0)를 덮어씀. 가려짐 실루엣(130)보다 앞
@@ -27,8 +27,6 @@ public class SniperSkill : MonoBehaviour
     public float unfoldTime = 0.6f;
     [Tooltip("저격총 → 리볼버 (초)")]
     public float foldTime = 0.45f;
-    [Tooltip("안 쏘고 이만큼(실제 초) 지나면 저절로 리볼버로 돌아감")]
-    public float idleLimit = 15f;
 
     [Header("조준경 (임시 값)")]
     [Range(0.02f, 1f)] public float scopeTimeScale = 0.1f;
@@ -44,8 +42,6 @@ public class SniperSkill : MonoBehaviour
     public float raiseFov = 40f;
     [Tooltip("렌즈가 다 열린 뒤 격발 준비가 되기까지 (실제 초). 우클릭부터는 raiseTime + openTime + 이 값")]
     public float readyDelay = 0.6f;
-    [Tooltip("렌즈가 다 열린 뒤 조준경을 대고 있을 수 있는 시간 (실제 초). 지나면 풀리고 저격총은 그대로")]
-    public float scopeLimit = 5f;
     [Tooltip("렌즈가 열린 직후 흔들림 (도). readyDelay 동안 잦아듦")]
     public float swayAngle = 1.1f;
     [Tooltip("준비될 때까지 실린더가 여섯 칸 감기듯 화면이 한 칸마다 튕겨 기우는 각도 (도). 가운데 조준점은 그대로")]
@@ -134,7 +130,7 @@ public class SniperSkill : MonoBehaviour
 
     State _state;
     float _stateTime;       // 지금 상태에서 지난 실제 시간
-    bool _scoped, _scopeLatch, _ready, _raise;
+    bool _scoped, _ready, _raise;
     bool _spent;            // 이번에 꺼낸 저격총의 한 발을 쐈음
     float _scopeTime, _readyAt = -10f, _shotAt = -10f;
     float _releaseAt = -10f;    // 멈춤(시안 1)이 풀리는 때. 멈춤이 없으면 _shotAt과 같음
@@ -243,7 +239,7 @@ public class SniperSkill : MonoBehaviour
         if (_paint) _paint.Clear();
         _rig.SetActive(true);
         Sample(0f);
-        _scopeLatch = _ready = _spent = false;
+        _ready = _spent = false;
         SetState(State.Unfold);
         Sfx.Play("Sniper_Unfold");
         return true;
@@ -395,7 +391,7 @@ public class SniperSkill : MonoBehaviour
                 break;
 
             case State.Ready:
-                if (dead || _stateTime >= idleLimit) { BeginFold(); break; }
+                if (dead) { BeginFold(); break; }
                 UpdateReady(dt, down);
                 break;
 
@@ -421,9 +417,8 @@ public class SniperSkill : MonoBehaviour
         var mouse = Mouse.current;
         bool locked = Cursor.lockState == CursorLockMode.Locked;
         bool aim = mouse != null && mouse.rightButton.isPressed && locked && !down;
-        if (!aim) _scopeLatch = false;
 
-        if (!_scoped && aim && !_scopeLatch) EnterScope();
+        if (!_scoped && aim) EnterScope();
         else if (_scoped && !aim) ExitScope();
 
         if (_scoped)
@@ -439,11 +434,6 @@ public class SniperSkill : MonoBehaviour
             {
                 _ready = true;
                 _readyAt = Time.unscaledTime;
-            }
-            if (Sighted >= scopeLimit)
-            {
-                ExitScope();
-                _scopeLatch = true;   // 우클릭을 뗐다가 다시 눌러야 다시 조준
             }
         }
 
@@ -671,16 +661,15 @@ public class SniperSkill : MonoBehaviour
             kickRoll * _kickSide * a * Mathf.Sin(17f * since));
     }
 
-    // 조준경의 모양을 화면 패스에 넘김 (렌즈 · 조준선 · 가운데 점 · 남은 시간은 SniperPaint 셰이더가 그림)
+    // 조준경의 모양을 화면 패스에 넘김 (렌즈 · 조준선 · 가운데 점은 SniperPaint 셰이더가 그림)
     void PaintScope()
     {
         if (!_paint) return;
         if (!_scoped || GameMenu.IsOpen) { _paint.NoScope(); return; }
         Lens(out float radius, out float outside, out float shade, out float open);
-        float left = Mathf.Clamp01(1f - Mathf.Max(0f, Sighted) / Mathf.Max(0.01f, scopeLimit));
         float steady = _eyeOn ? Mathf.SmoothStep(0f, 1f, Sighted / Mathf.Max(0.01f, readyDelay)) : 0f;
         float ago = Time.unscaledTime - _readyAt;
-        _paint.Scope(radius, outside, shade, open, _ready, ago, left, steady);
+        _paint.Scope(radius, outside, shade, open, _ready, ago, steady);
         _paint.Draw(_ready ? Mathf.Exp(-30f * ago) : Draw01, _notch, NotchPulse, _ready ? Mathf.Exp(-7f * ago) : 1f);
     }
 

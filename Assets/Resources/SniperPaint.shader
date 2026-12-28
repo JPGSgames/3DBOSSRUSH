@@ -284,7 +284,7 @@ Shader "Hidden/C/SniperPaint"
             TEXTURE2D_X(_SpPuffTex); TEXTURE2D_X(_SpFloorTex); TEXTURE2D_X(_SpBlur1); TEXTURE2D_X(_SpBlur2);
             float3 _SpMuzzle, _SpEnd, _SpShotDir, _SpHitN, _SpL1, _SpL2;
             float4 _SpScope;      // x: 반지름(화면 높이 비율), y: 바깥 어두움, z: 눈 대는 순간의 어두움, w: 렌즈가 열린 정도
-            float4 _SpSight;      // x: 준비됨, y: 준비된 뒤 지난 시간, z: 남은 조준 시간
+            float4 _SpSight;      // x: 준비됨, y: 준비된 뒤 지난 시간
             float4 _SpDraw;       // x: 조여 오는 정도, y: 켜진 칸 (0~6), z: 방금 켜진 칸의 번쩍임, w: 칸의 진하기
             float4 _SpHitPos, _SpMuzzlePos; // xy: 화면 자리, z: 깊이
             float4 _SpGas;        // xy: 총구가 향하는 화면 방향, z: 크기, w: 세기
@@ -528,8 +528,6 @@ Shader "Hidden/C/SniperPaint"
                         // 가운데 점: 준비되는 순간 크게 번쩍였다가 진홍으로
                         float pop = _SpSight.x * exp(-_SpSight.y * 8), d = length(p2);
                         col = 1 - (1 - saturate(col)) * exp(-float3(1.0, 0.05, 0.10) * lerp(0.25, 1, _SpSight.x) * open * (3.5 * exp(-d * d / 1.6e-5) + (0.35 + 2.2 * pop) * exp(-d / 0.011)));
-                        // 남은 조준 시간
-                        col = lerp(col, float3(0.75, 0.05, 0.10), Aa(Box(p2, float2(0, -R * 0.8), float2(R * 0.5 * _SpSight.z, 0.0011))) * 0.7 * open);
                     }
                 }
                 return float4(saturate(col) + (j - 0.5) / 255.0, 1);
