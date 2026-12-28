@@ -32,6 +32,10 @@ public partial class WormChase : MonoBehaviour
     [Tooltip("먼 뛰어넘기의 공중 구간을 빠르게 하는 최대 배수 (1 = 끔, 임시 값)")]
     [System.NonSerialized] public float leapFarBoost = 2.8f;
     public float crawlSpeed = 10f;
+    [Tooltip("기어가는 거리가 이보다 멀면 가운데 구간을 빠르게 (m, 임시 값). 멀리 달아난 플레이어가 바닥에 드러난 머리를 오래 쏘지 못하게")]
+    [System.NonSerialized] public float crawlFarLength = 18f;
+    [Tooltip("먼 기어가기의 가운데 구간을 빠르게 하는 최대 배수 (1 = 끔, 임시 값)")]
+    [System.NonSerialized] public float crawlFarBoost = 2.8f;
     public float acceleration = 25f;
 
     [Header("뛰어넘기의 무게 (임시 값)")]
@@ -354,6 +358,7 @@ public partial class WormChase : MonoBehaviour
         else
         {
             if (_leaping && _act == Act.Roam && !_under) _speed = Mathf.MoveTowards(_speed, LeapSpeed(_boss.headAt + MouthLength), LeapAcceleration * dt);
+            else if (_crawlBoost > 1f && _act == Act.Roam && !_under) _speed = Mathf.MoveTowards(_speed, CrawlSpeed(_boss.headAt + MouthLength), LeapAcceleration * dt);
             else _speed = Mathf.MoveTowards(_speed, _legSpeed, (_act == Act.Charge ? ChargeAcceleration : acceleration * (Difficulty.VeryHard ? veryHardAccel : 1f)) * dt);
             _boss.headAt += _speed * dt;
             // 입이 마커에 닿으면 새 마커
@@ -445,10 +450,15 @@ public partial class WormChase : MonoBehaviour
 
     float LeapSpeed(float at)
     {
-        // 솟을 때와 파고들 때(양 끝 LeapEdge m)는 그대로, 그 사이를 빠르게
-        float middle = Mathf.Clamp01(Mathf.Min(at - _leapFrom, _boss.Path.End - at) / LeapEdge);
-        return _legSpeed * _leapGain * LeapShape(at) * Mathf.Lerp(1f, _leapBoost, middle);
+        return _legSpeed * _leapGain * LeapShape(at) * Mathf.Lerp(1f, _leapBoost, Middle(at, _leapFrom));
     }
+
+    /// <summary>솟을 때와 파고들 때(양 끝 LeapEdge m)는 0, 그 사이는 1</summary>
+    float Middle(float at, float from) => Mathf.Clamp01(Mathf.Min(at - from, _boss.Path.End - at) / LeapEdge);
+
+    float _crawlBoost = 1f, _crawlFrom; // 먼 기어가기에서 가운데 구간에 곱하는 배수 (1이면 늘 crawlSpeed), 기어가기 시작한 곳
+
+    float CrawlSpeed(float at) => crawlSpeed * Mathf.Lerp(1f, _crawlBoost, Middle(at, _crawlFrom));
 
     /// <summary>몸에 무게를 얼마나 실을지: 뛰어넘고 파고들 때는 쏠림 · 출렁임, 솟아 노려볼 때는 버티기. 기어가기 · 돌진은 예전 그대로</summary>
     void FeelWeight(float dt)
@@ -498,6 +508,7 @@ public partial class WormChase : MonoBehaviour
         _act = Act.Roam;
         _trackLeg = false;
         _leaping = false;
+        _crawlBoost = 1f;
         if (_under && EnragePending && !_boss.StunFull)
         {
             StartEnrageBurrow();
@@ -546,6 +557,7 @@ public partial class WormChase : MonoBehaviour
         _surfacing = true;
         _act = Act.Roam;
         _trackLeg = false;
+        _crawlBoost = 1f;
         var path = _boss.Path;
         path.Cut(_boss.headAt);
         for (int i = _crossings.Count - 1; i >= 0; i--)
@@ -1015,20 +1027,23 @@ public partial class WormChase : MonoBehaviour
             return;
         }
 
-        // 나와서 엎드림 → 좌우로 구불거리며 기어감 → 파고듦
+        // 나와서 엎드림 → 좌우로 구불거리며 기어감 → 파고듦. 멀수록 가운데를 빠르게 지나가 머리가 드러나 있는 시간이 늘어지지 않음
         _legSpeed = crawlSpeed;
+        _crawlFrom = path.End;
+        _crawlBoost = Mathf.Clamp(distance / crawlFarLength, 1f, crawlFarBoost);
         Vector3 side = Vector3.Cross(Vector3.up, forward);
         Vector3 start = from + forward * 7f + Vector3.up * CrawlHeight;
         Vector3 end = Marker - forward * 5f + Vector3.up * CrawlHeight;
         path.CurveTo(start, forward, 4.5f, 3f);
         float length = Vector3.Distance(start, end);
         float sign = Random.value < 0.5f ? -1f : 1f;
+        float wave = 15f * _crawlBoost; // 빠를수록 크게 굽이쳐 몸을 흔드는 박자는 그대로
         int n = Mathf.CeilToInt(length / 0.5f);
         for (int i = 1; i <= n; i++)
         {
             float k = (float)i / n;
             float fade = Mathf.SmoothStep(0f, 1f, Mathf.Min(k, 1f - k) * 4f); // 처음과 끝은 곧게
-            path.LineTo(Vector3.Lerp(start, end, k) + side * (sign * crawlSway * fade * Mathf.Sin(k * length / 15f * Mathf.PI * 2f)));
+            path.LineTo(Vector3.Lerp(start, end, k) + side * (sign * crawlSway * fade * Mathf.Sin(k * length / wave * Mathf.PI * 2f)));
         }
         path.CurveTo(Marker, (forward - Vector3.up * 1.3f).normalized, 2.5f, 2f);
         CrawlFx.Begin(_boss, _player);
