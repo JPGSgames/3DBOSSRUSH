@@ -138,6 +138,7 @@ MonoBehaviour:
   chargeSpeed: 34
   chargePast: 11
   chargeStrike: 2
+  acidSpeed: 28
 --- !u!1001 &5111070922234609633
 PrefabInstance:
   m_ObjectHideFlags: 0
