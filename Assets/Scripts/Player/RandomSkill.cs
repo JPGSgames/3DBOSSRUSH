@@ -134,7 +134,7 @@ public class RandomSkill : MonoBehaviour
             if (!SniperSkill.Busy && !_healing && !(_mover && _mover.Down) && !(_vitals && _vitals.IsDead)) StartBeam();
             return;
         }
-        // 저격총을 든 채로도 받을 수 있음 (T로 켜서 저격총에 실음)
+        // 저격총을 든 채로도 받을 수 있음 (바로 켜져 저격총에 실림)
         if (kb != null && kb[waterKey].wasPressedThisFrame)
         {
             if (!(_vitals && _vitals.IsDead)) ElementalAmmo.Of(gameObject).Grant(Element.Water);
