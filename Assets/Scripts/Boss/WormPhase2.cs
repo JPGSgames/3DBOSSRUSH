@@ -395,7 +395,7 @@ public partial class WormChase
         AcidPuddle.Create(floor, trailRadius, trailLife, _player, vitals, PoisonDamage);
     }
 
-    /// <summary>2페이즈: 지금 자리가 아니라 가려는 자리를 노림 (날아가는 시간만큼 앞)</summary>
+    /// <summary>2페이즈 돌진: 지금 자리가 아니라 가려는 자리를 노림 (닿는 데 걸리는 시간만큼 앞)</summary>
     Vector3 Lead(Vector3 from, float speed)
     {
         if (!_phase2) return Vector3.zero;
