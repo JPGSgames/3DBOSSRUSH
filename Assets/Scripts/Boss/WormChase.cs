@@ -100,8 +100,8 @@ public partial class WormChase : MonoBehaviour
     public float acidGather = 0.5f;
     [Tooltip("염산 사이 간격 (초). 몸을 다시 젖혔다가 휘두르는 시간")]
     public float acidInterval = 0.7f;
-    [Tooltip("염산이 직선으로 날아가는 속도 (m/s). 느릴수록 피하기 쉬움")]
-    public float acidSpeed = 45f;
+    [Tooltip("염산이 직선으로 날아가는 속도 (m/s). 느릴수록 피하기 쉬움. 숙인 머리가 가까워 이보다 빠르면 보고 피할 틈이 없음")]
+    public float acidSpeed = 28f;   // 임시 값
     [Tooltip("맞았을 때 바로 받는 피해 (× 난이도 보스 피해)")]
     public int acidDamage = 10;
     [Tooltip("중독 도트: 1초마다 이만큼 (× 난이도 보스 피해), 아래 시간 동안")]
@@ -908,7 +908,7 @@ public partial class WormChase : MonoBehaviour
 
     void FireAcid(bool last)
     {
-        Vector3 aim = Focus + Lead(_boss.MouthPoint, acidSpeed * Difficulty.HazardSpeed) + Vector3.up * 1f;
+        Vector3 aim = Focus + Vector3.up * 1f;   // 뱉는 순간의 자리 (2페이즈에서도 앞을 노리지 않음: 달리면 피할 수 있게)
         Vector3 from = _boss.MouthPoint;   // 벌린 입에서 나옴
         from += (aim - from).normalized * (0.4f * S);
         _boss.Voice("Boss_Spit");
