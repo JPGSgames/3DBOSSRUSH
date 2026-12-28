@@ -245,9 +245,10 @@ public class CameraEffects
         Shake(3f, t * 24f, rattleSize * _rattle * boss, rattleAngle * _rattle * boss, ref local, ref angles);
         Shake(4f, t * 9f, chargeSize * _charge * boss, chargeAngle * _charge * boss, ref local, ref angles);
 
-        position += (rotation * local + world) * strength;
-        rotation *= Quaternion.Euler(angles * strength);
-        fov -= (_punch + deathZoom * DeathAmount) * strength;
+        float shake = strength * GameSettings.ScreenShake;
+        position += (rotation * local + world) * shake;
+        rotation *= Quaternion.Euler(angles * shake);
+        if (GameSettings.FovMotion) fov -= (_punch + deathZoom * DeathAmount) * strength;
     }
 
     static void Shake(float seed, float phase, float size, float angle, ref Vector3 local, ref Vector3 angles)

@@ -239,7 +239,7 @@ public class BossEntrance : MonoBehaviour
         position = Vector3.Lerp(position, _endPosition, back);
         rotation = Quaternion.Slerp(rotation, _endRotation, back);
 
-        Vector2 jitter = UnityEngine.Random.insideUnitCircle * (shake * (1f - back)) + (_time < SideAt ? Jolt(_time) : Vector2.zero);
+        Vector2 jitter = (UnityEngine.Random.insideUnitCircle * (shake * (1f - back)) + (_time < SideAt ? Jolt(_time) : Vector2.zero)) * GameSettings.ScreenShake;
         _cam.transform.SetPositionAndRotation(position + rotation * new Vector3(jitter.x, jitter.y, 0f),
             rotation * Quaternion.Euler(0f, 0f, jitter.x * 4f));
         _cam.fieldOfView = Mathf.Lerp(fov, _endFov, back);

@@ -105,7 +105,7 @@ public class PhantomDecoy : MonoBehaviour
         // 발치에서부터 칠해지며 나타나고, 수명이 끝나갈 때 깜빡이며 사라짐
         float left = _life - _age;
         float alpha = 1f, show = Mathf.Lerp(-0.3f, 1.25f, Mathf.Clamp01((_age - 0.08f) / 0.5f));
-        if (left < 2f) alpha *= Mathf.Clamp01(left / 2f) * (0.6f + 0.4f * Mathf.Sin(_age * 25f));
+        if (left < 2f) alpha *= Mathf.Clamp01(left / 2f) * (GameSettings.ReduceFlash ? 1f : 0.6f + 0.4f * Mathf.Sin(_age * 25f));
         foreach (var m in _materials)
         {
             if (!m) continue;
@@ -177,7 +177,7 @@ public class PhantomDecoy : MonoBehaviour
         light.type = LightType.Point;
         light.color = new Color(0.62f, 0.70f, 1f);
         light.range = radius * 2f;
-        light.intensity = 10f;
+        light.intensity = 10f * GameSettings.FlashScale;
         light.shadows = LightShadows.None;
         Destroy(lightObject, 0.25f);
     }

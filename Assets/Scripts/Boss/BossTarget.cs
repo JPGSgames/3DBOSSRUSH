@@ -380,7 +380,7 @@ public class BossTarget : MonoBehaviour
 
     void Flash()
     {
-        if (!tintOnHit) return;
+        if (!tintOnHit || GameSettings.ReduceFlash) return; // 화면을 채우는 몸 전체가 빨갛게 번쩍이지 않게
         if (!_flashing)
         {
             // 캡슐뿐 아니라 자식(나중에 넣을 모델)까지 모두 빨갛게

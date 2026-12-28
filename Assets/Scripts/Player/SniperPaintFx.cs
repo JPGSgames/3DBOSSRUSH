@@ -378,7 +378,8 @@ public class SniperPaintFx : MonoBehaviour
     {
         float left = Time.unscaledTime - _releaseAt, r = Mathf.Max(0f, left);
         bool open = left >= 0f, struck = open && _hit != HitKind.None;
-        float flash = Mathf.Exp(-22f * r), hit = struck ? Mathf.Exp(-9f * r) : 0f;
+        float soft = GameSettings.FlashScale;   // 총구와 맞은 자리에서 확 터지는 빛
+        float flash = soft * Mathf.Exp(-22f * r), hit = struck ? soft * Mathf.Exp(-9f * r) : 0f;
         Vector4 muzzle = OnScreen(_muzzle), ahead = OnScreen(_muzzle + _dir * 1.5f), end = OnScreen(_end);
         // 화면에서의 크기는 시안의 거리(28m)에서와 같게, 멀면 작고 가까우면 조금 크게
         float size = Mathf.Clamp(28f / Mathf.Max(1f, end.z), 0.4f, 1.35f);
@@ -396,9 +397,9 @@ public class SniperPaintFx : MonoBehaviour
         m.SetVector("_SpL2", new Vector3(1f, 0.56f, 0.28f) * (560f * hit * _near * _near));
         m.SetVector("_SpMuzzlePos", muzzle);
         m.SetVector("_SpHitPos", end);
-        m.SetVector("_SpGas", new Vector4(to.x, to.y, 1.15f, muzzle.z > 0.1f ? Mathf.Exp(-26f * r) : 0f));
+        m.SetVector("_SpGas", new Vector4(to.x, to.y, 1.15f, muzzle.z > 0.1f ? soft * Mathf.Exp(-26f * r) : 0f));
         m.SetFloat("_SpGasSeed", 3f + r * 2.5f);
-        m.SetVector("_SpHitFire", new Vector4(struck && end.z > 0.1f ? 1.3f * Mathf.Exp(-11f * r) : 0f, 1.45f * size, 5f + r * 3f));
+        m.SetVector("_SpHitFire", new Vector4(struck && end.z > 0.1f ? soft * 1.3f * Mathf.Exp(-11f * r) : 0f, 1.45f * size, 5f + r * 3f));
 
         // 먼지 · 연기는 느려진 시간을 따름
         float g = open ? _game : 0f;
