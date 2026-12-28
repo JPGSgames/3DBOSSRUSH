@@ -337,6 +337,7 @@ public partial class WormChase : MonoBehaviour
         if (_act == Act.Stunned)
         {
             _act = Act.Roam;
+            KeepCrossings();
             Resume();
         }
         if (!_boss.StunFull) _surfacing = false;
@@ -596,6 +597,7 @@ public partial class WormChase : MonoBehaviour
     {
         _untangle |= _pattern == Pattern.Coil || _act == Act.Retreat;
         _act = Act.Stunned;
+        _lainAt = _boss.headAt;
         _pattern = Pattern.None;
         ClearMarks();
         _boss.strike = 1f;
@@ -607,6 +609,19 @@ public partial class WormChase : MonoBehaviour
             if (_crossings[i].open) continue;
             if (_crossings[i].ring != null) _hole.Close(_crossings[i].ring);
             _crossings.RemoveAt(i);
+        }
+    }
+
+    float _lainAt; // 쓰러질 때 머리가 있던 거리
+
+    /// <summary>깨어나면 길을 처음부터 다시 만들어 거리도 새로 셈: 몸이 꽂혀 있는 구멍의 자리를 새 길의 거리로 옮김 (그대로 두면 꼬리가 지나간 것을 몰라 구멍이 메워지지 않음)</summary>
+    void KeepCrossings()
+    {
+        float moved = _boss.headAt - _lainAt;
+        foreach (var c in _crossings)
+        {
+            c.at += moved;
+            c.rubbedAt = _boss.headAt;
         }
     }
 
@@ -1208,8 +1223,8 @@ public partial class WormChase : MonoBehaviour
         if (_leaping) _leapTop = Mathf.Max(_leapTop, TopOf(_boss.headAt + MouthLength, path.End));
     }
 
-    // 충격파를 치러 가는 길이면 가운데 구멍을 씀: 흔들리던 자리가 그대로 솟는 자리로 이어짐
-    WormHole.Ring NewHole(Vector3 point) => _act == Act.ToQuake ? _hole.NextHome() : _hole.Take(point);
+    // 충격파를 치러 솟는 자리면 가운데 구멍을 씀: 흔들리던 자리가 그대로 솟는 자리로 이어짐 (그리로 가려고 파고드는 자리는 평소처럼 새 구멍)
+    WormHole.Ring NewHole(Crossing c) => c.emerges && _act == Act.ToQuake ? _hole.NextHome() : _hole.Take(c.point);
 
     /// <summary>길을 새로 시작하기 전에 지금까지의 구멍을 모두 메움 (메우지 않고 잊으면 계속 뚫려 있음)</summary>
     void LeaveCrossings()
@@ -1241,12 +1256,12 @@ public partial class WormChase : MonoBehaviour
                 const float rumbleLead = 16f;
                 if (coming && left < rumbleLead) // 나오기 전에 그 자리가 흔들려 피할 틈을 줌
                 {
-                    c.ring ??= NewHole(c.point);
+                    c.ring ??= NewHole(c);
                     _hole.Rumble(c.ring, 1f - Mathf.Clamp01(left / rumbleLead));
                     CameraEffects.Current?.Rumble(c.point, 1f - Mathf.Clamp01(left / rumbleLead));
                 }
                 if (left > 0f) continue;
-                c.ring ??= NewHole(c.point);
+                c.ring ??= NewHole(c);
                 _hole.Burst(c.ring, coming ? 1f : 0.45f);
                 if (c.emerges) _burrow.EndWarn();
                 Sfx.At(coming || c.emerges ? "Boss_Erupt" : "Boss_Dive", c.point);
