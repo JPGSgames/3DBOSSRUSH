@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 /// <summary>
 /// 기절한 지렁이의 얼굴 앞에서 E: 눈에 카드를 던져 꽂고, 그 카드를 총으로 쏴 터뜨림 (시안 C "꽂고 쏜다", 2026-12-22 사용자 선택).
@@ -15,7 +14,6 @@ using UnityEngine.InputSystem;
 public class EyeCardThrow : MonoBehaviour
 {
     [Header("쓸 수 있는 자리")]
-    public Key key = Key.E;
     [Tooltip("눈에서 이만큼 안에 서야 함 (m, 수평 거리)")]
     public float reach = 11f;
     [Tooltip("얼굴 정면에서 벗어날 수 있는 각도 (도)")]
@@ -140,8 +138,7 @@ public class EyeCardThrow : MonoBehaviour
         if (!Active)
         {
             _near = Free ? Nearest() : null;
-            var kb = Keyboard.current;
-            if (_near && kb != null && kb[key].wasPressedThisFrame) Begin(_near);
+            if (_near && GameKeys.Down(GameKey.Card)) Begin(_near);
             return;
         }
 
@@ -538,6 +535,6 @@ public class EyeCardThrow : MonoBehaviour
         var view = Camera.main;
         if (!view) return;
         Vector3 at = view.WorldToScreenPoint(_near.EyeSurface(_near.MouthForward));
-        if (at.z > 0f) UiTheme.KeyMark(new Vector2(at.x, Screen.height - at.y), key.ToString(), Screen.height / 720f);
+        if (at.z > 0f) UiTheme.KeyMark(new Vector2(at.x, Screen.height - at.y), GameKeys.Label(GameKey.Card), Screen.height / 720f);
     }
 }

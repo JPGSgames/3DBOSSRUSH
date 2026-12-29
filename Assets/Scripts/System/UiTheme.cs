@@ -121,6 +121,17 @@ public static class UiTheme
     /// <summary>글자가 차지하는 폭</summary>
     public static float Width(string text, GUIStyle style) => style.CalcSize(new GUIContent(text)).x;
 
+    /// <summary>키 이름의 글꼴. 숫자 글꼴에는 한글 · 일본어가 없어서 "우클릭" 같은 이름은 본문 글꼴로</summary>
+    public static Face KeyFace(string key)
+    {
+        foreach (char ch in key) if (ch >= '\u2e80') return Face.Black;
+        return Face.Display;
+    }
+
+    /// <summary>폭에 들어가는 글자 크기 (넘치지 않으면 size 그대로). 바꾼 키의 이름이 길 때</summary>
+    static float FitSize(string text, Face face, float size, float width) =>
+        Mathf.Min(size, size * width / Mathf.Max(1f, Width(text, Style(face, size))));
+
     // ───────────────────────── 도형 ─────────────────────────
 
     public static Color Fade(Color c, float alpha) => new Color(c.r, c.g, c.b, c.a * alpha);
@@ -425,13 +436,15 @@ public static class UiTheme
         }
     }
 
-    /// <summary>키보드 키 하나 (둥근 네모에 글자). width는 키의 폭 (Space처럼 긴 키)</summary>
-    public static void KeyCap(Vector2 centre, string key, bool on, float scale, float width = 22f, float alpha = 1f)
+    /// <summary>키 하나 (둥근 네모에 글자). 이름이 길면 왼쪽으로 길어져 오른쪽 끝이 그대로임 (centre는 한 글자일 때의 가운데)</summary>
+    public static void KeyCap(Vector2 centre, string key, bool on, float scale, float alpha = 1f)
     {
+        float width = Mathf.Max(22f, Width(key, Style(KeyFace(key), 14f * scale)) / scale + 8f);
+        centre.x -= (width - 22f) * 0.5f * scale;
         var rect = new Rect(centre.x - width * 0.5f * scale, centre.y - 11f * scale, width * scale, 22f * scale);
         Card(Grow(rect, 1.5f * scale), Fade(on ? Ink : Muted, alpha), 6f * scale);
         Card(rect, Fade(on ? Text : Ink, alpha), 5f * scale);
-        Label(rect, key, Style(Face.Display, 14f * scale, TextAnchor.MiddleCenter), Fade(on ? Ink : Muted, alpha), 0f);
+        Label(rect, key, Style(KeyFace(key), 14f * scale, TextAnchor.MiddleCenter), Fade(on ? Ink : Muted, alpha), 0f);
     }
 
     /// <summary>게임 속 자리에 띄우는 "지금 이 키" 표시: 진홍 마름모에 누를 키</summary>
@@ -441,7 +454,16 @@ public static class UiTheme
         Diamond(at, 42f * scale, Text);
         Diamond(at, 38f * scale, Hot);
         Label(new Rect(at.x - 30f * scale, at.y - 30f * scale, 60f * scale, 60f * scale), key,
-            Style(Face.Display, 28f * scale, TextAnchor.MiddleCenter), Color.white, 0.5f, 1.5f * scale);
+            Style(KeyFace(key), FitSize(key, KeyFace(key), 28f * scale, 36f * scale), TextAnchor.MiddleCenter), Color.white, 0.5f, 1.5f * scale);
+    }
+
+    /// <summary>카드 귀퉁이의 키 이름. 길면 카드 안쪽으로 늘어나고, 그래도 넘치면 줄어듦</summary>
+    public static void KeyCorner(Rect rect, string key, float size, Color color)
+    {
+        var face = KeyFace(key);
+        bool wide = Width(key, Style(face, size)) > rect.width;
+        if (wide) rect = new Rect(rect.x + rect.width * 0.22f, rect.y, rect.width * 1.9f, rect.height);
+        Label(rect, key, Style(face, FitSize(key, face, size, rect.width), wide ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter), color, 0f);
     }
 
     // ───────────────────────── 못 쓸 때의 반응 ─────────────────────────

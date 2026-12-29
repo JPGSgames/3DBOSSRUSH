@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 /// <summary>
 /// Q: 총구에서 마른 붓 가닥이 꼬인 빔을 쏩니다.
@@ -16,7 +15,6 @@ using UnityEngine.InputSystem;
 public class BeamSkill : MonoBehaviour
 {
     [Header("키 · 타이밍 (effect.blend 24fps 기준, 임시 값)")]
-    public Key key = Key.Q;
     [Tooltip("켜면 이 스크립트가 직접 키를 받음. 랜덤 스킬(RandomSkill)이 붙으면 꺼지고 거기서 시작시킴")]
     public bool useOwnKey = true;
     [Tooltip("모으는 시간. 이동안에도 화면이 보이고 겨눌 수 있음")]
@@ -233,8 +231,7 @@ public class BeamSkill : MonoBehaviour
     void Update()
     {
         if (!useOwnKey || !CanBegin) return;
-        var kb = Keyboard.current;
-        if (kb != null && kb[key].wasPressedThisFrame) Begin();
+        if (GameKeys.Down(GameKey.Skill)) Begin();
     }
 
     void Begin()
@@ -377,8 +374,7 @@ public class BeamSkill : MonoBehaviour
     /// <summary>조준하는 동안 왼쪽 클릭: 바로 쏨 (조준 단계에 막 들어온 순간의 클릭은 받지 않음)</summary>
     bool FirePressed()
     {
-        var mouse = Mouse.current;
-        return clickToFire && mouse != null && _phaseTime > 0.1f && mouse.leftButton.wasPressedThisFrame;
+        return clickToFire && _phaseTime > 0.1f && GameKeys.Down(GameKey.Fire);
     }
 
     /// <summary>몸이 빔 방향을 바라보게 (스킬을 쓰는 동안 계속)</summary>

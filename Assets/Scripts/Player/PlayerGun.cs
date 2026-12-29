@@ -228,8 +228,7 @@ public class PlayerGun : MonoBehaviour
             if (_ammo < magazineSize && !IsReloading) StartReload();
         }
         // R: 수동 재장전 (탄이 다 차 있거나 이미 재장전 중이면 무시)
-        var kb = Keyboard.current;
-        if (kb != null && kb.rKey.wasPressedThisFrame && !IsReloading && _ammo < magazineSize && !SniperSkill.Holding)
+        if (GameKeys.Down(GameKey.Reload) && !IsReloading && _ammo < magazineSize && !SniperSkill.Holding)
             StartReload();
         // 커서가 풀려 있으면 이 클릭은 커서를 다시 잡는 용도
         if (Cursor.lockState != CursorLockMode.Locked)
@@ -239,12 +238,12 @@ public class PlayerGun : MonoBehaviour
             return;
         }
         // 화면 버튼(결과 화면의 다시 하기 등)을 누른 클릭은 게임이 시작돼도 한 발로 치지 않음
-        if (_waitRelease && !mouse.leftButton.isPressed) _waitRelease = false;
-        bool held = mouse.leftButton.isPressed && !_waitRelease;
+        if (_waitRelease && !GameKeys.Held(GameKey.Fire)) _waitRelease = false;
+        bool held = GameKeys.Held(GameKey.Fire) && !_waitRelease;
 
         // 누르고 있으면 최소 간격마다 한 발. 재장전 중에는 발사하지 않음
         // (서 있을 때는 클립이 시작해 격발 프레임에 총이 나가므로, 클립은 발사 간격보다 그만큼 먼저 시작함)
-        if (held && mouse.leftButton.wasPressedThisFrame) _queuedUntil = Time.time + QueueTime;
+        if (held && GameKeys.Down(GameKey.Fire)) _queuedUntil = Time.time + QueueTime;
         // 저격총을 든 동안(SniperSkill)은 그쪽이 좌클릭을 받음. 팔 자세(우클릭 조준)는 그대로
         bool wants = (held || Time.time < _queuedUntil) && !IsReloading && _ammo > 0 && !SniperSkill.Holding;
         bool busy = _mover != null && (_mover.Airborne || _mover.Dodging || _mover.Rising || _mover.Sliding);

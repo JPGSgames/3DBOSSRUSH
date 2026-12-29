@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 /// <summary>
 /// 저격총 스킬의 연출 (docs/intent/sniper-skill.md). Q 무작위 스킬의 결과로 나옵니다(RandomSkill, 비중은 임시 값).
@@ -414,9 +413,8 @@ public class SniperSkill : MonoBehaviour
 
     void UpdateReady(float dt, bool down)
     {
-        var mouse = Mouse.current;
         bool locked = Cursor.lockState == CursorLockMode.Locked;
-        bool aim = mouse != null && mouse.rightButton.isPressed && locked && !down;
+        bool aim = GameKeys.Held(GameKey.Aim) && locked && !down;
 
         if (!_scoped && aim) EnterScope();
         else if (_scoped && !aim) ExitScope();
@@ -438,7 +436,7 @@ public class SniperSkill : MonoBehaviour
         }
 
         // 조준경이 준비됐을 때만 쏨. 조준경 없이 · 준비 전의 좌클릭은 무시
-        bool click = mouse != null && mouse.leftButton.wasPressedThisFrame && locked && !down;
+        bool click = GameKeys.Down(GameKey.Fire) && locked && !down;
         if (click && _scoped && _ready) { Fire(_gun.CenterPoint(_camera, reach)); return; }
         _raise = _scoped;
     }

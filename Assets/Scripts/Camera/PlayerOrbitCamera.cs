@@ -207,8 +207,7 @@ public class PlayerOrbitCamera : MonoBehaviour
         if (playing)
         {
             if (!inputLocked) HandleInput(); // 스킬 연출 중에는 마우스로 돌리지 않음
-            var m = Mouse.current;
-            bool zoomHeld = m != null && m.rightButton.isPressed && Cursor.lockState == CursorLockMode.Locked;
+            bool zoomHeld = GameKeys.Held(GameKey.Aim) && Cursor.lockState == CursorLockMode.Locked;
             _zoom = Mathf.MoveTowards(_zoom, zoomHeld ? 1f : 0f, zoomSpeed2 * Time.deltaTime);
         }
 

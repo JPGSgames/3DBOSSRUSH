@@ -13,8 +13,6 @@ public class ElementalAmmo : MonoBehaviour
     public int grantCount = 2;
     [Tooltip("한 번에 가질 수 있는 최대 수. 넘치면 가장 오래된 것부터 새 것으로 교체됨")]
     public int maxCount = 2;
-    [Tooltip("받으면 저절로 켜지는 속성 탄환을 끄고 켜는 키 (끄면 다음 탄환부터 일반 탄)")]
-    public UnityEngine.InputSystem.Key key = UnityEngine.InputSystem.Key.T;
 
     /// <summary>다음에 쏘는 탄환이 속성 탄환인지 (받으면 켜지고, T로 끄고 켬)</summary>
     public bool Armed { get; private set; }
@@ -61,8 +59,7 @@ public class ElementalAmmo : MonoBehaviour
     void Update()
     {
         if (GameMenu.IsOpen || Time.timeScale <= 0f) return;
-        var kb = UnityEngine.InputSystem.Keyboard.current;
-        if (kb != null && kb[key].wasPressedThisFrame && _queue.Count > 0)
+        if (GameKeys.Down(GameKey.Element) && _queue.Count > 0)
         {
             Armed = !Armed;
             Sfx.Play(Armed ? "Element_Arm" : "Element_Disarm");
@@ -102,6 +99,6 @@ public class ElementalAmmo : MonoBehaviour
         }
 
         var cap = new Vector2(right - (n - 1) * step - 42f * scale, y);
-        UiTheme.KeyCap(cap, key.ToString(), Armed, scale);
+        UiTheme.KeyCap(cap, GameKeys.Label(GameKey.Element), Armed, scale);
     }
 }

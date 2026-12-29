@@ -16,7 +16,6 @@ using UnityEngine.InputSystem;
 public class RandomSkill : MonoBehaviour
 {
     [Header("키 · 확률 (임시 값)")]
-    public Key key = Key.Q;
     [Tooltip("확률처럼 쓰는 비중. 지금 합이 110: 빔 10 · 보스 회복 10 · 내 회복 5 · 분신 15 · 속성 탄환 20 · 시간 정지 10 · 저격총 10 · 탄환 증감 30")]
     public float beamWeight = 10f;
     public float bossHealWeight = 10f;
@@ -145,7 +144,7 @@ public class RandomSkill : MonoBehaviour
             if (!SniperSkill.Busy && !_healing && !(_mover && _mover.Down) && !BeamSkill.AnyActive) StartSniper();
             return;
         }
-        if (kb == null || !kb[key].wasPressedThisFrame) return;
+        if (!GameKeys.Down(GameKey.Skill)) return;
         if (SniperSkill.Busy) return;   // 저격총을 든 동안은 Q를 받지 않음
         if (_healing || Time.time < _nextReady || (_mover && _mover.Down)) return;
         if (_beam != null && !_beam.CanBegin) return;   // 빔을 쓰는 중이거나 식히는 중
@@ -473,8 +472,7 @@ public class RandomSkill : MonoBehaviour
             if (glow > 0f) UiTheme.DrawSuitPart(PaperCanvas.Suit.Spade, suit, size, UiTheme.Fade(Color.Lerp(FillingSpade, Color.white, glow), cooling ? 0.7f : 1f), share);
             UiTheme.DrawSuitPart(PaperCanvas.Suit.Spade, suit, size, cooling ? UiTheme.Fade(FillingSpade, 0.55f) : FillingSpade, share - 0.16f * glow);
         }
-        var corner = UiTheme.Style(UiTheme.Face.Display, 18f * scale, TextAnchor.MiddleCenter);
-        UiTheme.Label(new Rect(at.x - 32f * scale, at.y - 43f * scale, 24f * scale, 22f * scale), key.ToString(), corner, front ? UiTheme.Ink : UiTheme.Muted, 0f);
+        UiTheme.KeyCorner(new Rect(at.x - 32f * scale, at.y - 43f * scale, 24f * scale, 22f * scale), GameKeys.Label(GameKey.Skill), 18f * scale, front ? UiTheme.Ink : UiTheme.Muted);
         if (cooling)
             UiTheme.Label(new Rect(at.x - 33f * scale, suit.y - 20f * scale, 66f * scale, 40f * scale), Mathf.CeilToInt(_cooldownUntil - Time.time).ToString(),
                 UiTheme.Style(UiTheme.Face.Display, 30f * scale, TextAnchor.MiddleCenter), Color.Lerp(UiTheme.Text, UiTheme.Danger, deny), 0.8f, 1.5f * scale);

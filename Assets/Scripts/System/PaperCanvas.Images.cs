@@ -13,9 +13,15 @@ public sealed partial class PaperCanvas
 
     readonly Dictionary<Texture, Material> _pictures = new Dictionary<Texture, Material>();
     readonly Dictionary<UiTheme.Face, Material> _faces = new Dictionary<UiTheme.Face, Material>();
+    readonly Dictionary<Font, Material> _foreign = new Dictionary<Font, Material>(); // 지금 언어가 아닌 언어의 글꼴
 
-    Material TypeMaterial(UiTheme.Face face)
+    Material TypeMaterial(UiTheme.Face face, Font font, Lang.Id language)
     {
+        if (language != Lang.Current && face < UiTheme.Face.Display)
+        {
+            if (!_foreign.TryGetValue(font, out var other)) _foreign[font] = other = Make(_ink.shader);
+            return other;
+        }
         if (face == UiTheme.Face.Black) return _black;
         if (face == UiTheme.Face.Bold) return _bold;
         if (!_faces.TryGetValue(face, out var material)) _faces[face] = material = Make(_ink.shader);
@@ -26,8 +32,10 @@ public sealed partial class PaperCanvas
     {
         foreach (var material in _pictures.Values) if (material) Object.Destroy(material);
         foreach (var material in _faces.Values) if (material) Object.Destroy(material);
+        foreach (var material in _foreign.Values) if (material) Object.Destroy(material);
         _pictures.Clear();
         _faces.Clear();
+        _foreign.Clear();
     }
 
     /// <summary>
