@@ -1313,6 +1313,44 @@ public class WormBoss : MonoBehaviour
         _eye.localScale = _eyeScale * (1f - 0.07f * _eyePress + 0.12f * (_eyeHurt > 0f ? 0f : Mathf.Max(roar, 0.6f * Mathf.Clamp01(_struck))));
     }
 
+    /// <summary>마디의 앞뒤 끝 (0 = 머리)</summary>
+    void Ends(int i, out Vector3 a, out Vector3 b)
+    {
+        a = i == 0 ? _points[0] + _headFrame * Vector3.forward * (1.2f * scale) : _points[i - 1];
+        b = _points[i];
+    }
+
+    // 모델이 몸 판정보다 튀어나온 폭 (m, 임시 값): 머리의 볼 · 뿔, 꼬리 끝을 두른 깃. 카메라가 몸속인지 볼 때만 씀
+    const float HeadBulge = 1.2f, TailBulge = 2.4f;
+
+    /// <summary>화면에 그려지는 몸 한 마디의 두 끝과 굵기. 충돌체와 달리 쓰러진 뒤에도 있고, 뼈가 땅 밑이어도 살이 땅 위로 나와 있으면 셈. 다 묻힌 마디나 숨은 몸이면 false</summary>
+    public bool Flesh(int i, out Vector3 a, out Vector3 b, out float radius)
+    {
+        Ends(i, out a, out b);
+        radius = i == 0 ? bodyRadius + 0.1f + HeadBulge : bodyRadius * Mathf.Max(weight.Girth[i - 1], weight.Girth[i]);
+        if (i > 0 && i == _count - 1)
+        {
+            // 깃은 마지막 마디의 앞쪽 반을 두름 (굵어진 만큼 뒤로 더 나가지 않게 끝을 당김)
+            b = (a + b) * 0.5f;
+            radius += TailBulge;
+        }
+        return model.gameObject.activeSelf && Mathf.Max(a.y, b.y) + radius > transform.position.y;
+    }
+
+    /// <summary>p에서 그려지는 몸 겉면까지의 거리 (m, 몸속이면 음수)</summary>
+    public float SkinGap(Vector3 p)
+    {
+        float gap = float.MaxValue;
+        for (int i = 0; i < _count; i++)
+        {
+            if (!Flesh(i, out Vector3 a, out Vector3 b, out float radius)) continue;
+            Vector3 ab = b - a;
+            float k = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            gap = Mathf.Min(gap, Vector3.Distance(p, a + ab * k) - radius);
+        }
+        return gap;
+    }
+
     void PlaceColliders()
     {
         _eruptFor = Mathf.Max(0f, _eruptFor - Time.deltaTime);
@@ -1323,18 +1361,7 @@ public class WormBoss : MonoBehaviour
         {
             var c = _colliders[i];
             if (!c) continue;
-            Vector3 a, b; // 마디의 앞뒤 끝
-            if (i == 0)
-            {
-                Vector3 forward = _headFrame * Vector3.forward;
-                a = _points[0] + forward * (1.2f * scale);
-                b = _points[0];
-            }
-            else
-            {
-                a = _points[i - 1];
-                b = _points[i];
-            }
+            Ends(i, out Vector3 a, out Vector3 b);
             bool on = solid && Mathf.Max(a.y, b.y) > ground;
             if (c.enabled != on) c.enabled = on;
             if (!on) continue;
@@ -1435,18 +1462,13 @@ public class WormBoss : MonoBehaviour
         return null;
     }
 
-    /// <summary>머리 모델(볼 · 뿔)이 머리 판정보다 튀어나온 폭 (m, 임시 값). 카메라가 머리에 붙었는지 볼 때만 씀</summary>
-    public const float HeadBulge = 1.2f;
-    public static float Bulge(Collider c) => c.name == HeadHitName ? HeadBulge : 0f;
-    const string HeadHitName = "HeadHit";
-
     void BuildColliders()
     {
         for (int i = 0; i < _colliders.Length && i < _count; i++)
         {
             // 첫 몸 마디는 머리와 같은 자리
             if (i > 0 && _offset[i] - _offset[i - 1] < 0.01f) continue;
-            var go = new GameObject(i == 0 ? HeadHitName : "BodyHit" + i);
+            var go = new GameObject(i == 0 ? "HeadHit" : "BodyHit" + i);
             go.transform.SetParent(transform, false);
             var c = go.AddComponent<CapsuleCollider>();
             c.direction = 2;

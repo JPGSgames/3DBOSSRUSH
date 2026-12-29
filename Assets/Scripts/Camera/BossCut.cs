@@ -21,7 +21,7 @@ public class BossCut
     static readonly int EyeId = Shader.PropertyToID("_Eye"), SkinId = Shader.PropertyToID("_Skin"), KindId = Shader.PropertyToID("_SceneryKind");
 
     readonly Vector4[] _a = new Vector4[MaxBody], _b = new Vector4[MaxBody];
-    readonly Dictionary<BossTarget, CapsuleCollider[]> _bodies = new Dictionary<BossTarget, CapsuleCollider[]>();
+    readonly HashSet<WormBoss> _marked = new HashSet<WormBoss>();
     int _count;
     Vector4 _cut;
     RenderTexture _mask;
@@ -56,7 +56,7 @@ public class BossCut
     public void Off()
     {
         _cut = Vector4.zero;
-        _bodies.Clear(); // 다음에는 다시 찾음 (난이도 · 모델이 바뀌었을 수 있음)
+        _marked.Clear(); // 다음에는 다시 표시함 (난이도 · 모델이 바뀌었을 수 있음)
     }
 
     public void Dispose()
@@ -80,29 +80,19 @@ public class BossCut
         return _mask.Create();
     }
 
-    /// <summary>카메라가 붙은 보스의 몸 마디를 모음. 떨어져 있는 다른 보스는 자르지 않음</summary>
+    /// <summary>카메라가 붙은 보스의 몸 마디를 모음 (쓰러진 몸도). 떨어져 있는 다른 보스는 자르지 않음</summary>
     void Collect(Vector3 eye)
     {
         _count = 0;
         foreach (var boss in BossTarget.All)
         {
-            if (!boss || !boss.isActiveAndEnabled) continue;
-            if (!_bodies.TryGetValue(boss, out var body))
-            {
-                _bodies[boss] = body = boss.GetComponentsInChildren<CapsuleCollider>(true);
-                Mark(boss);
-            }
+            if (!boss || !boss.isActiveAndEnabled || !boss.TryGetComponent(out WormBoss worm)) continue;
+            if (_marked.Add(worm)) Mark(worm);
             int first = _count;
             bool touched = false;
-            foreach (var c in body)
+            for (int i = 0; i < worm.JointCount && _count < MaxBody; i++)
             {
-                if (_count >= MaxBody) break;
-                if (!c || !c.enabled || !c.gameObject.activeInHierarchy) continue;
-                Transform t = c.transform;
-                Vector3 scale = t.lossyScale;
-                Vector3 axis = (c.direction == 0 ? t.right : c.direction == 1 ? t.up : t.forward) * (Mathf.Max(0f, c.height * 0.5f - c.radius) * scale[c.direction]);
-                float r = c.radius * Mathf.Max(scale[(c.direction + 1) % 3], scale[(c.direction + 2) % 3]) + WormBoss.Bulge(c);
-                Vector3 middle = t.TransformPoint(c.center), a = middle - axis, b = middle + axis;
+                if (!worm.Flesh(i, out Vector3 a, out Vector3 b, out float r)) continue;
                 bool near = Distance(eye, a, b) - r < Touch;
                 touched |= near;
                 _a[_count] = new Vector4(a.x, a.y, a.z, r);
@@ -113,7 +103,7 @@ public class BossCut
     }
 
     /// <summary>잘라도 되는 보스 몸이라고 재질에 표시함. 같은 셰이더를 쓰는 구멍 둘레의 흙더미와 돌까지 잘리지 않게</summary>
-    static void Mark(BossTarget boss)
+    static void Mark(WormBoss boss)
     {
         foreach (var r in boss.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             foreach (var m in r.materials) // 원본 에셋이 아니라 보스가 쓰는 복사본
