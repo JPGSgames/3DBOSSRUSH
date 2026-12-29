@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 /// <summary>
 /// 카메라 프리뷰 테스트용 간단한 플레이어 이동 (WASD, 카메라 기준 방향).
@@ -244,14 +243,14 @@ public class SimplePlayerMover : MonoBehaviour
             return;
         }
 
-        var kb = inputLocked || Dead ? null : Keyboard.current;
+        bool listening = !inputLocked && !Dead;
         Vector2 input = Vector2.zero;
-        if (kb != null)
+        if (listening)
         {
-            if (kb.wKey.isPressed) input.y += 1;
-            if (kb.sKey.isPressed) input.y -= 1;
-            if (kb.dKey.isPressed) input.x += 1;
-            if (kb.aKey.isPressed) input.x -= 1;
+            if (GameKeys.Held(GameKey.Forward)) input.y += 1;
+            if (GameKeys.Held(GameKey.Back)) input.y -= 1;
+            if (GameKeys.Held(GameKey.Right)) input.x += 1;
+            if (GameKeys.Held(GameKey.Left)) input.x -= 1;
         }
         input = Vector2.ClampMagnitude(input, 1f);
 
@@ -264,7 +263,7 @@ public class SimplePlayerMover : MonoBehaviour
 
         bool grounded = _cc.isGrounded && _verticalVelocity <= 0f;
         if (grounded) _groundedAt = Time.time;
-        if (kb != null && kb.spaceKey.wasPressedThisFrame)
+        if (listening && GameKeys.Down(GameKey.Jump))
         {
             // 스태미나가 다 떨어지면 점프하지 못함
             if (_vitals && !_vitals.CanJump) { _vitals.DenyJump(); _jumpPressedAt = -1f; }
@@ -277,7 +276,7 @@ public class SimplePlayerMover : MonoBehaviour
         if (Airborne) LeaveDodge(); // 공중에서는 슬라이딩하지 않음 (발판에서 미끄러져 떨어지면 끝남)
         if (Airborne && !JustJumped && _airEntrySpeed < 0f) _airEntrySpeed = _speed;
 
-        if (kb != null && kb.cKey.wasPressedThisFrame && !Airborne && _dodgeTime < 0f && Time.time >= _dodgeReadyAt
+        if (listening && GameKeys.Down(GameKey.Slide) && !Airborne && _dodgeTime < 0f && Time.time >= _dodgeReadyAt
             && _vitals.TrySpendSlide()) // 스태미나가 모자라면 나가지 않음
             StartDodge(wanted);
 
@@ -307,7 +306,7 @@ public class SimplePlayerMover : MonoBehaviour
             {
                 // 달리기: Shift를 누르고 움직이는 동안 스태미나를 쓰며 빠르게. 조준 · 사격 · 느린 걸음 중에는 안 됨
                 if (!_gun) TryGetComponent(out _gun);
-                bool shift = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+                bool shift = listening && GameKeys.Held(GameKey.Run);
                 if (!shift) _sprintSpent = false;
                 Sprinting = shift && !_sprintSpent && Pushing && !Aiming && !(_gun && _gun.Shooting)
                     && SpeedScale >= 1f && _vitals != null;
@@ -330,7 +329,7 @@ public class SimplePlayerMover : MonoBehaviour
         }
         else
         {
-            if (_jumping && !_jumpCutDone && _verticalVelocity > 0f && (kb == null || !kb.spaceKey.isPressed))
+            if (_jumping && !_jumpCutDone && _verticalVelocity > 0f && (!listening || !GameKeys.Held(GameKey.Jump)))
             {
                 _verticalVelocity *= jumpCut;
                 _jumpCutDone = true;

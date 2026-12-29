@@ -33,6 +33,7 @@ public static class GameSettings
         AutoSave = PlayerPrefs.GetInt("autoSave", 1) == 1;
         AutoSaveInterval = PlayerPrefs.GetFloat("autoSaveInterval", 60f);
         AutoSaveName = PlayerPrefs.GetString("autoSaveName", "");
+        GameKeys.Load();
     }
 
     public static void Save()
@@ -48,6 +49,7 @@ public static class GameSettings
         PlayerPrefs.SetInt("autoSave", AutoSave ? 1 : 0);
         PlayerPrefs.SetFloat("autoSaveInterval", AutoSaveInterval);
         PlayerPrefs.SetString("autoSaveName", AutoSaveName.Trim());
+        GameKeys.Save();
         PlayerPrefs.Save();
     }
 

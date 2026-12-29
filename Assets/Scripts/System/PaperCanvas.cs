@@ -186,6 +186,10 @@ public sealed partial class PaperCanvas
     public Vector2 FromScreen(Vector2 pixel) =>
         new Vector2((pixel.x - (_width - W * Unit) * 0.5f) / Unit, (_height - pixel.y - (_height - H * Unit) * 0.5f) / Unit);
 
+    /// <summary>기준 좌표의 네모를 OnGUI 좌표로</summary>
+    public Rect ToScreen(Rect area) =>
+        new Rect(area.x * Unit + (_width - W * Unit) * 0.5f, area.y * Unit + (_height - H * Unit) * 0.5f, area.width * Unit, area.height * Unit);
+
     // ───────────────────────── 자리 옮기기 ─────────────────────────
 
     public void Save() => _stack.Push(_m);
@@ -417,13 +421,17 @@ public sealed partial class PaperCanvas
     }
 
     /// <summary>글꼴을 골라 쓰는 한 줄 글자 (숫자는 UiTheme.Face.Display)</summary>
-    public void Text(string text, float x, float y, float size, Color32 color, int align, UiTheme.Face face)
+    public void Text(string text, float x, float y, float size, Color32 color, int align, UiTheme.Face face) =>
+        Text(text, x, y, size, color, align, face, Lang.Current);
+
+    /// <summary>언어까지 골라 쓰는 한 줄 글자 (언어 이름, 플레이어가 지은 이름)</summary>
+    public void Text(string text, float x, float y, float size, Color32 color, int align, UiTheme.Face face, Lang.Id language)
     {
-        var font = UiTheme.FontOf(face);
+        var font = UiTheme.FontOf(face, language);
         if (!font || string.IsNullOrEmpty(text)) return;
         int px = Mathf.Clamp(Mathf.RoundToInt(size * Unit), 6, 160);
         font.RequestCharactersInTexture(text, px);
-        var material = TypeMaterial(face);
+        var material = TypeMaterial(face, font, language);
         material.mainTexture = font.material.mainTexture;
 
         float k = size / px, width = 0f;

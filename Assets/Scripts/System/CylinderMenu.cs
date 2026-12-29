@@ -6,28 +6,28 @@ using static PaperCanvas;
 
 /// <summary>
 /// 메인메뉴 첫 화면: 화면을 가득 채운 큰 실린더와, 메뉴 이름이 적힌 탄 네 발.
-/// 불러오기 · 설정은 고른 탄이 약실에 꽂히고 판이 나옵니다. 새 게임은 네 발이 한꺼번에 꽂혀 저마다 난이도가 되고, 실린더가 왼쪽으로 굴러가 약실 네 개만 보입니다.
+/// 불러오기는 고른 탄이 약실에 꽂히고 판이 나옵니다. 설정은 꽂힌 실린더가 그대로 설정 화면이 됩니다(CylinderMenu.Settings.cs). 새 게임은 네 발이 한꺼번에 꽂혀 저마다 난이도가 되고, 실린더가 왼쪽으로 굴러가 약실 네 개만 보입니다.
 /// 난이도를 고르면 실린더가 돌며 돌아와 발사되고, 총알이 뚫은 큰 A 카드의 구멍(고른 탄의 무늬)을 지나 컷신으로 이어집니다.
 /// 무엇을 할지는 GameMenu가 아래 콜백으로 정하고, 여기서는 그림 · 움직임 · 소리만 맡습니다.
 /// 시간이 멈춘 메뉴에서 움직이므로 모두 unscaledDeltaTime으로 계산합니다. 시간 · 크기 값은 모두 임시 값입니다.
 /// </summary>
-public class CylinderMenu : MonoBehaviour
+public partial class CylinderMenu : MonoBehaviour
 {
     public const int NewGame = 0, Load = 1, Settings = 2, Quit = 3;
 
-    enum Phase { Idle, Choose, Cancel, New, Quick, Panel, Back, Quit }
+    enum Phase { Idle, Choose, Cancel, New, Quick, Panel, Back, Dial, Shut, Quit }
 
     /// <summary>발사되는 순간 (섬광에 가려져 있을 때) 새 게임을 시작</summary>
     public Action onNewGame;
-    /// <summary>불러오기 · 설정 탄이 꽂히기 시작할 때. 판의 내용을 준비</summary>
-    public Action<int> onOpen;
-    /// <summary>탄이 다 빠져나와 첫 화면으로 돌아왔을 때</summary>
+    /// <summary>불러오기 탄이 꽂히기 시작할 때. 판의 내용을 준비</summary>
+    public Action onLoad;
+    /// <summary>판이나 설정이 다 닫혔을 때</summary>
     public Action onClosed;
     public Action onQuit;
     /// <summary>새 게임이 자동 저장 기록을 덮어쓰는지. 그러면 난이도를 고를 때 알림</summary>
     public Func<bool> overwritesSave;
 
-    /// <summary>불러오기 · 설정 판이 들어온 정도. 0 = 화면 밖, 1 = 제자리</summary>
+    /// <summary>불러오기 판이 들어온 정도. 0 = 화면 밖, 1 = 제자리</summary>
     public float PanelShare { get; private set; }
     /// <summary>판을 조작할 수 있는 상태</summary>
     public bool PanelOpen => _phase == Phase.Panel;
@@ -41,7 +41,7 @@ public class CylinderMenu : MonoBehaviour
     const float CancelRoll = 0.5f, EjectAt = 0.2f, EjectStep = 0.035f, EjectTime = 0.3f, CancelEnd = 0.64f;
     // 난이도를 고른 뒤: 돌면서 제자리로 · 멈춤 · 발사
     const float SpinFrom = 0.1f, StopAt = 0.76f, FireAt = 0.92f;
-    const float QuickSeatAt = 0.13f, QuickEnd = 0.42f;  // 불러오기 · 설정
+    const float QuickSeatAt = 0.13f, QuickEnd = 0.42f;  // 불러오기
     const float BackEnd = 0.52f, QuitEnd = 0.62f;
     const float FlashEnd = 0.068f;                      // 발사 뒤 강조 화면 두 장이 끝나고 카드가 나올 때
     const float FireEnd = 0.42f;                        // 카드 구멍을 다 지나 컷신만 남을 때
@@ -118,6 +118,7 @@ public class CylinderMenu : MonoBehaviour
     public void Show()
     {
         Showing = true;
+        _overlay = false;
         _clock = _trauma = 0f;
         _hover = -1;
         _canLoad = SaveSystem.HasAny;
@@ -130,14 +131,16 @@ public class CylinderMenu : MonoBehaviour
     {
         Showing = false;
         PanelShare = 0f;
+        NameField = null;
         _hits.Clear();
         _canvas?.Release();
     }
 
-    /// <summary>판을 닫고 탄을 다시 빼냄. 난이도를 고르는 중이면 네 발을 모두 되돌림</summary>
+    /// <summary>판이나 설정을 닫고 탄을 다시 빼냄. 난이도를 고르는 중이면 네 발을 모두 되돌림</summary>
     public void Close()
     {
         if (_phase == Phase.Panel) Go(Phase.Back);
+        else if (_phase == Phase.Dial) CloseDial();
         else if (_phase == Phase.Choose && _t > 0.3f)
         {
             _cancelFrom = Mathf.Min(_t, ChooseEnd);
@@ -168,6 +171,7 @@ public class CylinderMenu : MonoBehaviour
         var mouse = Mouse.current;
         _mouse = mouse != null ? Canvas.FromScreen(mouse.position.ReadValue()) : new Vector2(-1f, -1f);
         if (Locked) _mouse = new Vector2(-1f, -1f);
+        else if (_phase == Phase.Dial) DialInput(mouse);
         else if (mouse != null && mouse.leftButton.wasPressedThisFrame) Click();
         Step(Mathf.Min(Time.unscaledDeltaTime, _phase == Phase.New && _t > FireAt ? 1f / 30f : 0.05f));
     }
@@ -212,9 +216,10 @@ public class CylinderMenu : MonoBehaviour
             Go(Phase.Choose);
         }
         else if (i == Quit) Go(Phase.Quit);
+        else if (i == Settings) OpenDial(false);
         else
         {
-            onOpen?.Invoke(i);
+            onLoad?.Invoke();
             Go(Phase.Quick);
         }
     }
@@ -235,6 +240,7 @@ public class CylinderMenu : MonoBehaviour
         {
             case Phase.New when _t >= FireAt + FireEnd: Hide(); return;
             case Phase.Quick when _t >= QuickEnd: Go(Phase.Panel); break;
+            case Phase.Shut when DialTime <= 0f: EndDial(); break;
             case Phase.Back when _t >= BackEnd:
             case Phase.Cancel when _t >= CancelEnd:
                 Go(Phase.Idle);
@@ -256,6 +262,7 @@ public class CylinderMenu : MonoBehaviour
             _hover = hover;
         }
         StepLevels(dt);
+        if (_phase == Phase.Dial || _phase == Phase.Shut) StepDial(dt);
 
         int steps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.004f));
         float q = dt / steps;
@@ -263,7 +270,7 @@ public class CylinderMenu : MonoBehaviour
         {
             for (int i = 0; i < 4; i++)
             {
-                bool up = hover == i || (_picked == i && _phase == Phase.Quick);
+                bool up = hover == i || (_picked == i && (_phase == Phase.Quick || _phase == Phase.Dial && _t < LoadAt));
                 _popSpeed[i] += (((up ? 1f : 0f) - _pop[i]) * 620f - _popSpeed[i] * 26f) * q;
                 _pop[i] += _popSpeed[i] * q;
             }
@@ -338,6 +345,10 @@ public class CylinderMenu : MonoBehaviour
                 if (Due(0, 0f)) Play(_start, 0.03f, 0.5f, 0.8f);         // 구르기 시작
                 if (Due(1, EjectAt + 0.04f)) Play(_start, 0.19f, 0.7f); // 탄이 빠짐
                 break;
+            case Phase.Dial:
+            case Phase.Shut:
+                DialEvents();
+                break;
             case Phase.Quit:
                 if (Due(0, 0.31f)) Play(_bullet, 0.17f, 0.5f);
                 if (Due(1, QuitEnd)) onQuit?.Invoke();
@@ -392,6 +403,13 @@ public class CylinderMenu : MonoBehaviour
                 o.slide = o.away = 1f - OutCubic(Seg(t, 0.05f, 0.32f));
                 o.fly = 1f - Return(Seg(t, 0.2f, 0.5f));
                 o.step = 60f * (1f - OutCubic(Seg(t, 0.05f, 0.32f)));
+                break;
+            case Phase.Dial:
+            case Phase.Shut:
+                t = DialTime;
+                if (_phase == Phase.Dial) o.pull = Mathf.Sin(Mathf.PI * Seg(t, 0f, 0.07f)) * 0.6f;
+                o.fly = InCubic(Seg(t, 0.03f, LoadAt));
+                o.away = InCubic(Seg(t, 0.2f, 0.46f));
                 break;
             case Phase.Quit:
                 o.drop = t;
@@ -452,6 +470,11 @@ public class CylinderMenu : MonoBehaviour
             DrawLevels(g);
             return;
         }
+        if (_phase == Phase.Dial || _phase == Phase.Shut)
+        {
+            DrawDial(g, o);
+            return;
+        }
         float enter = OutBack(Seg(_clock, 0f, 0.5f), 1.1f), roll = o.slide * 140f;
         float cx = RestX + o.slide * 1250f + o.kick * 16f, cy = RestY, radius = RestRadius * (1f - o.kick * 0.02f), bore = radius * Chamber;
         float angle = _angle + 30f + o.step + roll - (1f - enter) * 120f;
@@ -468,7 +491,7 @@ public class CylinderMenu : MonoBehaviour
     /// <summary>튀어나온 탄 끝의 짧은 선. 탄을 고르면 바로 끊기지 않고 줄어듦</summary>
     void DrawPopMarks(PaperCanvas g)
     {
-        float keep = _phase == Phase.Idle ? 1f : _phase == Phase.Choose || _phase == Phase.Quick || _phase == Phase.Quit ? 1f - Seg(_t, 0f, 0.07f) : 0f;
+        float keep = _phase == Phase.Idle ? 1f : _phase == Phase.Choose || _phase == Phase.Quick || _phase == Phase.Dial || _phase == Phase.Quit ? 1f - Seg(_t, 0f, 0.07f) : 0f;
         for (int i = 0; i < 4; i++)
         {
             float pop = _pop[i] * keep;
@@ -698,7 +721,7 @@ public class CylinderMenu : MonoBehaviour
         if (mine && o.loaded) return; // 실린더가 그림
         const float h = 64f, length = 286f, rowX = 64f;
         float rowY = 264f + i * 80f, pop = _pop[i], size = 1f + pop * 0.04f, enter = OutQuart(Seg(_clock, 0.05f + i * 0.05f, 0.5f + i * 0.05f));
-        float x = rowX - (1f - enter) * 460f - (mine ? o.pull * 26f : o.away * 560f) + pop * 24f;
+        float x = rowX - (1f - enter) * 460f - (mine ? o.pull * 26f : o.away * (560f + Mathf.Max(0f, g.View.x - W) * 0.5f)) + pop * 24f;
 
         if (mine && o.drop >= 0f) // 나가기: 기우뚱하다가 떨어져 한 번 튐
         {
@@ -724,12 +747,12 @@ public class CylinderMenu : MonoBehaviour
 
         float fly = mine ? o.fly : 0f;
         // 그림자는 탄이 줄에서 뜨면 오므라들고 내려앉으면 벌어짐
-        float lift = !mine ? 1f : _phase == Phase.Back ? 1f - fly / 0.02f : 1f - Seg(_t, 0f, 0.05f);
+        float lift = !mine ? 1f : _phase == Phase.Back || _phase == Phase.Shut ? 1f - fly / 0.02f : 1f - Seg(_t, 0f, 0.05f);
         if (!spent && lift > 0f) g.Bullet(x + 7f * lift, rowY + 9f * lift, h * size, length * size, 0f, 0f, Rounds[i], false, Wine);
         if (fly > 0f)
         {
             // 빠질 때는 꽂혀 있던 크기와 자리에서 시작
-            DrawFlight(g, fly, x, rowY, HoleAt(cx, cy, radius, 270f + (_phase == Phase.Back ? o.step : 0f)), radius * Chamber * (_phase == Phase.Back ? 2.08f / 1.18f : 2f), Rounds[i]);
+            DrawFlight(g, fly, x, rowY, HoleAt(cx, cy, radius, 270f + (_phase == Phase.Back ? o.step : 0f)), radius * Chamber * (_phase == Phase.Back || _phase == Phase.Shut ? 2.08f / 1.18f : 2f), Rounds[i]);
             return;
         }
         g.Alpha = spent ? 0.6f : 1f;
