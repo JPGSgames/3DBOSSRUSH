@@ -45,11 +45,13 @@ public class WormWeight
     [System.NonSerialized] public float arch;
     [System.NonSerialized] public Vector3 gaze;
     [Tooltip("숙일 때 목 끝이 향하는 각도의 한계 (도, 0 = 똑바로 위, 90 = 수평)")]
-    [System.NonSerialized] public float archMost = 105f;
+    [System.NonSerialized] public float archMost = 120f;
     [Tooltip("솟은 길이 가운데 아래쪽 이만큼은 숙이지 않고 서 있음 (0~1). 클수록 머리가 높음")]
-    [System.NonSerialized] public float archFrom = 0.4f;
+    [System.NonSerialized] public float archFrom = 0.35f;
     [Tooltip("휘는 구간의 길이(크기 배율 1 기준 1 m)마다 휘는 각도의 한계 (도). 작을수록 완만함")]
-    [System.NonSerialized] public float archPer = 20f;
+    [System.NonSerialized] public float archPer = 30f;
+    [Tooltip("숙일 때 서 있는 아랫몸을 뒤로 젖히는 각도 (도). 클수록 머리가 플레이어에게서 물러남")]
+    [System.NonSerialized] public float archLean = 22f;
     [Tooltip("플레이어가 옆으로 움직일 때 목이 좌우로 따라 도는 한계 (도)")]
     [System.NonSerialized] public float archSide = 25f;
     [Tooltip("목 끝에서 머리가 더 꺾일 수 있는 각도 (도)")]
@@ -155,7 +157,7 @@ public class WormWeight
     }
 
     /// <summary>
-    /// 길의 모양 대신, 아랫몸은 세우고 윗몸은 마디마다 같은 각도로 조금씩 휘어 플레이어 쪽으로 숙임 (마디 길이는 그대로).
+    /// 길의 모양 대신, 아랫몸은 조금 뒤로 젖혀 세우고 윗몸은 마디마다 같은 각도로 조금씩 휘어 플레이어 쪽으로 숙임 (마디 길이는 그대로).
     /// 길을 그대로 따르면 솟는 구간과 앞으로 뻗는 구간이 만나는 마디 하나가 크게 접힘
     /// </summary>
     void Arch(WormPath path, float headAt, float[] along, Vector3[] points, int count, int root, float ground, float scale, float dt)
@@ -181,7 +183,7 @@ public class WormWeight
         _archFresh = false;
 
         Vector3 axis = Quaternion.Euler(0f, _bearing, 0f) * Vector3.right;
-        Vector3 foot = path.Direction(headAt - outside * (1f - archFrom));   // 휘기 시작하는 곳의 몸 방향
+        Vector3 foot = Quaternion.AngleAxis(-archLean, axis) * path.Direction(headAt - outside * (1f - archFrom));   // 뒤로 젖힌 뒤, 휘기 시작하는 곳의 몸 방향
         float leaning = Mathf.Atan2(Vector3.Dot(foot, Vector3.Cross(axis, Vector3.up)), foot.y) * Mathf.Rad2Deg; // 거기서 이미 기운 각도
         float most = Mathf.Max(0f, Mathf.Min(Vector3.Angle(foot, to), archMost - leaning, archPer * outside * (1f - archFrom) / scale));
         Vector3 was = points[root], at = was;
@@ -189,15 +191,16 @@ public class WormWeight
         {
             Vector3 d = points[i] - was, rail = _rail[i] - _rail[i + 1];
             was = points[i];
-            float up = Mathf.InverseLerp(archFrom, 1f, 1f - (along[i] + along[i + 1]) * 0.5f / outside);
+            float high = 1f - (along[i] + along[i + 1]) * 0.5f / outside;   // 0 = 땅, 1 = 머리
+            float up = Mathf.InverseLerp(archFrom, 1f, high), k = Mathf.SmoothStep(0f, 1f, arch) * _hold[i];
             if (up > 0f && rail.sqrMagnitude > 1e-6f)
             {
-                float k = Mathf.SmoothStep(0f, 1f, arch) * _hold[i];
                 Vector3 goal = Quaternion.AngleAxis(most * up, axis) * foot;
                 d = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(rail, goal), k) * d;
                 // 무게로 처진 만큼은 반만 남김 (다 얹으면 목 끝이 다시 접힘)
                 d = Vector3.Slerp(d, goal * d.magnitude, 0.5f * k);
             }
+            else d = Quaternion.AngleAxis(-archLean * k * Mathf.InverseLerp(0f, archFrom, high), axis) * d;   // 땅에서부터 서서히 젖힘
             at += d;
             points[i] = at;
         }
