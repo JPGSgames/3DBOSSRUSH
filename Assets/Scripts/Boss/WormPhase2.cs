@@ -116,8 +116,12 @@ public partial class WormChase
     static int ByLevel(int normal, int hard, int fallback) =>
         Difficulty.Current == Difficulty.Level.Normal ? normal : Difficulty.Current == Difficulty.Level.Hard ? hard : fallback;
 
-    int TripleHitDamage => ByLevel(5, 10, Scaled(acidDamage));
-    int PoisonDamage => _phase2 ? ByLevel(3, 4, Scaled(acidPoison)) : Scaled(acidPoison);
+    // 염산은 보통의 정한 값이 원래 값의 절반이라, 쉬움도 그 값에 난이도 배수를 곱함 (원래 값에 곱하면 보통보다 아파짐)
+    int AcidByLevel(int normal, int hard, int original) =>
+        ByLevel(normal, hard, Scaled(Difficulty.Current == Difficulty.Level.Easy ? normal : original));
+
+    int TripleHitDamage => AcidByLevel(5, 10, acidDamage);
+    int PoisonDamage => _phase2 ? AcidByLevel(3, 4, acidPoison) : Scaled(acidPoison);
     int CoilHitDamage => ByLevel(32, 42, Scaled(coilDamage));
     /// <summary>2페이즈에서 돌진이 아닌 몸 스침의 피해 (fallback = 원래 값)</summary>
     public int GrazeDamage(int fallback) => _phase2 ? ByLevel(15, 18, fallback) : fallback;

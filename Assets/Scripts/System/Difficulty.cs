@@ -54,10 +54,10 @@ public static class Difficulty
     public static bool SpecialPatterns => Current >= Level.Normal;
     /// <summary>돌진 페이크 최대 횟수 (어려움 1번 · 매우 어려움 2번 · 그 아래는 없음)</summary>
     public static int MaxFeints => VeryHard ? 2 : Hard ? 1 : 0;
-    /// <summary>염산 투사체 · 충격파가 나아가는 속도 배율 (보통 25% 느림 · 어려움 10% 느림)</summary>
-    public static float HazardSpeed => Pick(1f, 0.75f, 0.9f, 1f);
-    /// <summary>염산 투사체 크기 배율 (보통 25% 작음)</summary>
-    public static float AcidSize => Current == Level.Normal ? 0.75f : 1f;
+    /// <summary>염산 투사체 · 충격파가 나아가는 속도 배율 (쉬움 33% 느림 · 보통 25% 느림 · 어려움 10% 느림). 쉬움에는 2페이즈의 염산만 나옴</summary>
+    public static float HazardSpeed => Pick(0.67f, 0.75f, 0.9f, 1f);
+    /// <summary>염산 투사체 크기 배율 (쉬움 · 보통 25% 작음)</summary>
+    public static float AcidSize => Hard ? 1f : 0.75f;
     /// <summary>충격파 수에서 빼는 개수 (보통은 1개 적음)</summary>
     public static int QuakeWaveCut => Current == Level.Normal ? 1 : 0;
 
