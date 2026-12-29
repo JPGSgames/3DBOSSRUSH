@@ -37,7 +37,7 @@ public static class SaveSystem
     static string PathOf(int slot) => Path.Combine(Application.persistentDataPath,
         slot == AutoSlot ? "save_auto.json" : $"save_{slot}.json");
 
-    public static string NameOf(int slot) => slot == AutoSlot ? "자동 저장" : $"슬롯 {slot}";
+    public static string NameOf(int slot) => slot == AutoSlot ? Lang.T("자동 저장") : Lang.T("슬롯 {0}", slot);
 
     /// <summary>저장 이름의 최대 글자 수 (슬롯 줄에 난이도 · 날짜와 같이 들어가는 길이)</summary>
     public const int TitleLength = 10;

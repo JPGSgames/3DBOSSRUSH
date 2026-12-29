@@ -317,7 +317,7 @@ public class BossEntrance : MonoBehaviour
         float scale = h / 720f;
         float slide = (1f - Mathf.SmoothStep(0f, 1f, show)) * 40f * scale;
         var style = UiTheme.Style(UiTheme.Face.Black, 60f * scale, TextAnchor.MiddleCenter);
-        string name = _boss.Target.bossName;
+        string name = Lang.T(_boss.Target.bossName);
         var rect = new Rect(-slide, h * 0.72f, w, h * 0.13f);
         UiTheme.Label(rect, name, style, UiTheme.Fade(UiTheme.Text, show), 0.85f, 3f * scale);
 

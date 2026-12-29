@@ -44,7 +44,7 @@ public static class Difficulty
     public static bool Hard => Current >= Level.Hard;
 
     public static string Name(Level level) =>
-        level == Level.Easy ? "쉬움" : level == Level.Hard ? "어려움" : level == Level.VeryHard ? "매우 어려움" : "보통";
+        Lang.T(level == Level.Easy ? "쉬움" : level == Level.Hard ? "어려움" : level == Level.VeryHard ? "매우 어려움" : "보통");
 
     static float Pick(float easy, float normal, float hard, float veryHard) =>
         Current == Level.Easy ? easy : Current == Level.Normal ? normal : Current == Level.Hard ? hard : veryHard;

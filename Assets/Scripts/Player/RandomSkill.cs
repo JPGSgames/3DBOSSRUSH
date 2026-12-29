@@ -237,20 +237,20 @@ public class RandomSkill : MonoBehaviour
         if (pick < beam)
         {
             result = QSkillReveal.Result.Beam;
-            label = "빔";
+            label = Lang.T("빔");
             effect = StartBeam;
         }
-        else if (pick < beam + bossHeal) { result = QSkillReveal.Result.BossHeal; label = "보스 회복"; effect = () => StartHeal(false); }
-        else if (pick < beam + bossHeal + playerHeal) { result = QSkillReveal.Result.PlayerHeal; label = "체력 회복"; effect = () => StartHeal(true); }
-        else if (pick < beam + bossHeal + playerHeal + decoy) { result = QSkillReveal.Result.Decoy; label = "환영 분신"; effect = StartDecoy; }
-        else if (pick < beam + bossHeal + playerHeal + decoy + elemental) { result = QSkillReveal.Result.Elemental; label = "속성 탄환"; effect = StartElemental; }
-        else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop) { result = QSkillReveal.Result.TimeStop; label = "시간 정지"; effect = StartTimeStop; }
-        else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop + sniper) { result = QSkillReveal.Result.Sniper; label = "저격총"; effect = StartSniper; }
+        else if (pick < beam + bossHeal) { result = QSkillReveal.Result.BossHeal; label = Lang.T("보스 회복"); effect = () => StartHeal(false); }
+        else if (pick < beam + bossHeal + playerHeal) { result = QSkillReveal.Result.PlayerHeal; label = Lang.T("체력 회복"); effect = () => StartHeal(true); }
+        else if (pick < beam + bossHeal + playerHeal + decoy) { result = QSkillReveal.Result.Decoy; label = Lang.T("환영 분신"); effect = StartDecoy; }
+        else if (pick < beam + bossHeal + playerHeal + decoy + elemental) { result = QSkillReveal.Result.Elemental; label = Lang.T("속성 탄환"); effect = StartElemental; }
+        else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop) { result = QSkillReveal.Result.TimeStop; label = Lang.T("시간 정지"); effect = StartTimeStop; }
+        else if (pick < beam + bossHeal + playerHeal + decoy + elemental + stop + sniper) { result = QSkillReveal.Result.Sniper; label = Lang.T("저격총"); effect = StartSniper; }
         else
         {
             int amount = RollAmmo();
             result = amount > 0 ? QSkillReveal.Result.AmmoUp : QSkillReveal.Result.AmmoDown;
-            label = amount > 0 ? "탄환 +" + amount : "탄환 " + amount;
+            label = Lang.T("탄환") + (amount > 0 ? " +" : " ") + amount;
             effect = () => StartAmmo(amount);
         }
 

@@ -5,7 +5,7 @@ using UnityEngine;
 /// 모든 화면 UI(메뉴 · HUD · 안내 글자)가 같이 쓰는 리볼버 스타일.
 /// C의 리볼버에서 가져온 진홍 · 검정 · 흰색과 트럼프 카드. 메뉴는 흰 카드 판, 게임 화면 위의 HUD는 먹색 판에 흰 글자.
 /// 메인메뉴 첫 화면(실린더와 탄)은 CylinderMenu · PaperCanvas가 그립니다.
-/// 글꼴: 한글은 Noto Sans KR(축소본), 숫자 · 라틴 제목은 Chakra Petch. 둘 다 SIL OFL 1.1 (Assets/Resources/Fonts/OFL-*.txt).
+/// 글꼴: 한글은 Noto Sans KR(축소본), 일본어는 Noto Sans JP(축소본), 숫자 · 라틴 제목은 Chakra Petch. 모두 SIL OFL 1.1 (Assets/Resources/Fonts/OFL-*.txt).
 /// 크기 값은 모두 720p 기준 픽셀이고 부르는 쪽이 화면 배율(scale)을 곱해 넘깁니다.
 /// </summary>
 public static class UiTheme
@@ -32,18 +32,25 @@ public static class UiTheme
     // ───────────────────────── 글꼴 ─────────────────────────
     public enum Face { Body, Bold, Black, Display, DisplayItalic }
 
-    static readonly Font[] _fonts = new Font[5];
-    static readonly bool[] _tried = new bool[5];
+    static readonly Font[] _fonts = new Font[8];
+    static readonly bool[] _tried = new bool[8];
     static readonly string[] _paths =
     {
         "Fonts/NotoSansKR-Medium", "Fonts/NotoSansKR-Bold", "Fonts/NotoSansKR-Black",
         "Fonts/ChakraPetch-SemiBold", "Fonts/ChakraPetch-BoldItalic",
+        "Fonts/NotoSansJP-Medium", "Fonts/NotoSansJP-Bold", "Fonts/NotoSansJP-Black", // 일본어일 때의 Body · Bold · Black
     };
 
-    /// <summary>글꼴. 못 불러오면 null (Unity 기본 글꼴로 그려짐)</summary>
-    public static Font FontOf(Face face)
+    /// <summary>글꼴 표에서의 자리. 본문 글꼴 셋만 언어마다 다르고 숫자 · 라틴 제목은 같이 씀</summary>
+    static int IndexOf(Face face, Lang.Id language) => language == Lang.Id.Japanese && face < Face.Display ? (int)face + 5 : (int)face;
+
+    /// <summary>지금 언어의 글꼴. 못 불러오면 null (Unity 기본 글꼴로 그려짐)</summary>
+    public static Font FontOf(Face face) => FontOf(face, Lang.Current);
+
+    public static Font FontOf(Face face, Lang.Id language) => FontAt(IndexOf(face, language));
+
+    static Font FontAt(int i)
     {
-        int i = (int)face;
         if (!_tried[i])
         {
             _tried[i] = true;
@@ -59,21 +66,25 @@ public static class UiTheme
     /// </summary>
     public static void Warm()
     {
-        for (int i = 0; i < _fonts.Length; i++)
-            Width((Face)i < Face.Display ? "건너뛰기 0123456789" : "Space / ESC 0123456789", Style((Face)i, 14f * Screen.height / 720f));
+        for (int i = 0; i <= (int)Face.DisplayItalic; i++)
+            Width((Face)i < Face.Display ? Lang.T("건너뛰기") + " 0123456789" : "Space / ESC 0123456789", Style((Face)i, 14f * Screen.height / 720f));
     }
 
     static readonly Dictionary<long, GUIStyle> _styles = new Dictionary<long, GUIStyle>();
 
     /// <summary>글자 스타일 (글꼴 · 크기 · 정렬마다 하나를 만들어 다시 씀). 색은 Label에서 정함</summary>
-    public static GUIStyle Style(Face face, float size, TextAnchor align = TextAnchor.MiddleLeft, bool wrap = false)
+    public static GUIStyle Style(Face face, float size, TextAnchor align = TextAnchor.MiddleLeft, bool wrap = false) =>
+        Style(face, size, align, wrap, Lang.Current);
+
+    /// <summary>지금 언어가 아닌 언어의 글꼴로 쓰는 글자 스타일 (설정의 언어 이름)</summary>
+    public static GUIStyle Style(Face face, float size, TextAnchor align, bool wrap, Lang.Id language)
     {
-        int px = Mathf.Max(1, Mathf.RoundToInt(size));
-        long key = ((long)face << 40) | ((long)align << 32) | ((long)(wrap ? 1 : 0) << 31) | (uint)px;
+        int px = Mathf.Max(1, Mathf.RoundToInt(size)), font = IndexOf(face, language);
+        long key = ((long)font << 40) | ((long)align << 32) | ((long)(wrap ? 1 : 0) << 31) | (uint)px;
         if (_styles.TryGetValue(key, out var style) && style != null) return style;
         style = new GUIStyle
         {
-            font = FontOf(face), fontSize = px, alignment = align, wordWrap = wrap, clipping = TextClipping.Overflow,
+            font = FontAt(font), fontSize = px, alignment = align, wordWrap = wrap, clipping = TextClipping.Overflow,
             richText = false, padding = new RectOffset(0, 0, 0, 0), margin = new RectOffset(0, 0, 0, 0),
         };
         style.normal.textColor = Text;
@@ -199,7 +210,8 @@ public static class UiTheme
         if (Event.current.type != EventType.Repaint) return;
         var words = Style(Face.Bold, 14f * scale, TextAnchor.MiddleRight);
         var keys = Style(Face.Display, 13f * scale, TextAnchor.MiddleCenter);
-        const string label = "건너뛰기", key = "Space / ESC";
+        const string key = "Space / ESC";
+        string label = Lang.T("건너뛰기");
         float labelWidth = Width(label, words);
         Label(rect, label, words, new Color(1f, 1f, 1f, 0.7f), 0.5f, 1f * scale);
         float keyWidth = Width(key, keys) + 18f * scale;

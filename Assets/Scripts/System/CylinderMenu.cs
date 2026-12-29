@@ -621,15 +621,17 @@ public class CylinderMenu : MonoBehaviour
         {
             float e = Land(Seg(t, NamesAt + i * 0.045f, NamesAt + 0.3f + i * 0.045f)) * (1f - InCubic(_phase == Phase.Cancel ? Seg(_t, i * 0.02f, 0.14f + i * 0.02f) : Seg(p, 0f, 0.13f)));
             if (e <= 0f) continue;
-            float lit = _lit[i], scale = Mathf.Lerp(0.5f, 1f, lit), x = left + NameAt[i].x, y = NameAt[i].y, from = x - (1f - e) * 430f;
             string name = Difficulty.Name(Levels[i]);
+            // 이름이 길면(일본어) 커졌을 때 옆의 무늬까지 화면에 들어오는 만큼만 커짐
+            float full = g.TextWidth(name, NameSize), room = W - NameAt[i].x - 83f - i * 42f;
+            float lit = _lit[i], scale = Mathf.Lerp(0.5f, Mathf.Min(1f, room / Mathf.Max(1f, full)), lit), x = left + NameAt[i].x, y = NameAt[i].y, from = x - (1f - e) * 430f;
             var color = Color32.Lerp(Ink, White, lit * 1.6f);
             g.Save(); // 글자 크기가 매 프레임 달라지므로 한 크기로 만들어 두고 줄여 그림
             g.Translate(from, y);
             g.Scale(scale, scale);
             g.Text(name, 0f, 0f, NameSize, color);
             g.Restore();
-            float next = from + g.TextWidth(name, NameSize) * scale + Mathf.Lerp(26f, 40f, lit);
+            float next = from + full * scale + Mathf.Lerp(26f, 40f, lit);
             for (int j = 0; j <= i; j++) g.DrawSuit(RoundOf(i).suit, next + j * Mathf.Lerp(24f, 42f, lit), y + 2f, Mathf.Lerp(26f, 46f, lit), color);
             if (_phase != Phase.Choose || t < ReadyAt) continue;
             var level = Levels[i];
@@ -647,8 +649,8 @@ public class CylinderMenu : MonoBehaviour
         bool over = _phase == Phase.Choose && area.Contains(_mouse);
         g.Round(x + 4f, y + 5f, w, h, 9f, Ink);
         g.Round(x, y, w, h, 9f, over ? Ink : White);
-        g.Text("취소", x + w * 0.5f, y + h * 0.5f, 18f, over ? White : Ink, 0);
-        if (_overwrites) g.Text("새 게임을 진행하면 자동 저장 기록을 덮어씁니다.", x - 20f, y + h * 0.5f, 15f, White, 1, false);
+        g.Text(Lang.T("취소"), x + w * 0.5f, y + h * 0.5f, 18f, over ? White : Ink, 0);
+        if (_overwrites) g.Text(Lang.T("새 게임을 진행하면 자동 저장 기록을 덮어씁니다."), x - 20f, y + h * 0.5f, 15f, White, 1, false);
         if (_phase == Phase.Choose) AddHit(area, Close);
     }
 

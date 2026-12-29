@@ -143,7 +143,7 @@ public class LoadingScreen : MonoBehaviour
             g.Alpha = alpha;
             DrawCylinder(g, cx, cy, Radius * (1f + kick), angle);
             // 점이 늘어나도 글자가 움직이지 않게 왼쪽 맞춤
-            const string word = "로딩중";
+            string word = Lang.T("로딩중"); // 어느 말이든 세 글자라 뒤의 점 자리가 맞음
             float x = cx - Radius - 136f;
             g.Text(word, x, cy, 26f, PaperCanvas.White);
             int dots = _phase == Phase.Hold || _phase == Phase.Open ? 3 : 1 + (int)(_clock / 0.4f) % 3;

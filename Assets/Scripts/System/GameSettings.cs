@@ -3,6 +3,8 @@ using UnityEngine;
 /// <summary>설정값. PlayerPrefs에 저장되어 게임을 다시 켜도 유지됩니다.</summary>
 public static class GameSettings
 {
+    /// <summary>화면 글자의 언어 (Lang)</summary>
+    public static Lang.Id Language = Lang.Id.Korean;
     public static float MasterVolume = 0.8f;
     /// <summary>배경 음악만의 크기 (전체 음량에 곱함)</summary>
     public static float MusicVolume = 0.5f;
@@ -19,6 +21,8 @@ public static class GameSettings
 
     public static void Load()
     {
+        int language = PlayerPrefs.GetInt("language", (int)Lang.Default);
+        Language = System.Enum.IsDefined(typeof(Lang.Id), language) ? (Lang.Id)language : Lang.Id.Korean;
         MasterVolume = PlayerPrefs.GetFloat("volume", 0.8f);
         MusicVolume = PlayerPrefs.GetFloat("musicVolume", 0.5f);
         MouseSensitivity = PlayerPrefs.GetFloat("sensitivity", 0.15f);
@@ -33,6 +37,7 @@ public static class GameSettings
 
     public static void Save()
     {
+        PlayerPrefs.SetInt("language", (int)Language);
         PlayerPrefs.SetFloat("volume", MasterVolume);
         PlayerPrefs.SetFloat("musicVolume", MusicVolume);
         PlayerPrefs.SetFloat("sensitivity", MouseSensitivity);
