@@ -442,7 +442,7 @@ public class BossTarget : MonoBehaviour
     {
         var worm = new Rect((Screen.width - width) / 2f, 35f * scale, width, WormBar.HeightFor(width));
         WormBar.Draw(worm, scale, look);
-        UiTheme.InkLabel(new Rect(worm.x + 4f * scale, 7f * scale, width, 26f * scale), bossName,
+        UiTheme.InkLabel(new Rect(worm.x + 4f * scale, 7f * scale, width, 26f * scale), Lang.T(bossName),
             UiTheme.Style(UiTheme.Face.Black, 18f * scale, TextAnchor.MiddleLeft), UiTheme.Fade(UiTheme.Text, look.alpha), 1.5f * scale);
         DrawStun(new Rect(worm.xMax - 167f * scale, 18f * scale, 158f * scale, 6f * scale), scale, look.alpha, true);
     }
@@ -456,7 +456,7 @@ public class BossTarget : MonoBehaviour
         UiTheme.Card(plate, UiTheme.Fade(UiTheme.Ink, alpha), 10f * scale);
         UiTheme.DrawSuit(PaperCanvas.Suit.Spade, new Vector2(plate.x + 26f * scale, plate.y + 20f * scale), 20f * scale, UiTheme.Fade(UiTheme.Text, alpha));
         UiTheme.DrawSuit(PaperCanvas.Suit.Spade, new Vector2(plate.xMax - 22f * scale, plate.y + 38f * scale), 14f * scale, UiTheme.Fade(UiTheme.CardSub, alpha), true);
-        UiTheme.Label(new Rect(plate.x + 44f * scale, plate.y + 6f * scale, plate.width, 28f * scale), bossName,
+        UiTheme.Label(new Rect(plate.x + 44f * scale, plate.y + 6f * scale, plate.width, 28f * scale), Lang.T(bossName),
             UiTheme.Style(UiTheme.Face.Black, 18f * scale, TextAnchor.MiddleLeft), UiTheme.Fade(UiTheme.Text, alpha), 0f);
         // 플레이어 막대와 같은 그림(붉은 막대 + 눈금)
         HealthBar.DrawHealth(new Rect(plate.x + 18f * scale, plate.y + 36f * scale, plate.width - 60f * scale, 10f * scale), scale, look, true);

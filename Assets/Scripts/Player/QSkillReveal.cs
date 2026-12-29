@@ -371,7 +371,7 @@ public class QSkillReveal : MonoBehaviour
             case Result.AmmoUp:
             case Result.AmmoDown:
                 g.Bullet(-34f, 42f, 28f, 78f, -Mathf.PI * 0.5f, 0f, new Shell { name = "", suit = Suit.Spade, red = false }, false, white);
-                string amount = _label != null && r == _result ? _label.Replace("탄환", "").Trim() : (r == Result.AmmoUp ? "+" : "-");
+                string amount = _label != null && r == _result ? _label.Replace(Lang.T("탄환"), "").Trim() : (r == Result.AmmoUp ? "+" : "-");
                 g.Text(amount, 18f, 2f, 50f, White, 0, UiTheme.Face.Display);
                 break;
 

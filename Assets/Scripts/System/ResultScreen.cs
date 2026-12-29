@@ -134,11 +134,11 @@ public class ResultScreen : MonoBehaviour
         _bossName = BossTarget.All.Count > 0 ? BossTarget.All[0].bossName : "";
         _rows = new[]
         {
-            new Row { label = "걸린 시간", value = RunStats.TimeText },
-            new Row { label = "명중률", value = $"{Mathf.RoundToInt(RunStats.Accuracy * 100f)}%", sub = $"{RunStats.ShownHits} / {RunStats.Shots}" },
-            new Row { label = "헤드샷", value = RunStats.Headshots.ToString() },
-            new Row { label = "받은 피해", value = RunStats.DamageTaken.ToString() },
-            new Row { label = "난이도", value = Difficulty.Name(Difficulty.Current) },
+            new Row { label = Lang.T("걸린 시간"), value = RunStats.TimeText },
+            new Row { label = Lang.T("명중률"), value = $"{Mathf.RoundToInt(RunStats.Accuracy * 100f)}%", sub = $"{RunStats.ShownHits} / {RunStats.Shots}" },
+            new Row { label = Lang.T("헤드샷"), value = RunStats.Headshots.ToString() },
+            new Row { label = Lang.T("받은 피해"), value = RunStats.DamageTaken.ToString() },
+            new Row { label = Lang.T("난이도"), value = Difficulty.Name(Difficulty.Current) },
         };
         BuildEvents(win);
         _shotReady = false;
@@ -404,7 +404,7 @@ public class ResultScreen : MonoBehaviour
         g.DrawSuit(Suit.Diamond, x, y, size * 0.82f * d, White);
         g.Alpha = label;
         g.Round(x - 34f, y - 198f, 68f, 32f, 8f, Ink);
-        g.Text("등급", x, y - 182f, 17f, White, 0);
+        g.Text(Lang.T("등급"), x, y - 182f, 17f, White, 0);
         g.Alpha = 1f;
         float p = Seg(t, WGrade, WGrade + 0.13f);
         if (p <= 0f) return;
@@ -461,7 +461,7 @@ public class ResultScreen : MonoBehaviour
             g.Translate(318f, 572f);
             g.Rotate(-0.045f);
             g.Round(-84f, -35f, 168f, 70f, 14f, Ink);
-            g.Text("패배", 0f, 0f, 40f, White, 0);
+            g.Text(Lang.T("패배"), 0f, 0f, 40f, White, 0);
             g.Alpha = 1f;
             g.Restore();
         }
@@ -478,8 +478,8 @@ public class ResultScreen : MonoBehaviour
         Color32 sub = win ? WinSub : LoseSub, line = win ? WinLine : LoseLine;
         g.Alpha = title;
         g.DrawSuit(win ? Suit.Spade : Suit.Heart, x + 20f, 96f, 46f, win ? White : Hot);
-        g.Text(win ? "보스 처치" : "쓰러졌습니다", x + 56f, 96f, 44f, White);
-        g.Text(_bossName, x + w, 102f, 17f, sub, 1, false);
+        g.Text(Lang.T(win ? "보스 처치" : "쓰러졌습니다"), x + 56f, 96f, 44f, White);
+        g.Text(Lang.T(_bossName), x + w, 102f, 17f, sub, 1, false);
         g.Alpha = 1f;
         for (int i = 0; i < _rows.Length; i++)
         {
@@ -497,24 +497,24 @@ public class ResultScreen : MonoBehaviour
         g.Alpha = b;
         if (win)
         {
-            Button(g, x, 604f, bw, 58f, "다시 하기", Ink, ButtonHover, White, onRetry);
-            Button(g, x + bw + 16f, 604f, bw, 58f, "메인메뉴", Paper, PaperHover, Ink, onMenu);
+            Button(g, x, 604f, bw, 58f, Lang.T("다시 하기"), Ink, ButtonHover, White, onRetry);
+            Button(g, x + bw + 16f, 604f, bw, 58f, Lang.T("메인메뉴"), Paper, PaperHover, Ink, onMenu);
         }
         else
         {
-            Button(g, x, 604f, bw, 58f, "다시 하기", Crimson, Hot, White, onRetry);
-            Button(g, x + bw + 16f, 604f, bw, 58f, "메인메뉴", LoseLine, ButtonHover, White, onMenu);
+            Button(g, x, 604f, bw, 58f, Lang.T("다시 하기"), Crimson, Hot, White, onRetry);
+            Button(g, x + bw + 16f, 604f, bw, 58f, Lang.T("메인메뉴"), LoseLine, ButtonHover, White, onMenu);
         }
         g.Alpha = 1f;
     }
 
-    /// <summary>숫자는 Chakra Petch, 한글(난이도)은 굵은 본문 글꼴. 오른쪽 끝이 x. 폭을 돌려줌</summary>
+    /// <summary>숫자는 Chakra Petch, 한글 · 일본어(난이도)는 굵은 본문 글꼴. 오른쪽 끝이 x. 폭을 돌려줌</summary>
     static float Value(PaperCanvas g, string text, float x, float y, float size, Color32 color)
     {
-        bool korean = false;
-        foreach (char ch in text) if (ch >= '가' && ch <= '힣') { korean = true; break; }
-        var face = korean ? UiTheme.Face.Black : UiTheme.Face.Display;
-        float px = korean ? size * 0.8f : size;
+        bool words = false;
+        foreach (char ch in text) if (ch >= '\u3040') { words = true; break; } // 가나 · 한자 · 한글은 모두 이 뒤에 있음
+        var face = words ? UiTheme.Face.Black : UiTheme.Face.Display;
+        float px = words ? size * 0.8f : size;
         g.Text(text, x, y + size * 0.03f, px, color, 1, face);
         return g.TextWidth(text, px, face);
     }

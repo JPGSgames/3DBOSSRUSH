@@ -302,7 +302,7 @@ public sealed partial class PaperCanvas
                 float keep = Alpha;
                 Alpha *= words;
                 DrawSuit(round.suit, length * 0.1f, -h * 0.02f, h * 0.46f, round.red ? Red : Ink);
-                Text(round.name, length * 0.19f, -h * 0.03f, h * 0.4f, Ink);
+                Text(Lang.T(round.name), length * 0.19f, -h * 0.03f, h * 0.4f, Ink);
                 Alpha = keep;
             }
         }
